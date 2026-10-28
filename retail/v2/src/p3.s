@@ -1068,7 +1068,7 @@ loc_0235994C:
 	.word P5_ReferencedData_023B70E0	; 0235994C
 pool_02359950:
 loc_02359950:
-	.word 0x023B70E0	; 02359950
+	.word P5_ReferencedData_023B70E0	; 02359950
 pool_02359954:
 loc_02359954:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsThemeOffset	; 02359954
@@ -7946,7 +7946,7 @@ loc_0235CB28:
 	.word P5_ReferencedData_023B6EE0	; 0235CB28
 pool_0235CB2C:
 loc_0235CB2C:
-	.word 0x023B70E0	; 0235CB2C
+	.word P5_ReferencedData_023B70E0	; 0235CB2C
 pool_0235CB30:
 loc_0235CB30:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsThemeOffset	; 0235CB30

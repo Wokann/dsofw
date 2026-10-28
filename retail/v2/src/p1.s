@@ -7135,7 +7135,7 @@ loc_02323408:
 	.word P5_ReferencedData_023A0894	; 02323408
 pool_0232340C:
 loc_0232340C:
-	.word 0x023B70E0	; 0232340C
+	.word P5_ReferencedData_023B70E0	; 0232340C
 pool_02323410:
 loc_02323410:
 	.word 0x000001C0	; 02323410
