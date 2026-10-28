@@ -23586,7 +23586,7 @@ pool_037F82F0:
 pool_037F82F4:
 	.word 0x00000100	; 037F82F4
 pool_037F82F8:
-	.word 0x027FFF96	; 037F82F8
+	.word FirmwareSystemWorkAddress + SystemWorkWirelessCallbackControlOffset	; 037F82F8
 pool_037F82FC:
 	.word P4_ServicePrimaryThreadRecord + 0x8	; 037F82FC
 P2_Runtime_037F8300:
@@ -23616,7 +23616,7 @@ pool_037F832C:
 pool_037F8330:
 	.word 0x00000100	; 037F8330
 pool_037F8334:
-	.word 0x027FFF96	; 037F8334
+	.word FirmwareSystemWorkAddress + SystemWorkWirelessCallbackControlOffset	; 037F8334
 P2_Runtime_037F8338:
 	push {r4,r5,r6,r7,lr}	; 037F8338
 	sub sp,#0x4	; 037F833A

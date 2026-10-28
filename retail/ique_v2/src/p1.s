@@ -32959,7 +32959,7 @@ loc_0232EBB8:
 	bx r3	; 0232EBCA
 pool_0232EBCC:
 loc_0232EBCC:
-	.word 0x027FFFE8	; 0232EBCC
+	.word FirmwareSystemWorkAddress + SystemWorkCartridgeLockOffset	; 0232EBCC
 pool_0232EBD0:
 loc_0232EBD0:
 	.word P1_Code_0232EB7C + 1	; 0232EBD0
@@ -33216,7 +33216,7 @@ loc_0232ED90:
 	.word FirmwareSystemWorkAddress + SystemWorkArm9LockIdsOffset + 0x4	; 0232ED90
 pool_0232ED94:
 loc_0232ED94:
-	.word 0x027FFFC0	; 0232ED94
+	.word FirmwareSystemWorkAddress + SystemWorkVramCLockOffset	; 0232ED94
 pool_0232ED98:
 loc_0232ED98:
 	.word REG_EXMEMCNT_ARM9	; 0232ED98
@@ -43118,7 +43118,7 @@ loc_0233359C:
 	.word 0x027FFDE8	; 0233359C
 pool_023335A0:
 loc_023335A0:
-	.word 0x027FFDEC	; 023335A0
+	.word FirmwareSystemWorkAddress + SystemWorkRtcOffset + 0x4	; 023335A0
 pool_023335A4:
 loc_023335A4:
 	.word P1_BssStart + 0x306BC	; 023335A4

@@ -414,6 +414,8 @@
 .definelabel SystemWorkTouchPanelOffset,                  0x3aa
 .definelabel SystemWorkArm9LockIdsOffset,                 0x3b0
 .definelabel SystemWorkArm7LockIdsOffset,                 0x3b8
+.definelabel SystemWorkVramCLockOffset,                 0x3C0
+.definelabel SystemWorkCartridgeLockOffset,             0x3E8
 .definelabel SystemWorkInitLockOffset,                    0x3f0
 .definelabel SystemWorkArm7MemorySizeCheckOffset,         0x3fa
 
