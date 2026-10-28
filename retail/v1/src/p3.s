@@ -856,7 +856,7 @@ loc_023597A6:
 	.byte 0xC0, 0x46	; 023597B0
 pool_023597B0:
 loc_023597B0:
-	.word 0x02373E4C	; 023597B0
+	.word UiBootZeroStart + 0x14C	; 023597B0
 pool_023597B4:
 loc_023597B4:
 	.word P5_ButtonLayout07	; 023597B4
@@ -10728,7 +10728,7 @@ loc_0235DFE4:
 	bx r3	; 0235DFFA
 pool_0235DFFC:
 loc_0235DFFC:
-	.word 0x0237599C	; 0235DFFC
+	.word UiBootZeroStart + 0x1C9C	; 0235DFFC
 pool_0235E000:
 loc_0235E000:
 	.word P5_ButtonLayout00	; 0235E000
@@ -11839,7 +11839,7 @@ loc_0235E856:
 	.byte 0xC0, 0x46	; 0235E860
 pool_0235E860:
 loc_0235E860:
-	.word 0x02375A50	; 0235E860
+	.word UiBootZeroStart + 0x1D50	; 0235E860
 pool_0235E864:
 loc_0235E864:
 	.word P5_ButtonLayout08	; 0235E864
@@ -12657,7 +12657,7 @@ loc_0235EEA2:
 	.byte 0xC0, 0x46	; 0235EEAC
 pool_0235EEAC:
 loc_0235EEAC:
-	.word 0x02375AE8	; 0235EEAC
+	.word UiBootZeroStart + 0x1DE8	; 0235EEAC
 pool_0235EEB0:
 loc_0235EEB0:
 	.word P5_ButtonLayout03	; 0235EEB0
@@ -14045,7 +14045,7 @@ loc_0235F944:
 	bx r3	; 0235F94A
 pool_0235F94C:
 loc_0235F94C:
-	.word 0x02375BE4	; 0235F94C
+	.word UiBootZeroStart + 0x1EE4	; 0235F94C
 pool_0235F950:
 loc_0235F950:
 	.word P5_ButtonLayout01	; 0235F950
@@ -23672,7 +23672,7 @@ loc_023690FC:
 	.word 0x00000E64	; 023690FC
 pool_02369100:
 loc_02369100:
-	.word 0x0238A8C4	; 02369100
+	.word UiBootZeroStart + 0x16BC4	; 02369100
 pool_02369104:
 loc_02369104:
 	.word UiBootZeroStart + 0x16BD8	; 02369104
@@ -37553,7 +37553,7 @@ loc_02372520:
 	.word 0x00001EE8	; 02372520
 pool_02372524:
 loc_02372524:
-	.word 0x0239F0C0	; 02372524
+	.word UiBootZeroStart + 0x2B3C0	; 02372524
 pool_02372528:
 loc_02372528:
 	.word 0x02372A91	; 02372528

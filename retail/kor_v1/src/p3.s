@@ -856,7 +856,7 @@ loc_02365186:
 	.byte 0xC0, 0x46	; 02365190
 pool_02365190:
 loc_02365190:
-	.word 0x0228036C	; 02365190
+	.word UiBootZeroStart + 0x14C	; 02365190
 pool_02365194:
 loc_02365194:
 	.word P5_ButtonLayout07	; 02365194
@@ -10736,7 +10736,7 @@ loc_023699D4:
 	bx r3	; 023699EA
 pool_023699EC:
 loc_023699EC:
-	.word 0x02281EBC	; 023699EC
+	.word UiBootZeroStart + 0x1C9C	; 023699EC
 pool_023699F0:
 loc_023699F0:
 	.word P5_ButtonLayout00	; 023699F0
@@ -11853,7 +11853,7 @@ loc_0236A252:
 	.byte 0xC0, 0x46	; 0236A25C
 pool_0236A25C:
 loc_0236A25C:
-	.word 0x02281F70	; 0236A25C
+	.word UiBootZeroStart + 0x1D50	; 0236A25C
 pool_0236A260:
 loc_0236A260:
 	.word P5_ButtonLayout08	; 0236A260
@@ -12679,7 +12679,7 @@ loc_0236A8AE:
 	.byte 0xC0, 0x46	; 0236A8B8
 pool_0236A8B8:
 loc_0236A8B8:
-	.word 0x02282008	; 0236A8B8
+	.word UiBootZeroStart + 0x1DE8	; 0236A8B8
 pool_0236A8BC:
 loc_0236A8BC:
 	.word P5_ButtonLayout03	; 0236A8BC
@@ -14095,7 +14095,7 @@ loc_0236B388:
 	bx r3	; 0236B38E
 pool_0236B390:
 loc_0236B390:
-	.word 0x02282104	; 0236B390
+	.word UiBootZeroStart + 0x1EE4	; 0236B390
 pool_0236B394:
 loc_0236B394:
 	.word P5_ButtonLayout01	; 0236B394
@@ -20611,7 +20611,7 @@ loc_0236EF04:
 	.word 0x00000190	; 0236EF04
 pool_0236EF08:
 loc_0236EF08:
-	.word 0x0237C47C	; 0236EF08
+	.word P3_ReferencedData_0237C47C	; 0236EF08
 pool_0236EF0C:
 loc_0236EF0C:
 	.word UiBootZeroStart + 0x8BE0	; 0236EF0C
@@ -24135,7 +24135,7 @@ loc_02374BD4:
 	.word 0x00000E64	; 02374BD4
 pool_02374BD8:
 loc_02374BD8:
-	.word 0x0228E810	; 02374BD8
+	.word UiBootZeroStart + 0xE5F0	; 02374BD8
 pool_02374BDC:
 loc_02374BDC:
 	.word UiBootZeroStart + 0xE604	; 02374BDC
@@ -36800,7 +36800,7 @@ loc_0237AF08:
 	.word 0x00001EE4	; 0237AF08
 pool_0237AF0C:
 loc_0237AF0C:
-	.word 0x022A0900	; 0237AF0C
+	.word UiBootZeroStart + 0x206E0	; 0237AF0C
 pool_0237AF10:
 loc_0237AF10:
 	.word P3_Code_0237B4A8 + 1	; 0237AF10
@@ -38460,7 +38460,9 @@ P3_ReferencedData_0237C454:
 P3_ReferencedData_0237C464:
 	.byte 0x00, 0x00, 0x00, 0x00	; 0237C464
 	.byte 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x2F, 0x00, 0x31, 0x00	; 0237C478
-	.byte 0x36, 0x00, 0x00, 0x00, 0x30, 0x00, 0x2F, 0x00, 0x31, 0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00	; 0237C488
+	.byte 0x36, 0x00, 0x00, 0x00	; 0237C478
+P3_ReferencedData_0237C47C:
+	.byte 0x30, 0x00, 0x2F, 0x00, 0x31, 0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00	; 0237C47C
 	.byte 0x1B, 0x74, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x00	; 0237C498
 	.byte 0x13, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x0D, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00	; 0237C4A8
 	.byte 0x0F, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x00	; 0237C4B8

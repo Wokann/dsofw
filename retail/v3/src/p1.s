@@ -494,7 +494,7 @@ loc_023203E4:
 	.word P1_BssStart + 0x100	; 023203E4
 pool_023203E8:
 loc_023203E8:
-	.word 0x02330A0C	; 023203E8
+	.word P1_BssStart + 0x4C	; 023203E8
 pool_023203EC:
 loc_023203EC:
 	.word P5_TextLayout05	; 023203EC
@@ -2538,7 +2538,7 @@ loc_023212D0:
 	.word 0x00000200	; 023212D0
 pool_023212D4:
 loc_023212D4:
-	.word 0x02330A0C	; 023212D4
+	.word P1_BssStart + 0x4C	; 023212D4
 pool_023212D8:
 loc_023212D8:
 	.word P1_BssStart + 0x40	; 023212D8
@@ -4214,7 +4214,7 @@ loc_02321E7C:
 	.word P1_BssStart + 0x1374	; 02321E7C
 pool_02321E80:
 loc_02321E80:
-	.word 0x02331D48	; 02321E80
+	.word P1_BssStart + 0x1388	; 02321E80
 pool_02321E84:
 loc_02321E84:
 	.word P1_BssStart + 0x1444	; 02321E84
@@ -5850,13 +5850,13 @@ loc_02322A48:
 	.word P1_BssStart + 0x1388	; 02322A48
 pool_02322A4C:
 loc_02322A4C:
-	.word 0x02331D50	; 02322A4C
+	.word P1_BssStart + 0x1390	; 02322A4C
 pool_02322A50:
 loc_02322A50:
 	.word P5_TextLayout23	; 02322A50
 pool_02322A54:
 loc_02322A54:
-	.word 0x02331D7C	; 02322A54
+	.word P1_BssStart + 0x13BC	; 02322A54
 ; P3 使用的 Thumb 尾调用入口。 / Thumb tail-call veneer used by P3.
 .func P1_Function_02322A58
 	ldr r3,[pool_02322A5C]	; 02322A58
@@ -10980,11 +10980,11 @@ P1_Entry_02324E9C:
 	bx r3	; 02324EB8
 	.byte 0xC0, 0x46	; 02324EBA
 pool_02324EBC:
-	.word 0x02354AD0	; 02324EBC
+	.word P1_BssStart + 0x24110	; 02324EBC
 pool_02324EC0:
 	.word P5_ReferencedData_023A5AE4	; 02324EC0
 pool_02324EC4:
-	.word 0x02354AFC	; 02324EC4
+	.word P1_BssStart + 0x2413C	; 02324EC4
 P1_Entry_02324EC8:
 	push {r4,r5,r6,lr}	; 02324EC8
 	mov r4,#0x0	; 02324ECA
@@ -11261,7 +11261,7 @@ loc_023250A4:
 	.byte 0xC0, 0x46	; 023250C0
 pool_023250C0:
 loc_023250C0:
-	.word 0x02354AA4	; 023250C0
+	.word P1_BssStart + 0x240E4	; 023250C0
 pool_023250C4:
 loc_023250C4:
 	.word P5_ReferencedData_023A5AE4	; 023250C4
@@ -11458,10 +11458,10 @@ loc_02325240:
 	.word P5_ReferencedData_023A5AE4	; 02325240
 pool_02325244:
 loc_02325244:
-	.word 0x02354AD0	; 02325244
+	.word P1_BssStart + 0x24110	; 02325244
 pool_02325248:
 loc_02325248:
-	.word 0x02354AFC	; 02325248
+	.word P1_BssStart + 0x2413C	; 02325248
 
 ; ===== function loc_0232524C =====
 loc_0232524C:
@@ -11897,7 +11897,7 @@ loc_02325534:
 	.word P5_TextLayout04	; 02325534
 pool_02325538:
 loc_02325538:
-	.word 0x02354B34	; 02325538
+	.word P1_BssStart + 0x24174	; 02325538
 pool_0232553C:
 loc_0232553C:
 	.word P5_ButtonLayout04	; 0232553C
@@ -22623,7 +22623,7 @@ loc_0232A31C:
 	.word P1_BssStart + 0x25A34	; 0232A31C
 pool_0232A320:
 loc_0232A320:
-	.word 0x023303C4	; 0232A320
+	.word P1_ReferencedData_023303C4	; 0232A320
 pool_0232A324:
 loc_0232A324:
 	.word 0xFFFFFD2D	; 0232A324
@@ -35410,6 +35410,7 @@ P1_CrtDataInitTable:
 	.word P1_CopyDescriptors, P1_CopyDescriptorsEnd
 	.word P1_ItcmLoadStart
 	.word P1_BssStart, P3_FirmwareUiEntry
+P1_ReferencedData_023303C4:
 	.byte 0x2D, 0xFD, 0x5B, 0xFE, 0x97, 0xFE, 0xBB, 0xFE, 0xD4, 0xFE, 0xE7, 0xFE, 0xF7, 0xFE, 0x04, 0xFF	; 023303C4
 	.byte 0x10, 0xFF, 0x1A, 0xFF, 0x23, 0xFF, 0x2C, 0xFF, 0x33, 0xFF, 0x3A, 0xFF, 0x40, 0xFF, 0x46, 0xFF	; 023303D4
 	.byte 0x4C, 0xFF, 0x51, 0xFF, 0x56, 0xFF, 0x5B, 0xFF, 0x5F, 0xFF, 0x64, 0xFF, 0x68, 0xFF, 0x6C, 0xFF	; 023303E4

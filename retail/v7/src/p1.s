@@ -503,7 +503,7 @@ loc_02320400:
 	.word P1_BssStart + 0x100	; 02320400
 pool_02320404:
 loc_02320404:
-	.word 0x0233082C	; 02320404
+	.word P1_BssStart + 0x4C	; 02320404
 pool_02320408:
 loc_02320408:
 	.word P5_TextLayout05	; 02320408
@@ -2513,7 +2513,7 @@ loc_023212AC:
 	.word 0x00000200	; 023212AC
 pool_023212B0:
 loc_023212B0:
-	.word 0x0233082C	; 023212B0
+	.word P1_BssStart + 0x4C	; 023212B0
 pool_023212B4:
 loc_023212B4:
 	.word P1_BssStart + 0x40	; 023212B4
@@ -4174,7 +4174,7 @@ loc_02321E38:
 	.word P1_BssStart + 0x1374	; 02321E38
 pool_02321E3C:
 loc_02321E3C:
-	.word 0x02331B68	; 02321E3C
+	.word P1_BssStart + 0x1388	; 02321E3C
 pool_02321E40:
 loc_02321E40:
 	.word P1_BssStart + 0x1444	; 02321E40
@@ -5807,13 +5807,13 @@ loc_02322A04:
 	.word P1_BssStart + 0x1388	; 02322A04
 pool_02322A08:
 loc_02322A08:
-	.word 0x02331B70	; 02322A08
+	.word P1_BssStart + 0x1390	; 02322A08
 pool_02322A0C:
 loc_02322A0C:
 	.word P5_TextLayout23	; 02322A0C
 pool_02322A10:
 loc_02322A10:
-	.word 0x02331B9C	; 02322A10
+	.word P1_BssStart + 0x13BC	; 02322A10
 P1_Entry_02322A14:
 	ldr r3,[pool_02322A18]	; 02322A14
 	bx r3	; 02322A16
@@ -10914,11 +10914,11 @@ P1_Entry_02324E58:
 	bx r3	; 02324E74
 	.byte 0xC0, 0x46	; 02324E76
 pool_02324E78:
-	.word 0x023548F0	; 02324E78
+	.word P1_BssStart + 0x24110	; 02324E78
 pool_02324E7C:
 	.word P5_ReferencedData_023A58E4	; 02324E7C
 pool_02324E80:
-	.word 0x0235491C	; 02324E80
+	.word P1_BssStart + 0x2413C	; 02324E80
 P1_Entry_02324E84:
 	push {r4,r5,r6,lr}	; 02324E84
 	mov r4,#0x0	; 02324E86
@@ -11195,7 +11195,7 @@ loc_02325060:
 	.byte 0xC0, 0x46	; 0232507C
 pool_0232507C:
 loc_0232507C:
-	.word 0x023548C4	; 0232507C
+	.word P1_BssStart + 0x240E4	; 0232507C
 pool_02325080:
 loc_02325080:
 	.word P5_ReferencedData_023A58E4	; 02325080
@@ -11392,10 +11392,10 @@ loc_023251FC:
 	.word P5_ReferencedData_023A58E4	; 023251FC
 pool_02325200:
 loc_02325200:
-	.word 0x023548F0	; 02325200
+	.word P1_BssStart + 0x24110	; 02325200
 pool_02325204:
 loc_02325204:
-	.word 0x0235491C	; 02325204
+	.word P1_BssStart + 0x2413C	; 02325204
 
 ; ===== function loc_02325208 =====
 loc_02325208:
@@ -11831,7 +11831,7 @@ loc_023254F0:
 	.word P5_TextLayout04	; 023254F0
 pool_023254F4:
 loc_023254F4:
-	.word 0x02354954	; 023254F4
+	.word P1_BssStart + 0x24174	; 023254F4
 pool_023254F8:
 loc_023254F8:
 	.word P5_ButtonLayout04	; 023254F8
@@ -22755,7 +22755,7 @@ loc_0232A36C:
 	.word P1_BssStart + 0x25A34	; 0232A36C
 pool_0232A370:
 loc_0232A370:
-	.word 0x02330208	; 0232A370
+	.word P1_ReferencedData_02330208	; 0232A370
 pool_0232A374:
 loc_0232A374:
 	.word 0xFFFFFD2D	; 0232A374
@@ -35515,6 +35515,7 @@ P1_CrtDataInitTable:
 	.word P1_CopyDescriptors, P1_CopyDescriptorsEnd
 	.word P1_ItcmLoadStart
 	.word P1_BssStart, P3_FirmwareUiEntry
+P1_ReferencedData_02330208:
 	.byte 0x2D, 0xFD, 0x5B, 0xFE, 0x97, 0xFE, 0xBB, 0xFE, 0xD4, 0xFE, 0xE7, 0xFE, 0xF7, 0xFE, 0x04, 0xFF	; 02330208
 	.byte 0x10, 0xFF, 0x1A, 0xFF, 0x23, 0xFF, 0x2C, 0xFF, 0x33, 0xFF, 0x3A, 0xFF, 0x40, 0xFF, 0x46, 0xFF	; 02330218
 	.byte 0x4C, 0xFF, 0x51, 0xFF, 0x56, 0xFF, 0x5B, 0xFF, 0x5F, 0xFF, 0x64, 0xFF, 0x68, 0xFF, 0x6C, 0xFF	; 02330228
