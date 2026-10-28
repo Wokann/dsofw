@@ -197,6 +197,7 @@
 .definelabel REG_WIFI_UNKNOWN_00A,                      WifiIoWs1Base + 0x00A
 .definelabel REG_WIFI_IF,                               WifiIoWs1Base + 0x010
 .definelabel REG_WIFI_IE,                               WifiIoWs1Base + 0x012
+.definelabel REG_WIFI_BSSID_0,                          WifiIoWs1Base + 0x020
 .definelabel REG_WIFI_AID_LOW,                          WifiIoWs1Base + 0x028
 .definelabel REG_WIFI_AID_FULL,                         WifiIoWs1Base + 0x02A
 .definelabel REG_WIFI_TX_RETRYLIMIT,                    WifiIoWs1Base + 0x02C
@@ -221,6 +222,7 @@
 .definelabel REG_WIFI_LISTENCOUNT,                      WifiIoWs1Base + 0x088
 .definelabel REG_WIFI_BEACONINT,                        WifiIoWs1Base + 0x08C
 .definelabel REG_WIFI_LISTENINT,                        WifiIoWs1Base + 0x08E
+.definelabel REG_WIFI_TXBUF_CMD,                        WifiIoWs1Base + 0x090
 .definelabel REG_WIFI_TXBUF_REPLY1,                     WifiIoWs1Base + 0x094
 .definelabel REG_WIFI_TXBUF_REPLY2,                     WifiIoWs1Base + 0x098
 .definelabel REG_WIFI_TXBUF_LOC1,                       WifiIoWs1Base + 0x0A0
@@ -232,6 +234,8 @@
 .definelabel REG_WIFI_TXBUSY,                           WifiIoWs1Base + 0x0B6
 .definelabel REG_WIFI_TXSTAT,                           WifiIoWs1Base + 0x0B8
 .definelabel REG_WIFI_PREAMBLE,                         WifiIoWs1Base + 0x0BC
+.definelabel REG_WIFI_CMD_TOTALTIME,                    WifiIoWs1Base + 0x0C0
+.definelabel REG_WIFI_CMD_REPLYTIME,                    WifiIoWs1Base + 0x0C4
 .definelabel REG_WIFI_RXFILTER,                         WifiIoWs1Base + 0x0D0
 .definelabel REG_WIFI_RXFILTER2,                        WifiIoWs1Base + 0x0E0
 .definelabel REG_WIFI_US_COUNTCNT,                      WifiIoWs1Base + 0x0E8

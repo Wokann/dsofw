@@ -10486,7 +10486,7 @@ P4_Entry_02304A4C:
 	bx r3	; 02304A88
 	.byte 0xC0, 0x46	; 02304A8A
 pool_02304A8C:
-	.word 0x0380FFF4	; 02304A8C
+	.word FirmwareWlWorkPointerSlot	; 02304A8C
 pool_02304A90:
 	.word 0x000002E0	; 02304A90
 pool_02304A94:
@@ -14263,7 +14263,7 @@ P4_Entry_023063D8:
 	bx r3	; 023063F8
 	.byte 0xC0, 0x46	; 023063FA
 pool_023063FC:
-	.word 0x0380FFF4	; 023063FC
+	.word FirmwareWlWorkPointerSlot	; 023063FC
 pool_02306400:
 	.word 0x000004F4	; 02306400
 P4_Entry_02306404:
@@ -14568,7 +14568,7 @@ P4_Entry_02306602:
 	bx r3	; 02306608
 	.byte 0xC0, 0x46	; 0230660A
 pool_0230660C:
-	.word 0x0380FFF4	; 0230660C
+	.word FirmwareWlWorkPointerSlot	; 0230660C
 pool_02306610:
 	.word 0x0000039E	; 02306610
 pool_02306614:
@@ -14610,7 +14610,7 @@ P4_Entry_02306652:
 	pop {r3}	; 02306654
 	bx r3	; 02306656
 pool_02306658:
-	.word 0x0380FFF4	; 02306658
+	.word FirmwareWlWorkPointerSlot	; 02306658
 pool_0230665C:
 	.word 0x00000398	; 0230665C
 pool_02306660:
@@ -15584,7 +15584,7 @@ P4_Entry_02306D10:
 	pop {r3}	; 02306D14
 	bx r3	; 02306D16
 pool_02306D18:
-	.word 0x0380FFF4	; 02306D18
+	.word FirmwareWlWorkPointerSlot	; 02306D18
 pool_02306D1C:
 	.word 0x00000310	; 02306D1C
 pool_02306D20:
@@ -15633,13 +15633,13 @@ P4_Entry_02306D6E:
 	bx r3	; 02306D74
 	.byte 0xC0, 0x46	; 02306D76
 pool_02306D78:
-	.word 0x0380FFF4	; 02306D78
+	.word FirmwareWlWorkPointerSlot	; 02306D78
 pool_02306D7C:
 	.word 0x00000360	; 02306D7C
 pool_02306D80:
-	.word 0x04808020	; 02306D80
+	.word REG_WIFI_BSSID_0	; 02306D80
 pool_02306D84:
-	.word 0x048080D0	; 02306D84
+	.word REG_WIFI_RXFILTER	; 02306D84
 pool_02306D88:
 	.word 0xFFFFFBFF	; 02306D88
 pool_02306D8C:
@@ -21350,7 +21350,7 @@ P4_Entry_02309390:
 pool_023093AC:
 	.word 0x01000000	; 023093AC
 pool_023093B0:
-	.word 0x0380FFF4	; 023093B0
+	.word FirmwareWlWorkPointerSlot	; 023093B0
 pool_023093B4:
 	.word 0x00000178	; 023093B4
 pool_023093B8:
@@ -23532,7 +23532,7 @@ P4_Entry_0230A2B6:
 	bx r3	; 0230A2BC
 	.byte 0xC0, 0x46	; 0230A2BE
 pool_0230A2C0:
-	.word 0x0380FFF4	; 0230A2C0
+	.word FirmwareWlWorkPointerSlot	; 0230A2C0
 pool_0230A2C4:
 	.word 0x00000310	; 0230A2C4
 pool_0230A2C8:
@@ -23704,7 +23704,7 @@ P4_Entry_0230A3FC:
 	bx r3	; 0230A400
 	.byte 0xC0, 0x46	; 0230A402
 pool_0230A404:
-	.word 0x0380FFF4	; 0230A404
+	.word FirmwareWlWorkPointerSlot	; 0230A404
 pool_0230A408:
 	.word 0x000002F2	; 0230A408
 pool_0230A40C:
@@ -23718,7 +23718,7 @@ pool_0230A418:
 pool_0230A41C:
 	.word 0xFFFFF000	; 0230A41C
 pool_0230A420:
-	.word 0x02310378	; 0230A420
+	.word P4_ReferencedData_02310378	; 0230A420
 pool_0230A424:
 	.word 0x000002E8	; 0230A424
 pool_0230A428:
@@ -23810,7 +23810,7 @@ P4_Entry_0230A4C2:
 	bx r3	; 0230A4C8
 	.byte 0xC0, 0x46	; 0230A4CA
 pool_0230A4CC:
-	.word 0x0380FFF4	; 0230A4CC
+	.word FirmwareWlWorkPointerSlot	; 0230A4CC
 pool_0230A4D0:
 	.word 0x000002F2	; 0230A4D0
 pool_0230A4D4:
@@ -23902,7 +23902,7 @@ P4_Entry_0230A57A:
 	pop {r3}	; 0230A57C
 	bx r3	; 0230A57E
 pool_0230A580:
-	.word 0x0380FFF4	; 0230A580
+	.word FirmwareWlWorkPointerSlot	; 0230A580
 pool_0230A584:
 	.word 0x000002F2	; 0230A584
 pool_0230A588:
@@ -23997,7 +23997,7 @@ P4_Entry_0230A62C:
 	pop {r3}	; 0230A630
 	bx r3	; 0230A632
 pool_0230A634:
-	.word 0x0380FFF4	; 0230A634
+	.word FirmwareWlWorkPointerSlot	; 0230A634
 pool_0230A638:
 	.word 0x000002F2	; 0230A638
 pool_0230A63C:
@@ -24197,7 +24197,7 @@ P4_Entry_0230A7A6:
 	bx r3	; 0230A7AC
 	.byte 0xC0, 0x46	; 0230A7AE
 pool_0230A7B0:
-	.word 0x0380FFF4	; 0230A7B0
+	.word FirmwareWlWorkPointerSlot	; 0230A7B0
 pool_0230A7B4:
 	.word 0x000002F2	; 0230A7B4
 pool_0230A7B8:
@@ -24355,7 +24355,7 @@ P4_Entry_0230A8CE:
 	bx r3	; 0230A8D4
 	.byte 0xC0, 0x46	; 0230A8D6
 pool_0230A8D8:
-	.word 0x0380FFF4	; 0230A8D8
+	.word FirmwareWlWorkPointerSlot	; 0230A8D8
 pool_0230A8DC:
 	.word 0x000003C0	; 0230A8DC
 pool_0230A8E0:
@@ -24437,7 +24437,7 @@ P4_Entry_0230A96A:
 pool_0230A970:
 	.word 0x00008001	; 0230A970
 pool_0230A974:
-	.word 0x0380FFF4	; 0230A974
+	.word FirmwareWlWorkPointerSlot	; 0230A974
 pool_0230A978:
 	.word 0x00000316	; 0230A978
 pool_0230A97C:
@@ -24476,7 +24476,7 @@ P4_CommandHandler_0230A9A8:
 	bx lr	; 0230A9B8
 	.byte 0xC0, 0x46	; 0230A9BA
 pool_0230A9BC:
-	.word 0x0380FFF4	; 0230A9BC
+	.word FirmwareWlWorkPointerSlot	; 0230A9BC
 pool_0230A9C0:
 	.word 0x000002F8	; 0230A9C0
 P4_CommandHandler_0230A9C4:
@@ -24491,7 +24491,7 @@ P4_CommandHandler_0230A9C4:
 	bx lr	; 0230A9D4
 	.byte 0xC0, 0x46	; 0230A9D6
 pool_0230A9D8:
-	.word 0x0380FFF4	; 0230A9D8
+	.word FirmwareWlWorkPointerSlot	; 0230A9D8
 pool_0230A9DC:
 	.word 0x000002F2	; 0230A9DC
 P4_CommandHandler_0230A9E0:
@@ -24510,7 +24510,7 @@ P4_CommandHandler_0230A9E0:
 	bx lr	; 0230A9F8
 	.byte 0xC0, 0x46	; 0230A9FA
 pool_0230A9FC:
-	.word 0x0380FFF4	; 0230A9FC
+	.word FirmwareWlWorkPointerSlot	; 0230A9FC
 pool_0230AA00:
 	.word 0x000002F0	; 0230AA00
 pool_0230AA04:
@@ -24532,7 +24532,7 @@ P4_CommandHandler_0230AA08:
 	bx r3	; 0230AA24
 	.byte 0xC0, 0x46	; 0230AA26
 pool_0230AA28:
-	.word 0x0380FFF4	; 0230AA28
+	.word FirmwareWlWorkPointerSlot	; 0230AA28
 pool_0230AA2C:
 	.word 0x000002E8	; 0230AA2C
 P4_CommandHandler_0230AA30:
@@ -24572,7 +24572,7 @@ P4_Entry_0230AA6A:
 	bx r3	; 0230AA70
 	.byte 0xC0, 0x46	; 0230AA72
 pool_0230AA74:
-	.word 0x0380FFF4	; 0230AA74
+	.word FirmwareWlWorkPointerSlot	; 0230AA74
 pool_0230AA78:
 	.word 0x000002F2	; 0230AA78
 P4_Entry_0230AA7C:
@@ -24603,7 +24603,7 @@ P4_Entry_0230AAA4:
 	pop {r3}	; 0230AAA8
 	bx r3	; 0230AAAA
 pool_0230AAAC:
-	.word 0x0380FFF4	; 0230AAAC
+	.word FirmwareWlWorkPointerSlot	; 0230AAAC
 pool_0230AAB0:
 	.word 0x00000310	; 0230AAB0
 P4_CommandHandler_0230AAB4:
@@ -24641,7 +24641,7 @@ P4_Entry_0230AAEA:
 	pop {r3}	; 0230AAEC
 	bx r3	; 0230AAEE
 pool_0230AAF0:
-	.word 0x0380FFF4	; 0230AAF0
+	.word FirmwareWlWorkPointerSlot	; 0230AAF0
 pool_0230AAF4:
 	.word 0x00000310	; 0230AAF4
 pool_0230AAF8:
@@ -24736,7 +24736,7 @@ P4_Entry_0230AB94:
 	pop {r3}	; 0230AB98
 	bx r3	; 0230AB9A
 pool_0230AB9C:
-	.word 0x0380FFF4	; 0230AB9C
+	.word FirmwareWlWorkPointerSlot	; 0230AB9C
 pool_0230ABA0:
 	.word 0x000002E0	; 0230ABA0
 pool_0230ABA4:
@@ -24775,7 +24775,7 @@ P4_Entry_0230ABDE:
 	pop {r3}	; 0230ABE0
 	bx r3	; 0230ABE2
 pool_0230ABE4:
-	.word 0x0380FFF4	; 0230ABE4
+	.word FirmwareWlWorkPointerSlot	; 0230ABE4
 pool_0230ABE8:
 	.word 0x00000310	; 0230ABE8
 pool_0230ABEC:
@@ -24860,7 +24860,7 @@ P4_Entry_0230AC9E:
 	bx r3	; 0230ACA4
 	.byte 0xC0, 0x46	; 0230ACA6
 pool_0230ACA8:
-	.word 0x0380FFF4	; 0230ACA8
+	.word FirmwareWlWorkPointerSlot	; 0230ACA8
 pool_0230ACAC:
 	.word 0x00000310	; 0230ACAC
 .arm
@@ -25106,24 +25106,24 @@ P4_Entry_0230AFA2:
 	pop {r3}	; 0230AFA4
 	bx r3	; 0230AFA6
 pool_0230AFA8:
-	.word 0x0380FFF4	; 0230AFA8
+	.word FirmwareWlWorkPointerSlot	; 0230AFA8
 pool_0230AFAC:
 	.word 0x00000310	; 0230AFAC
 pool_0230AFB0:
 	.word 0x000002F0	; 0230AFB0
 	.byte 0x00, 0x80, 0x00, 0x00	; 0230AFB4
 pool_0230AFB8:
-	.word 0x04808040	; 0230AFB8
+	.word REG_WIFI_POWERFORCE	; 0230AFB8
 pool_0230AFBC:
 	.word 0x00000316	; 0230AFBC
 	.byte 0xA4, 0x81, 0x80, 0x04	; 0230AFC0
 pool_0230AFC4:
-	.word 0x048081A2	; 0230AFC4
+	.word WifiIoWs1Base + 0x1A2	; 0230AFC4
 	.byte 0x23, 0x08, 0x00, 0x00	; 0230AFC8
 pool_0230AFCC:
-	.word 0x048081A0	; 0230AFCC
+	.word WifiIoWs1Base + 0x1A0	; 0230AFCC
 pool_0230AFD0:
-	.word 0x04808004	; 0230AFD0
+	.word REG_WIFI_MODE_RST	; 0230AFD0
 pool_0230AFD4:
 	.word 0x000003A8	; 0230AFD4
 P4_CommandHandler_0230AFD8:
@@ -25138,7 +25138,7 @@ P4_CommandHandler_0230AFD8:
 	bx lr	; 0230AFE8
 	.byte 0xC0, 0x46	; 0230AFEA
 pool_0230AFEC:
-	.word 0x0380FFF4	; 0230AFEC
+	.word FirmwareWlWorkPointerSlot	; 0230AFEC
 pool_0230AFF0:
 	.word 0x00000310	; 0230AFF0
 P4_CommandHandler_0230AFF4:
@@ -25171,7 +25171,7 @@ P4_Entry_0230B024:
 	bx r3	; 0230B028
 	.byte 0xC0, 0x46	; 0230B02A
 pool_0230B02C:
-	.word 0x0380FFF4	; 0230B02C
+	.word FirmwareWlWorkPointerSlot	; 0230B02C
 pool_0230B030:
 	.word 0x00000310	; 0230B030
 pool_0230B034:
@@ -25211,11 +25211,11 @@ P4_CommandHandler_0230B044:
 	pop {r3}	; 0230B078
 	bx r3	; 0230B07A
 pool_0230B07C:
-	.word 0x02310898	; 0230B07C
+	.word P4_EmbeddedVersionText	; 0230B07C
 pool_0230B080:
-	.word 0x04808000	; 0230B080
+	.word WifiIoWs1Base	; 0230B080
 pool_0230B084:
-	.word 0x0380FFF4	; 0230B084
+	.word FirmwareWlWorkPointerSlot	; 0230B084
 pool_0230B088:
 	.word 0x000005B0	; 0230B088
 P4_Entry_0230B08C:
@@ -25247,7 +25247,7 @@ P4_Entry_0230B0B6:
 	pop {r3}	; 0230B0B8
 	bx r3	; 0230B0BA
 pool_0230B0BC:
-	.word 0x0380FFF4	; 0230B0BC
+	.word FirmwareWlWorkPointerSlot	; 0230B0BC
 pool_0230B0C0:
 	.word 0x00000310	; 0230B0C0
 P4_CommandHandler_0230B0C4:
@@ -25269,7 +25269,7 @@ P4_Entry_0230B0DC:
 	pop {r3}	; 0230B0E4
 	bx r3	; 0230B0E6
 pool_0230B0E8:
-	.word 0x0380FFF4	; 0230B0E8
+	.word FirmwareWlWorkPointerSlot	; 0230B0E8
 pool_0230B0EC:
 	.word 0x00000310	; 0230B0EC
 P4_CommandHandler_0230B0F0:
@@ -25304,7 +25304,7 @@ P4_Entry_0230B120:
 	bx r3	; 0230B124
 	.byte 0xC0, 0x46	; 0230B126
 pool_0230B128:
-	.word 0x0380FFF4	; 0230B128
+	.word FirmwareWlWorkPointerSlot	; 0230B128
 pool_0230B12C:
 	.word 0x00000310	; 0230B12C
 pool_0230B130:
@@ -25341,7 +25341,7 @@ P4_Entry_0230B16A:
 	pop {r3}	; 0230B16C
 	bx r3	; 0230B16E
 pool_0230B170:
-	.word 0x0380FFF4	; 0230B170
+	.word FirmwareWlWorkPointerSlot	; 0230B170
 pool_0230B174:
 	.word 0x00000310	; 0230B174
 pool_0230B178:
@@ -25369,7 +25369,7 @@ P4_Entry_0230B19C:
 	bx r3	; 0230B1A0
 	.byte 0xC0, 0x46	; 0230B1A2
 pool_0230B1A4:
-	.word 0x0380FFF4	; 0230B1A4
+	.word FirmwareWlWorkPointerSlot	; 0230B1A4
 pool_0230B1A8:
 	.word 0x00000310	; 0230B1A8
 
@@ -25454,7 +25454,7 @@ P4_CommandHandler_0230B204:
 pool_0230B240:
 	.word 0x0000FFFF	; 0230B240
 pool_0230B244:
-	.word 0x0380FFF4	; 0230B244
+	.word FirmwareWlWorkPointerSlot	; 0230B244
 pool_0230B248:
 	.word 0x000001C4	; 0230B248
 pool_0230B24C:
@@ -25919,7 +25919,7 @@ P4_Entry_0230B5A0:
 	mov r0,#0x5	; 0230B5C4
 	b P4_Entry_0230B636	; 0230B5C6
 pool_0230B5C8:
-	.word 0x0380FFF4	; 0230B5C8
+	.word FirmwareWlWorkPointerSlot	; 0230B5C8
 pool_0230B5CC:
 	.word 0x000003E4	; 0230B5CC
 pool_0230B5D0:
@@ -25943,7 +25943,7 @@ pool_0230B5F0:
 pool_0230B5F4:
 	.word 0x00000228	; 0230B5F4
 pool_0230B5F8:
-	.word 0x02310390	; 0230B5F8
+	.word P4_ReferencedData_02310390	; 0230B5F8
 pool_0230B5FC:
 	.word 0x00000360	; 0230B5FC
 pool_0230B600:
@@ -25959,19 +25959,19 @@ pool_0230B610:
 pool_0230B614:
 	.word 0x00000184	; 0230B614
 pool_0230B618:
-	.word 0x048080C4	; 0230B618
+	.word REG_WIFI_CMD_REPLYTIME	; 0230B618
 pool_0230B61C:
-	.word 0x048080C0	; 0230B61C
+	.word REG_WIFI_CMD_TOTALTIME	; 0230B61C
 pool_0230B620:
 	.word 0x00000388	; 0230B620
 pool_0230B624:
-	.word 0x04808118	; 0230B624
+	.word REG_WIFI_CMD_COUNT	; 0230B624
 pool_0230B628:
 	.word 0x00003FFF	; 0230B628
 pool_0230B62C:
-	.word 0x04808090	; 0230B62C
+	.word REG_WIFI_TXBUF_CMD	; 0230B62C
 pool_0230B630:
-	.word 0x048080F8	; 0230B630
+	.word REG_WIFI_US_COUNT0	; 0230B630
 P4_Entry_0230B634:
 	mov r0,#0x0	; 0230B634
 P4_Entry_0230B636:
@@ -26164,7 +26164,7 @@ P4_Entry_0230B77C:
 	pop {r3}	; 0230B780
 	bx r3	; 0230B782
 pool_0230B784:
-	.word 0x0380FFF4	; 0230B784
+	.word FirmwareWlWorkPointerSlot	; 0230B784
 pool_0230B788:
 	.word 0x00000308	; 0230B788
 pool_0230B78C:
@@ -26176,7 +26176,7 @@ pool_0230B794:
 pool_0230B798:
 	.word 0x00000434	; 0230B798
 pool_0230B79C:
-	.word 0x04808094	; 0230B79C
+	.word REG_WIFI_TXBUF_REPLY1	; 0230B79C
 pool_0230B7A0:
 	.word 0x00008000	; 0230B7A0
 pool_0230B7A4:
@@ -26184,7 +26184,7 @@ pool_0230B7A4:
 pool_0230B7A8:
 	.word 0x00000118	; 0230B7A8
 pool_0230B7AC:
-	.word 0x02310380	; 0230B7AC
+	.word P4_ReferencedData_02310380	; 0230B7AC
 pool_0230B7B0:
 	.word 0x0000061C	; 0230B7B0
 pool_0230B7B4:
@@ -26440,7 +26440,7 @@ P4_Entry_0230B998:
 	pop {r3}	; 0230B99C
 	bx r3	; 0230B99E
 pool_0230B9A0:
-	.word 0x0380FFF4	; 0230B9A0
+	.word FirmwareWlWorkPointerSlot	; 0230B9A0
 pool_0230B9A4:
 	.word 0x00000308	; 0230B9A4
 pool_0230B9A8:
@@ -29147,7 +29147,7 @@ P4_Entry_0230CC6C:
 	bx r3	; 0230CC70
 	.byte 0xC0, 0x46	; 0230CC72
 pool_0230CC74:
-	.word 0x0380FFF4	; 0230CC74
+	.word FirmwareWlWorkPointerSlot	; 0230CC74
 pool_0230CC78:
 	.word 0x000002E6	; 0230CC78
 
@@ -36951,9 +36951,11 @@ P4_ReferencedData_02310374:
 	.byte 0x03, 0x00, 0x03, 0x00	; 02310374
 P4_ReferencedData_02310378:
 	.byte 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00	; 02310378
+P4_ReferencedData_02310380:
 	.byte 0x03, 0x09, 0xBF, 0x00, 0x00, 0x10, 0x00, 0x00	; 02310380
 P4_ReferencedData_02310388:
 	.byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00	; 02310388
+P4_ReferencedData_02310390:
 	.byte 0x03, 0x09, 0xBF, 0x00, 0x00, 0x00, 0x00, 0x00	; 02310390
 P4_ReferencedData_02310398:
 	.byte 0x02, 0x00, 0x04, 0x00, 0x0B, 0x00, 0x0C, 0x00	; 02310398
