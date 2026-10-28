@@ -197,6 +197,7 @@
 .definelabel REG_WIFI_UNKNOWN_00A,                      WifiIoWs1Base + 0x00A
 .definelabel REG_WIFI_IF,                               WifiIoWs1Base + 0x010
 .definelabel REG_WIFI_IE,                               WifiIoWs1Base + 0x012
+.definelabel REG_WIFI_MACADDR_0,                        WifiIoWs1Base + 0x018
 .definelabel REG_WIFI_BSSID_0,                          WifiIoWs1Base + 0x020
 .definelabel REG_WIFI_AID_LOW,                          WifiIoWs1Base + 0x028
 .definelabel REG_WIFI_AID_FULL,                         WifiIoWs1Base + 0x02A
