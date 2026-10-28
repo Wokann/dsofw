@@ -33772,7 +33772,7 @@ loc_02379754:
 	.word 0x00000124	; 02379754
 pool_02379758:
 loc_02379758:
-	.word 0x027FFE00	; 02379758
+	.word NdsCartHeaderRamAddress	; 02379758
 pool_0237975C:
 loc_0237975C:
 	.word 0x00000160	; 0237975C

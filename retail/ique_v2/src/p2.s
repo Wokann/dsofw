@@ -23968,7 +23968,7 @@ pool_0380F810:
 pool_0380F814:
 	.word 0x0380FF80	; 0380F814
 pool_0380F818:
-	.word 0x03810000	; 0380F818
+	.word Arm7WramEnd	; 0380F818
 pool_0380F81C:
 	.word P2_WramCopy2RuntimeStart	; 0380F81C
 pool_0380F820:

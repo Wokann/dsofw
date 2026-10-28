@@ -16105,7 +16105,7 @@ loc_02327318:
 	.word FirmwareBootSharedAddress + BootSharedArm9StateOffset	; 02327318
 pool_0232731C:
 loc_0232731C:
-	.word 0x027FF884	; 0232731C
+	.word FirmwareBootSharedAddress + BootSharedArm7StateOffset	; 0232731C
 pool_02327320:
 loc_02327320:
 	.word REG_EXMEMCNT_ARM9	; 02327320
@@ -16669,7 +16669,7 @@ loc_023276E2:
 	bx r3	; 023276EE
 pool_023276F0:
 loc_023276F0:
-	.word 0x027FFEC0	; 023276F0
+	.word NdsCartHeaderRamAddress + NdsCartHeaderNintendoLogoOffset	; 023276F0
 pool_023276F4:
 loc_023276F4:
 	.word FirmwareBootInfoScratchAddress + BootInfoCardSecureDisableOffset	; 023276F4
@@ -16970,7 +16970,7 @@ loc_02327920:
 	.word FirmwareBootSharedAddress	; 02327920
 pool_02327924:
 loc_02327924:
-	.word 0x027FFEC0	; 02327924
+	.word NdsCartHeaderRamAddress + NdsCartHeaderNintendoLogoOffset	; 02327924
 pool_02327928:
 loc_02327928:
 	.word FirmwareBootInfoAddress + BootInfoGbaFlagsOffset	; 02327928
@@ -17309,7 +17309,7 @@ loc_02327B4C:
 	.word FirmwareBootSharedAddress + BootSharedArm9StateOffset	; 02327B4C
 pool_02327B50:
 loc_02327B50:
-	.word 0x027FF800	; 02327B50
+	.word FirmwareBootInfoScratchAddress	; 02327B50
 pool_02327B54:
 loc_02327B54:
 	.word FirmwareBootInfoScratchAddress + BootInfoHasSerialDebuggerOffset	; 02327B54

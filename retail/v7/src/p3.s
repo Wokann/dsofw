@@ -41280,7 +41280,7 @@ loc_02370EA4:
 	.word 0x00000124	; 02370EA4
 pool_02370EA8:
 loc_02370EA8:
-	.word 0x027FFE00	; 02370EA8
+	.word NdsCartHeaderRamAddress	; 02370EA8
 pool_02370EAC:
 loc_02370EAC:
 	.word 0x00000160	; 02370EAC

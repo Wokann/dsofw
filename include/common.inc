@@ -380,6 +380,7 @@
 .definelabel NdsCartHeaderRamAddress,                 0x027ffe00
 .definelabel NdsCartHeaderRetailMirrorAddress,        0x023ffe00
 .definelabel NdsCartHeaderDocumentedBytes,            0x00000170
+.definelabel NdsCartHeaderNintendoLogoOffset,           0xC0
 .definelabel NdsCartHeaderDocumentedEndAddress,       NdsCartHeaderRamAddress + NdsCartHeaderDocumentedBytes
 .definelabel NdsCartHeaderArm9EntryAddress,           NdsCartHeaderRamAddress + 0x24
 .definelabel NdsCartHeaderArm9RamAddress,             NdsCartHeaderRamAddress + 0x28
