@@ -862,7 +862,7 @@ loc_02359410:
 	.word 0x02373F0C	; 02359410
 pool_02359414:
 loc_02359414:
-	.word 0x023A4BB0	; 02359414
+	.word P5_ButtonLayout07	; 02359414
 pool_02359418:
 loc_02359418:
 	.word UiBootZeroStart + 0x124	; 02359418
@@ -1265,7 +1265,7 @@ loc_023596DC:
 	.word P5_ReferencedData_023C11F8	; 023596DC
 pool_023596E0:
 loc_023596E0:
-	.word 0x023A511C	; 023596E0
+	.word P5_CellLayout08	; 023596E0
 pool_023596E4:
 loc_023596E4:
 	.word 0x00000154	; 023596E4
@@ -3859,7 +3859,7 @@ loc_0235A9CC:
 	.word P3_Data_02373428	; 0235A9CC
 pool_0235A9D0:
 loc_0235A9D0:
-	.word 0x023A642C	; 0235A9D0
+	.word P5_TextLayout20	; 0235A9D0
 
 ; ===== function loc_0235A9D4 =====
 loc_0235A9D4:
@@ -4398,7 +4398,7 @@ loc_0235ADA8:
 	.word P5_ReferencedData_023C11F8	; 0235ADA8
 pool_0235ADAC:
 loc_0235ADAC:
-	.word 0x023A57AC	; 0235ADAC
+	.word P5_CellLayout19	; 0235ADAC
 pool_0235ADB0:
 loc_0235ADB0:
 	.word UiBootZeroStart + 0x1B0	; 0235ADB0
@@ -4778,7 +4778,7 @@ loc_0235B05C:
 	.word 0x02373FE4	; 0235B05C
 pool_0235B060:
 loc_0235B060:
-	.word 0x023A644C	; 0235B060
+	.word P5_TextLayout21	; 0235B060
 
 ; ===== function loc_0235B064 =====
 loc_0235B064:
@@ -5256,7 +5256,7 @@ loc_0235B3EC:
 	.word P5_ReferencedData_023C11F8	; 0235B3EC
 pool_0235B3F0:
 loc_0235B3F0:
-	.word 0x023A57DC	; 0235B3F0
+	.word P5_CellLayout20	; 0235B3F0
 pool_0235B3F4:
 loc_0235B3F4:
 	.word P3_Data_02373460	; 0235B3F4
@@ -5990,7 +5990,7 @@ loc_0235B908:
 	.word 0x02374158	; 0235B908
 pool_0235B90C:
 loc_0235B90C:
-	.word 0x023A63EC	; 0235B90C
+	.word P5_TextLayout18	; 0235B90C
 
 ; ===== function loc_0235B910 =====
 loc_0235B910:
@@ -6347,7 +6347,7 @@ loc_0235BBB4:
 	.word P5_ReferencedData_023C11F8	; 0235BBB4
 pool_0235BBB8:
 loc_0235BBB8:
-	.word 0x023A5624	; 0235BBB8
+	.word P5_CellLayout17	; 0235BBB8
 pool_0235BBBC:
 loc_0235BBBC:
 	.word 0x01FF0000	; 0235BBBC
@@ -6921,7 +6921,7 @@ loc_0235BFD8:
 	.word 0x023741B0	; 0235BFD8
 pool_0235BFDC:
 loc_0235BFDC:
-	.word 0x023A6250	; 0235BFDC
+	.word P5_TextLayout14	; 0235BFDC
 pool_0235BFE0:
 loc_0235BFE0:
 	.word 0x02374214	; 0235BFE0
@@ -7089,7 +7089,7 @@ loc_0235C13C:
 	.word P5_ReferencedData_023C11F8	; 0235C13C
 pool_0235C140:
 loc_0235C140:
-	.word 0x023A53AC	; 0235C140
+	.word P5_CellLayout13	; 0235C140
 pool_0235C144:
 loc_0235C144:
 	.word UiBootZeroStart + 0x3C4	; 0235C144
@@ -8437,7 +8437,7 @@ loc_0235CB24:
 	.word P5_ReferencedData_023C11F8	; 0235CB24
 pool_0235CB28:
 loc_0235CB28:
-	.word 0x023A5964	; 0235CB28
+	.word P5_CellLayout24	; 0235CB28
 pool_0235CB2C:
 loc_0235CB2C:
 	.word UiBootZeroStart + 0x51C	; 0235CB2C
@@ -8972,7 +8972,7 @@ loc_0235CF50:
 	.word UiBootZeroStart + 0x4B8	; 0235CF50
 pool_0235CF54:
 loc_0235CF54:
-	.word 0x023A4E08	; 0235CF54
+	.word P5_ButtonLayout18	; 0235CF54
 pool_0235CF58:
 loc_0235CF58:
 	.word 0x00000800	; 0235CF58
@@ -9704,7 +9704,7 @@ loc_0235D4F4:
 	.word P5_ReferencedData_023C11F8	; 0235D4F4
 pool_0235D4F8:
 loc_0235D4F8:
-	.word 0x023A5654	; 0235D4F8
+	.word P5_CellLayout18	; 0235D4F8
 pool_0235D4FC:
 loc_0235D4FC:
 	.word 0x02374D00	; 0235D4FC
@@ -10079,7 +10079,7 @@ loc_0235D7E0:
 	.word UiBootZeroStart + 0xEDC	; 0235D7E0
 pool_0235D7E4:
 loc_0235D7E4:
-	.word 0x023A4D88	; 0235D7E4
+	.word P5_ButtonLayout15	; 0235D7E4
 pool_0235D7E8:
 loc_0235D7E8:
 	.word 0x00000800	; 0235D7E8
@@ -10721,7 +10721,7 @@ loc_0235DC48:
 	.word 0x02375A5C	; 0235DC48
 pool_0235DC4C:
 loc_0235DC4C:
-	.word 0x023A4AA0	; 0235DC4C
+	.word P5_ButtonLayout00	; 0235DC4C
 pool_0235DC50:
 loc_0235DC50:
 	.word 0x02375A08	; 0235DC50
@@ -10925,13 +10925,13 @@ loc_0235DDCC:
 	.word 0x02375A30	; 0235DDCC
 pool_0235DDD0:
 loc_0235DDD0:
-	.word 0x023A5C44	; 0235DDD0
+	.word P5_TextLayout07	; 0235DDD0
 pool_0235DDD4:
 loc_0235DDD4:
 	.word 0x02375A6C	; 0235DDD4
 pool_0235DDD8:
 loc_0235DDD8:
-	.word 0x023A5A9C	; 0235DDD8
+	.word P5_TextLayout00	; 0235DDD8
 pool_0235DDDC:
 loc_0235DDDC:
 	.word 0x02375A98	; 0235DDDC
@@ -11635,7 +11635,7 @@ loc_0235E368:
 	.word P5_ReferencedData_023C11F8	; 0235E368
 pool_0235E36C:
 loc_0235E36C:
-	.word 0x023A4E3C	; 0235E36C
+	.word P5_CellLayout00	; 0235E36C
 pool_0235E370:
 loc_0235E370:
 	.word UiBootZeroStart + 0x1C1C	; 0235E370
@@ -11644,7 +11644,7 @@ loc_0235E374:
 	.word UiBootZeroStart + 0x1C70	; 0235E374
 pool_0235E378:
 loc_0235E378:
-	.word 0x023A510C	; 0235E378
+	.word P5_CellLayout07	; 0235E378
 pool_0235E37C:
 loc_0235E37C:
 	.word P3_Data_02373660	; 0235E37C
@@ -11838,7 +11838,7 @@ loc_0235E4B8:
 	.word 0x02375B10	; 0235E4B8
 pool_0235E4BC:
 loc_0235E4BC:
-	.word 0x023A4C00	; 0235E4BC
+	.word P5_ButtonLayout08	; 0235E4BC
 pool_0235E4C0:
 loc_0235E4C0:
 	.word UiBootZeroStart + 0x1D30	; 0235E4C0
@@ -11997,7 +11997,7 @@ loc_0235E5F0:
 	.word 0x02375B34	; 0235E5F0
 pool_0235E5F4:
 loc_0235E5F4:
-	.word 0x023A5C58	; 0235E5F4
+	.word P5_TextLayout08	; 0235E5F4
 pool_0235E5F8:
 loc_0235E5F8:
 	.word 0x02375B60	; 0235E5F8
@@ -12545,7 +12545,7 @@ loc_0235EA4C:
 	.word P5_ReferencedData_023C11F8	; 0235EA4C
 pool_0235EA50:
 loc_0235EA50:
-	.word 0x023A51A4	; 0235EA50
+	.word P5_CellLayout09	; 0235EA50
 pool_0235EA54:
 loc_0235EA54:
 	.word P3_Data_02373694	; 0235EA54
@@ -12656,7 +12656,7 @@ loc_0235EB04:
 	.word 0x02375BA8	; 0235EB04
 pool_0235EB08:
 loc_0235EB08:
-	.word 0x023A4B14	; 0235EB08
+	.word P5_ButtonLayout03	; 0235EB08
 pool_0235EB0C:
 loc_0235EB0C:
 	.word UiBootZeroStart + 0x1DCC	; 0235EB0C
@@ -13103,7 +13103,7 @@ loc_0235EE70:
 	.word 0x02375C10	; 0235EE70
 pool_0235EE74:
 loc_0235EE74:
-	.word 0x023A5B20	; 0235EE74
+	.word P5_TextLayout03	; 0235EE74
 pool_0235EE78:
 loc_0235EE78:
 	.word 0x02375C3C	; 0235EE78
@@ -13917,7 +13917,7 @@ loc_0235F4DC:
 	.word P5_ReferencedData_023C11F8	; 0235F4DC
 pool_0235F4E0:
 loc_0235F4E0:
-	.word 0x023A4F9C	; 0235F4E0
+	.word P5_CellLayout03	; 0235F4E0
 pool_0235F4E4:
 loc_0235F4E4:
 	.word P3_Data_023736F4	; 0235F4E4
@@ -14051,7 +14051,7 @@ loc_0235F5B4:
 	.word 0x02375CA4	; 0235F5B4
 pool_0235F5B8:
 loc_0235F5B8:
-	.word 0x023A4AD4	; 0235F5B8
+	.word P5_ButtonLayout01	; 0235F5B8
 pool_0235F5BC:
 loc_0235F5BC:
 	.word UiBootZeroStart + 0x1ED4	; 0235F5BC
@@ -14403,7 +14403,7 @@ loc_0235F860:
 	.word 0x02375CF0	; 0235F860
 pool_0235F864:
 loc_0235F864:
-	.word 0x023A5AC8	; 0235F864
+	.word P5_TextLayout01	; 0235F864
 pool_0235F868:
 loc_0235F868:
 	.word 0x02375D1C	; 0235F868
@@ -15125,7 +15125,7 @@ loc_0235FE00:
 	.word P5_ReferencedData_023C11F8	; 0235FE00
 pool_0235FE04:
 loc_0235FE04:
-	.word 0x023A4EE4	; 0235FE04
+	.word P5_CellLayout01	; 0235FE04
 pool_0235FE08:
 loc_0235FE08:
 	.word P3_Data_02373730	; 0235FE08
@@ -15429,7 +15429,7 @@ loc_02360014:
 	.word P3_Data_02373768	; 02360014
 pool_02360018:
 loc_02360018:
-	.word 0x023A5AE8	; 02360018
+	.word P5_TextLayout02	; 02360018
 
 ; ===== function loc_0236001C =====
 loc_0236001C:
@@ -15742,7 +15742,7 @@ loc_02360280:
 	.word P5_ReferencedData_023C11F8	; 02360280
 pool_02360284:
 loc_02360284:
-	.word 0x023A4F6C	; 02360284
+	.word P5_CellLayout02	; 02360284
 pool_02360288:
 loc_02360288:
 	.word UiBootZeroStart + 0x1FB0	; 02360288
@@ -16487,7 +16487,7 @@ loc_02360778:
 	.word P5_ReferencedData_023C11F8	; 02360778
 pool_0236077C:
 loc_0236077C:
-	.word 0x023A528C	; 0236077C
+	.word P5_CellLayout11	; 0236077C
 pool_02360780:
 loc_02360780:
 	.word UiBootZeroStart + 0x206C	; 02360780
@@ -16758,13 +16758,13 @@ loc_023609B8:
 	.word P5_ReferencedData_023C11F8	; 023609B8
 pool_023609BC:
 loc_023609BC:
-	.word 0x023A528C	; 023609BC
+	.word P5_CellLayout11	; 023609BC
 pool_023609C0:
 loc_023609C0:
 	.word UiBootZeroStart + 0x206C	; 023609C0
 pool_023609C4:
 loc_023609C4:
-	.word 0x023A52EC	; 023609C4
+	.word P5_CellLayout12	; 023609C4
 
 ; ===== function loc_023609C8 =====
 loc_023609C8:
@@ -16894,7 +16894,7 @@ loc_02360AE8:
 	.word P5_ReferencedData_023C11F8	; 02360AE8
 pool_02360AEC:
 loc_02360AEC:
-	.word 0x023A528C	; 02360AEC
+	.word P5_CellLayout11	; 02360AEC
 pool_02360AF0:
 loc_02360AF0:
 	.word UiBootZeroStart + 0x207C	; 02360AF0
@@ -17382,7 +17382,7 @@ loc_02360E60:
 	.word UiBootZeroStart + 0x207C	; 02360E60
 pool_02360E64:
 loc_02360E64:
-	.word 0x023A61F4	; 02360E64
+	.word P5_ReferencedData_023A61F4	; 02360E64
 pool_02360E68:
 loc_02360E68:
 	.word UiBootZeroStart + 0x20A8	; 02360E68
@@ -23203,7 +23203,7 @@ loc_023680F8:
 	.word P5_ReferencedData_023C11F8	; 023680F8
 pool_023680FC:
 loc_023680FC:
-	.word 0x023A5244	; 023680FC
+	.word P5_CellLayout10	; 023680FC
 pool_02368100:
 loc_02368100:
 	.word 0x000002DC	; 02368100
