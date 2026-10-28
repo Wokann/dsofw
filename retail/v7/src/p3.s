@@ -4106,7 +4106,7 @@ loc_0235A8B8:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsOptionsOffset	; 0235A8B8
 pool_0235A8BC:
 loc_0235A8BC:
-	.word 0x027FFC80	; 0235A8BC
+	.word FirmwareUserSettingsSharedAddress	; 0235A8BC
 pool_0235A8C0:
 loc_0235A8C0:
 	.word P3_Data_02373104	; 0235A8C0
@@ -4989,7 +4989,7 @@ loc_0235AF24:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsOptionsOffset	; 0235AF24
 pool_0235AF28:
 loc_0235AF28:
-	.word 0x027FFC80	; 0235AF28
+	.word FirmwareUserSettingsSharedAddress	; 0235AF28
 pool_0235AF2C:
 loc_0235AF2C:
 	.word UiBootZeroStart + 0x308	; 0235AF2C
@@ -6227,7 +6227,7 @@ loc_0235B804:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsThemeOffset	; 0235B804
 pool_0235B808:
 loc_0235B808:
-	.word 0x027FFC80	; 0235B808
+	.word FirmwareUserSettingsSharedAddress	; 0235B808
 
 ; ===== function loc_0235B80C =====
 loc_0235B80C:
@@ -7793,7 +7793,7 @@ loc_0235C378:
 	.word 0x027FFCD8	; 0235C378
 pool_0235C37C:
 loc_0235C37C:
-	.word 0x027FFC80	; 0235C37C
+	.word FirmwareUserSettingsSharedAddress	; 0235C37C
 
 ; ===== function loc_0235C380 =====
 loc_0235C380:
@@ -8981,13 +8981,13 @@ loc_0235CC80:
 	.word FirmwareBootSharedAddress + BootSharedSettingsInvalidOffset	; 0235CC80
 pool_0235CC84:
 loc_0235CC84:
-	.word 0x027FFC86	; 0235CC84
+	.word FirmwareUserSettingsSharedAddress + UserSettingsNameOffset	; 0235CC84
 pool_0235CC88:
 loc_0235CC88:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsNameLengthOffset	; 0235CC88
 pool_0235CC8C:
 loc_0235CC8C:
-	.word 0x027FFC80	; 0235CC8C
+	.word FirmwareUserSettingsSharedAddress	; 0235CC8C
 
 ; ===== function loc_0235CC90 =====
 loc_0235CC90:
@@ -10088,13 +10088,13 @@ loc_0235D510:
 	.word FirmwareBootSharedAddress + BootSharedSettingsInvalidOffset	; 0235D510
 pool_0235D514:
 loc_0235D514:
-	.word 0x027FFC9C	; 0235D514
+	.word FirmwareUserSettingsSharedAddress + UserSettingsMessageOffset	; 0235D514
 pool_0235D518:
 loc_0235D518:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsMessageLengthOffset	; 0235D518
 pool_0235D51C:
 loc_0235D51C:
-	.word 0x027FFC80	; 0235D51C
+	.word FirmwareUserSettingsSharedAddress	; 0235D51C
 
 ; ===== function loc_0235D520 =====
 loc_0235D520:
@@ -11736,7 +11736,7 @@ loc_0235E12C:
 	.word 0x027FFCD2	; 0235E12C
 pool_0235E130:
 loc_0235E130:
-	.word 0x027FFC80	; 0235E130
+	.word FirmwareUserSettingsSharedAddress	; 0235E130
 
 ; ===== function loc_0235E134 =====
 ; 本组件 UI 注册的开盖处理：更新局部状态及 UI 电源标志。
@@ -12305,7 +12305,7 @@ loc_0235E574:
 	.word FirmwareBootSharedAddress + BootSharedSettingsInvalidOffset	; 0235E574
 pool_0235E578:
 loc_0235E578:
-	.word 0x027FFC80	; 0235E578
+	.word FirmwareUserSettingsSharedAddress	; 0235E578
 
 ; ===== function loc_0235E57C =====
 loc_0235E57C:
@@ -13585,7 +13585,7 @@ loc_0235EF40:
 	.word FirmwareBootSharedAddress + BootSharedSettingsInvalidOffset	; 0235EF40
 pool_0235EF44:
 loc_0235EF44:
-	.word 0x027FFC80	; 0235EF44
+	.word FirmwareUserSettingsSharedAddress	; 0235EF44
 loc_0235EF48:
 	str r1,[r0,#0x18]	; 0235EF48
 	bl loc_0235F218	; 0235EF4A
@@ -14574,7 +14574,7 @@ loc_0235F6C0:
 	.word 0x00000400	; 0235F6C0
 pool_0235F6C4:
 loc_0235F6C4:
-	.word 0x027FFC80	; 0235F6C4
+	.word FirmwareUserSettingsSharedAddress	; 0235F6C4
 
 ; ===== function loc_0235F6C8 =====
 loc_0235F6C8:
@@ -14912,7 +14912,7 @@ loc_0235F968:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsBirthDayOffset	; 0235F968
 pool_0235F96C:
 loc_0235F96C:
-	.word 0x027FFC80	; 0235F96C
+	.word FirmwareUserSettingsSharedAddress	; 0235F96C
 
 ; ===== function loc_0235F970 =====
 loc_0235F970:
@@ -15573,7 +15573,7 @@ loc_0235FE50:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsOptionsOffset	; 0235FE50
 pool_0235FE54:
 loc_0235FE54:
-	.word 0x027FFC80	; 0235FE54
+	.word FirmwareUserSettingsSharedAddress	; 0235FE54
 
 ; ===== function loc_0235FE58 =====
 loc_0235FE58:

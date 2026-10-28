@@ -357,6 +357,7 @@
 .definelabel UserSettingsBirthDayOffset,              0x04
 .definelabel UserSettingsNameOffset,                  0x06
 .definelabel UserSettingsNameLengthOffset,            0x1a
+.definelabel UserSettingsMessageOffset,                 0x1C
 .definelabel UserSettingsMessageLengthOffset,         0x50
 .definelabel UserSettingsAlarmHourOffset,             0x52
 .definelabel UserSettingsTouchAdcX1Offset,             0x58

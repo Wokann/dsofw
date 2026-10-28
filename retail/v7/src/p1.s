@@ -1016,7 +1016,7 @@ loc_023207A8:
 	.word FirmwareUserSettingsSharedAddress + UserSettingsOptionsOffset	; 023207A8
 pool_023207AC:
 loc_023207AC:
-	.word 0x027FFC80	; 023207AC
+	.word FirmwareUserSettingsSharedAddress	; 023207AC
 
 ; ===== function loc_023207B0 =====
 loc_023207B0:
