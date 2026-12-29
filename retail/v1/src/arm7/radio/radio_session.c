@@ -91,7 +91,11 @@ void HandleRadioScan(struct RadioPacket *packet)
         /* ARM9 receives both the full descriptor and a shorter callback record.
          * ARM9 接收完整扫描描述及单独的回调记录。 */
         ClearScanResult(service->dma, state->status->scanResult + 0x40, 0, 128);
+    #if FW_REGION == INTL && FW_INTL_VERSION == 1
         CopyRadioPayload(service->dma, &scan->header, state->status->scanResult, 0xc0);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 2) || FW_REGION == IQUE || FW_REGION == KOR
+        CopyRadioPayload(service->dma, &scan->header, state->status->scanResult, scan->header.length * 2);
+    #endif
         reply->command = 10;
         reply->result = RADIO_SUCCESS;
         reply->state = 5;

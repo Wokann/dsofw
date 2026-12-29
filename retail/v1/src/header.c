@@ -27,9 +27,15 @@ const FirmwareHeader header = {
                          | (ARM7_ROM_SHIFT << 6) | (ARM7_RAM_SHIFT << 9),
 
         /* Build time in BCD. / 编译时间使用 BCD 编码。 */
+        #if FW_INTL_VERSION == 1
             .minute = 0x07, .hour = 0x11, .day = 0x05, .month = 0x10, .year = 0x04,
             .console = 0xFF, .reserved = 0xFFFF,
             .unknown1 = 0x7EC0, .unknown2 = 0x7E40,
+        #elif FW_INTL_VERSION == 2
+            .minute = 0x51, .hour = 0x09, .day = 0x26, .month = 0x11, .year = 0x04,
+            .console = 0xFF, .reserved = 0xFFFF,
+            .unknown1 = 0x7EC0, .unknown2 = 0x7E40,
+        #endif
     },
     .unused = 0xFFFF,
     .wifiCrc = 0xFFFF,

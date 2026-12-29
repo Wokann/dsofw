@@ -109,6 +109,11 @@ void UpdateLidAndSleepState(void)
         LidAndSleepState &= ~SLEEPING;
     } else if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed())) {
         SuspendSoundPlayback();
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 2) || FW_REGION == IQUE || FW_REGION == KOR
+        /* Card removal also runs the sleep preparation hook. / 移除卡带时也先执行休眠前回调。 */
+        if (BeforeSleepCallbackSlot)
+            BeforeSleepCallbackSlot();
+    #endif
         HaltUntilReset();
     } else if ((LidAndSleepState & LID_OPENED) == LID_OPENED) {
         if (LidOpenedCallbackSlot)

@@ -196,6 +196,12 @@ int FinishRoomScan(void)
 
 static void PrepareRoomScan(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION == 2
+    /* ARM7 now writes only the returned halfwords. Clear the rest before scanning.
+     * ARM7 只写回应答中的半字，扫描前先清空整个接收区。 */
+    MI_CpuFill8(RoomScanResult, 0, sizeof(*RoomScanResult));
+    CleanDataCacheRange(RoomScanResult, sizeof(*RoomScanResult));
+#endif
     RoomScanParams->result = RoomScanResult;
     RoomScanParams->channel = ScanChannel;
     RoomScanParams->period = 30;
@@ -210,6 +216,9 @@ static void ReadRoomAdvert(struct ScanResponse *response)
     struct RoomAdvert *advert = &data;
 
     InvalidateDataCacheRange(RoomScanResult, sizeof(*RoomScanResult));
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 2) || FW_REGION == IQUE || FW_REGION == KOR
+    if (RoomScanResult->header.gameInfoSize)
+#endif
     {
         MI_CpuCopy8(&RoomScanResult->beacon, advert, sizeof(*advert));
         CleanDataCacheRange(advert, sizeof(*advert));
