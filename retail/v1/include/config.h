@@ -23,6 +23,8 @@
     #endif
     #if FW_IQUE_VERSION == 1
         #define NTR 1
+    #elif FW_IQUE_VERSION == 2
+        #define USG 1
     #else
         #error Unsupported iQue firmware version
     #endif

@@ -126,7 +126,11 @@ int WaitForBootResources(void)
         if (flags & BOOT_RESOURCES_READY)
             break;
         if (flags & BOOT_RESOURCES_STAGED) {
+        #if FW_REGION == INTL || defined(NTR)
             DecompressAndCheckP5();
+        #elif FW_REGION == IQUE && defined(USG)
+            LoadBootSettings();
+        #endif
             Arm9OrSharedEventFlags(BOOT_RESOURCES_READY);
         }
     }
@@ -169,7 +173,11 @@ int UpdateBootState(void)
         }
         ReadSlot2Identity();
         InitSlot2Device();
+    #if FW_REGION == INTL || defined(NTR)
         Arm9OrSharedEventFlags(flags | BOOT_DEVICES_READY);
+    #elif (FW_REGION == IQUE || FW_REGION == KOR) && defined(USG)
+        Arm9OrSharedEventFlags(flags);
+    #endif
         shared->arm9State = WAIT_REQUEST;
         break;
 
@@ -233,6 +241,9 @@ int UpdateBootState(void)
                 MIi_CpuCopyFast(CARD_HEADER, HEADER_COPY, 0x160);
                 ClearMemory(CARD_HEADER, 0x160);
             }
+        #if (FW_REGION == IQUE || FW_REGION == KOR) && defined(USG)
+            PATCH_MODE = 1;
+        #endif
             LaunchWork.entries->downloadPlay();
             CleanEntireDataCacheByIndex();
             PrepareHandoff();

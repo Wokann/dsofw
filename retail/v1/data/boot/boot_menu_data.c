@@ -13,6 +13,7 @@
     #endif
 
 #elif FW_REGION == IQUE
+    #if defined(NTR)
         const short OtherFallback[7] __attribute__((aligned(4))) = {
             ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE, CHINESE
         };
@@ -22,6 +23,17 @@
         const short ChineseFallback[7] __attribute__((aligned(4))) = {
             CHINESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE
         };
+    #elif defined(USG)
+        const short JapaneseFallback[7] __attribute__((aligned(4))) = {
+            JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, CHINESE
+        };
+        const short ChineseFallback[7] __attribute__((aligned(4))) = {
+            CHINESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE
+        };
+        const short OtherFallback[7] __attribute__((aligned(4))) = {
+            ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE, CHINESE
+        };
+    #endif
     const short EnglishFallback[7] __attribute__((aligned(4))) = {
         ENGLISH, FRENCH, SPANISH, GERMAN, ITALIAN, JAPANESE, CHINESE
     };

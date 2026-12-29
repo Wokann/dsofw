@@ -63,6 +63,9 @@ void LoadBootSettings(void)
         USER_SETTINGS->language = ENGLISH;
         USER_SETTINGS->options |= 0x200;
     #elif defined(NTR) || FW_REGION == IQUE || FW_REGION == KOR
+        #if defined(USG)
+            USER_SETTINGS->brightness = 2;
+        #endif
         USER_SETTINGS->options |= 0x200;
         USER_SETTINGS->version = 5;
         USER_SETTINGS->language = ENGLISH;

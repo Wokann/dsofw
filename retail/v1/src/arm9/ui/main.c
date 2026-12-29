@@ -84,9 +84,11 @@ void FirmwareMainLoop(void)
     UpdateBootState();
     InitLidAndSleepState();
     InitVibration();
+#if FW_REGION == INTL || defined(NTR)
     InitSystemFonts();
     InitMessageBanks();
     InitUiSound();
+#endif
     InitFrameState();
     ReadBootOptions();
     CheckSlot2Boot();
@@ -99,6 +101,15 @@ void FirmwareMainLoop(void)
         WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
         SetBacklight(screen, 1);
     }
+#endif
+
+#if (FW_REGION == IQUE || FW_REGION == KOR) && defined(USG)
+    if (BOOT_FLAGS & BOOT_RESOURCES_STAGED)
+        DecompressAndCheckP5();
+    Arm9OrSharedEventFlags(BOOT_DEVICES_READY);
+    InitSystemFonts();
+    InitMessageBanks();
+    InitUiSound();
 #endif
 
     /* A direct Slot-2 boot skips menu setup but still polls both CPUs' shared state.

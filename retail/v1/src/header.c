@@ -34,6 +34,8 @@ const FirmwareHeader header = {
         #endif
     #elif FW_REGION == IQUE && defined(NTR)
         .id = "MAC\xc2",
+    #elif (FW_REGION == IQUE && defined(USG)) || FW_REGION == KOR
+        .id = "MACi",
     #endif
         .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
         .arm7Ram = (0x03810000 - 0x037FA800) >> (2 + ARM7_RAM_SHIFT),
@@ -72,9 +74,15 @@ const FirmwareHeader header = {
             .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
         #endif
     #elif FW_REGION == IQUE
+        #if FW_IQUE_VERSION == 1
             .minute = 0x15, .hour = 0x21, .day = 0x09, .month = 0x06, .year = 0x05,
             .console = 0x43, .reserved = 0xFFFF,
             .unknown1 = 0x0aae, .unknown2 = 0x18a9,
+        #elif FW_IQUE_VERSION == 2
+            .minute = 0x35, .hour = 0x15, .day = 0x26, .month = 0x04, .year = 0x06,
+            .console = 0x63, .reserved = 0xFFFF,
+            .unknown1 = 0x0aae, .unknown2 = 0x18a9,
+        #endif
     #endif
     },
     .unused = 0xFFFF,
