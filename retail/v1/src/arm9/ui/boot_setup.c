@@ -48,7 +48,9 @@ void InitBootMenu(void)
     u16 title[129];
     struct Date date;
     volatile u32 clearOam, clearMenu;
+#if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
     volatile u32 clearVram;
+#endif
     volatile u32 clearPalette;
     int i;
     struct TextContext *context;
@@ -73,10 +75,12 @@ void InitBootMenu(void)
 
     DisableMainDisplay();
     SUB_DISPLAY &= ~0x10000;
+#if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
     AddLcdcBanks(0x1ff);
     clearVram = 0;
     MIi_CpuClearFast(clearVram, (void *)0x06800000, 0xa4000);
     DisableLcdcBanks();
+#endif
     clearOam = 0xc0;
     MIi_CpuClearFast(clearOam, (void *)0x07000400, 0x400);
     clearPalette = 0;

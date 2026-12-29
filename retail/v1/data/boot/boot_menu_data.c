@@ -3,8 +3,13 @@
 
 /* The table order affects the linked layout. / 各机型的表声明顺序影响链接布局。 */
 const short EnglishFallback[6] = { ENGLISH, FRENCH, SPANISH, GERMAN, ITALIAN, JAPANESE };
+#if defined(NTR)
     const short OtherFallback[6] = { ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE };
     const short JapaneseFallback[6] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN };
+#elif defined(USG)
+    const short JapaneseFallback[6] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN };
+    const short OtherFallback[6] = { ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE };
+#endif
 
 const int FocusCells[4] = { 9, 10, 11, 12 };
 

@@ -155,7 +155,11 @@ void BootUiOnLidOpened(void)
     BootMenu.alarm.idleFrames = 0;
     if (GetFrameState()->backlightEnabled) {
         if (!GetFrameState()->backlightOn)
+        #if defined(NTR)
             SetBacklight(2, 1);
+        #elif defined(USG)
+            RestoreBacklight();
+        #endif
         GetFrameState()->backlightOn = 1;
     }
 }

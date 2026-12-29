@@ -59,7 +59,11 @@ void InitBootSharedState(const struct UiEntrypoints *entries)
     SetWramBank(3);
     InvalidateDataCacheRange((const void *)STAGING, STAGING_SIZE);
     zero = 0;
+#if FW_REGION == INTL && FW_INTL_VERSION == 6
+    Arm9SwiCpuFastSet(&zero, (void *)BOOT_SHARED, 0x01000000 | (0x74 / sizeof(u32)));
+#elif (FW_REGION == INTL && FW_INTL_VERSION != 6) || FW_REGION == IQUE || FW_REGION == KOR
     Arm9SwiCpuFastSet(&zero, (void *)BOOT_SHARED, 0x01000000 | (0x6c / sizeof(u32)));
+#endif
     LaunchWork.entries = entries;
     BOOT_SHARED->arm9State = 1;
     ConstrainNdsHeaderImageLoadRanges();
@@ -122,6 +126,9 @@ int WaitForBootResources(void)
             Arm9OrSharedEventFlags(BOOT_RESOURCES_READY);
         }
     }
+    #if FW_REGION == INTL && defined(USG)
+        LoadBootSettings();
+    #endif
     BOOT_SHARED->arm9State = INIT_DEVICES;
     POST_FLAG |= 1;
     InitCardPolling();
@@ -136,7 +143,9 @@ int UpdateBootState(void)
 
     switch (shared->arm9State) {
     case INIT_DEVICES:
+    #ifdef NTR
         LoadBootSettings();
+    #endif
         ApplyTouchCalibration();
         ApplyRtcAdjustment();
         flags = 0;

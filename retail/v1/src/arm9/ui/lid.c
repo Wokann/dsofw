@@ -105,7 +105,16 @@ void UpdateLidAndSleepState(void)
         EnableMainDisplay();
         SUB_DISPLAY |= 0x10000;
     } else if (GetFrameState()->backlightEnabled && GetFrameState()->backlightOn) {
+    #if defined(NTR)
         SetBacklight(2, GetLidBacklight());
+    #elif defined(USG)
+        if (!GetFrameState()->bootSlot2) {
+            if ((EXT_KEYS & LID_SWITCH) >> 15)
+                SetBacklight(2, 0);
+            else
+                RestoreBacklight();
+        }
+    #endif
     }
 
     /* Execution resumes here after waking. / 唤醒后继续处理事件和回调。 */

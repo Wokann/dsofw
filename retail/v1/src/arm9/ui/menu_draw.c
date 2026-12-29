@@ -5,7 +5,9 @@
 #include "ui_controls.h"
 #include "ui_flags.h"
 
-static const int LightPalettes[2] = { 0, 1 };
+#ifdef NTR
+    static const int LightPalettes[2] = { 0, 1 };
+#endif
 static const int AlarmPalettes[2] = { 0, 1 };
 static const int ButtonPalettes[3] = { 2, 3, 4 };
 
@@ -92,7 +94,11 @@ void DrawBootMenu(void)
     if (y >= 48)
         y = 48;
     DrawCellEx(list, &MenuCells, &CellLayouts.boot, 8,
+        #if defined(NTR)
                0, y, LightPalettes[GetFrameState()->backlightEnabled], 1, 1);
+        #elif defined(USG)
+               0, y, 1, 1, 1);
+        #endif
     DrawCellEx(list, &MenuCells, &CellLayouts.boot, 7,
                0, y, AlarmPalettes[BootMenu.openingAlarm], 1, 1);
 }

@@ -3,6 +3,9 @@
 #include "boot_channel.h"
 #include "boot_transfer.h"
 #include "radio_boot.h"
+#ifdef USG
+    #include "game_patch.h"
+#endif
 
 #define DISPSTAT (*(volatile u16 *)0x04000004)
 #define NITRO2_REGCNT (*(volatile u16 *)0x04001080)
@@ -62,7 +65,11 @@ void RunBootTransferStateMachine(void)
     SIODATA32 = 0;
     SIOCNT32 = 0;
 
+#if defined(NTR)
     SetPmicControlBits(13);
+#elif defined(USG)
+    SetPmicControlBits(1);
+#endif
     POWER_CONTROL = 1;
     SwiSoundBiasIncrease(16);
     ResetBootAlarms();
@@ -126,6 +133,10 @@ void RunBootTransferStateMachine(void)
             }
         } else if (shared->arm7State == START_PROGRAM) {
             if (BOOT_SHARED->arm9State == 7) {
+            #if FW_REGION == INTL && FW_INTL_VERSION == 6
+                ApplyGamePatch();
+                ApplyKeyedPatch();
+            #endif
 
                 ResetArm7Peripherals();
                 REG_IPCSYNC = 0x2100;

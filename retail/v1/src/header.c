@@ -24,6 +24,8 @@ const FirmwareHeader header = {
             .id = "MACP",
         #elif defined(NTR)
             .id = "MACg",
+        #elif defined(USG)
+            .id = "MACh",
         #endif
         .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
         .arm7Ram = (0x03810000 - 0x037FA800) >> (2 + ARM7_RAM_SHIFT),
@@ -50,6 +52,10 @@ const FirmwareHeader header = {
         #elif FW_INTL_VERSION == 5
             .minute = 0x45, .hour = 0x14, .day = 0x07, .month = 0x12, .year = 0x05,
             .console = 0xFF, .reserved = 0xFFFF,
+            .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
+        #elif FW_INTL_VERSION == 6
+            .minute = 0x33, .hour = 0x21, .day = 0x05, .month = 0x02, .year = 0x06,
+            .console = 0x20, .reserved = 0xFFFF,
             .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
         #endif
     },

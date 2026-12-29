@@ -171,10 +171,12 @@ void SetTouchCalibration(const struct TouchCalibration *cal)
 {
     u32 mask;
 
+#if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
     if (!cal) {
         Touch.calibrated = 0;
         return;
     }
+#endif
 
     mask = Arm9DisableIrqReturnPriorMask();
     StartDivision(1 << 28, cal->xScale);

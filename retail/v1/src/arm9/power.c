@@ -192,6 +192,30 @@ static int ReadPowerRegister(u32 reg, u16 *value)
     return result;
 }
 
+#ifdef USG
+static int WritePowerRegisterAsync(u32 reg, u32 value, PowerCallback callback, void *arg)
+{
+    if (!BeginPowerRequest())
+        return POWER_BUSY;
+    Power.callback = callback;
+    Power.arg = arg;
+    SendPowerWord(PACKET_START | (PM_WRITE << 8) | (reg & 0xff));
+    SendPowerWord(PACKET_END | SECOND_WORD | (value & 0xffff));
+    return POWER_OK;
+}
+
+int WritePowerRegister(u32 reg, u16 value)
+{
+    int result;
+    int status = WritePowerRegisterAsync(reg, value, StorePowerResult, &result);
+
+    if (status)
+        return status;
+    WaitPowerReply();
+    return result;
+}
+#endif
+
 static int SetLedAsync(int led, PowerCallback callback, void *arg)
 {
     int command;

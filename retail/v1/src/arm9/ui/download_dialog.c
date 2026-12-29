@@ -2,6 +2,10 @@
 #include "types.h"
 #include "color.h"
 #include "sprite.h"
+#if FW_REGION == INTL && FW_INTL_VERSION == 6
+    #include "download_transfer.h"
+    #include "game_patch.h"
+#endif
 #include "ui_sound.h"
 #include "download_list.h"
 #include "download_events.h"
@@ -97,6 +101,10 @@ void DownloadCallback(int event, void *data)
         break;
     case 11:
         PushDownloadEvent(9);
+    #if FW_REGION == INTL && FW_INTL_VERSION == 6
+        PATCH_FLAGS = 1;
+        PATCH_KEY = GetDownloadScan()->hosts[DownloadTransfer->slot].scan.game.groupId;
+    #endif
         break;
     case 4:
         PushDownloadEvent(7);

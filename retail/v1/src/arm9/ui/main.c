@@ -10,6 +10,11 @@
 #include "settings_pages.h"
 #include "system_frame.h"
 
+#ifdef USG
+    #include "user_settings.h"
+    #include "boot_info.h"
+#endif
+
 #define POWER_CONTROL (*(volatile u16 *)0x04000304)
 #define SUB_DISPLAY (*(volatile u32 *)0x04001000)
 #define VRAM_A ((void *)0x06800000)
@@ -55,7 +60,9 @@ void FirmwareMainLoop(void)
     InitTick();
     InitDisplay();
     InitTouch();
+#if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
     POWER_CONTROL = (POWER_CONTROL & ~0x20e) | 0x20e;
+#endif
     AddLcdcBanks(0x1ff);
     clearVram = 0;
     MIi_CpuClearFast(clearVram, VRAM_A, 0xa4000);
@@ -83,6 +90,16 @@ void FirmwareMainLoop(void)
     InitFrameState();
     ReadBootOptions();
     CheckSlot2Boot();
+
+#ifdef USG
+    {
+        int screen = 2;
+        if (GetFrameState()->bootSlot2)
+            screen = USER_SETTINGS->gbaOnTouchScreen;
+        WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+        SetBacklight(screen, 1);
+    }
+#endif
 
     /* A direct Slot-2 boot skips menu setup but still polls both CPUs' shared state.
      * 直接启动 Slot-2 时跳过菜单初始化，仍逐帧检查双 CPU 的共享状态。 */

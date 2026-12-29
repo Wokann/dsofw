@@ -40,7 +40,9 @@ u32 DecompressP345(void *dst, const void *src);
 void LoadBootSettings(void)
 {
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    #if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
         int reset = 0;
+    #endif
     struct Date date;
     struct Time time;
 #endif
@@ -50,9 +52,16 @@ void LoadBootSettings(void)
         u32 zero = 0;
         Arm9SwiCpuFastSet(&zero, USER_SETTINGS, (1UL << 24) | (sizeof(*USER_SETTINGS) / 4));
 
+    #if FW_REGION == INTL && defined(USG)
+        USER_SETTINGS->version = 5;
+        USER_SETTINGS->brightness = 2;
+        USER_SETTINGS->language = ENGLISH;
+        USER_SETTINGS->options |= 0x200;
+    #elif defined(NTR) || FW_REGION == IQUE || FW_REGION == KOR
         USER_SETTINGS->options |= 0x200;
         USER_SETTINGS->version = 5;
         USER_SETTINGS->language = ENGLISH;
+    #endif
 
         USER_SETTINGS->profile.birthday.month = 1;
         USER_SETTINGS->profile.birthday.day = 1;
@@ -68,6 +77,9 @@ void LoadBootSettings(void)
     if (!IsValidRtcDate(&date) || !IsValidRtcTime(&time))
         reset = 1;
     if (reset) {
+#elif FW_REGION == INTL && defined(USG)
+    ReadRtcDateTime(&date, &time);
+    if (!IsValidRtcDate(&date) || !IsValidRtcTime(&time) || (SCRATCH->rtc & 1)) {
 #endif
         USER_SETTINGS->options &= ~0x4000;
         USER_SETTINGS->rtcOffset = 0;
@@ -202,6 +214,15 @@ void PublishBootInfo(void)
     BOOT_INFO->bios7Crc = SCRATCH->bios7Crc;
     BOOT_INFO->random = SCRATCH->rtc;
 }
+
+#ifdef USG
+
+void RestoreBacklight(void)
+{
+        WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+        SetBacklight(2, 1);
+}
+#endif
 
 void DecompressAndCheckP5(void)
 {

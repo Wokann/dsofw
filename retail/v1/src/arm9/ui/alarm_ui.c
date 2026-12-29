@@ -52,14 +52,22 @@ static void ScheduleAlarm(struct AlarmUi *ui, int minutes)
 static void RestoreAlarmLight(struct AlarmUi *ui)
 {
     if (GetFrameState()->backlightEnabled && !GetFrameState()->backlightOn)
+    #if defined(NTR)
         SetBacklight(2, 1);
+    #elif defined(USG)
+        RestoreBacklight();
+    #endif
     GetFrameState()->backlightOn = 1;
 }
 
 static void DimAlarmLight(struct AlarmUi *ui)
 {
     if (GetFrameState()->backlightOn)
+    #if defined(NTR)
         SetBacklight(2, 0);
+    #elif (FW_REGION == INTL || FW_REGION == IQUE) && defined(USG)
+        WritePowerRegister(4, 0);
+    #endif
     GetFrameState()->backlightOn = 0;
 }
 

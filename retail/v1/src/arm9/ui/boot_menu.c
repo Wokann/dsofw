@@ -6,6 +6,10 @@
 #include "text_layouts.h"
 #include "ui_flags.h"
 
+#ifdef USG
+    #include "user_settings.h"
+    void SaveUserSettings(struct UserSettings *settings);
+#endif
 #define SUB_DISPLAY (*(volatile u32 *)0x04001000)
 #define SUB_BLEND ((volatile u32 *)0x04001050)
 #define SUB_ALPHA (*(volatile u16 *)0x04001052)
@@ -177,6 +181,7 @@ static void HandleMenuInput(struct CardButtons *buttons)
         BootMenu.openingAlarm = 1;
         BootMenu.state = SLIDE_TO_ALARM;
     } else if (CardButtonPressed(buttons, 6) || (KeysPressed(KEY_A) && selected == BACKLIGHT)) {
+    #if defined(NTR)
         GetFrameState()->backlightEnabled = !GetFrameState()->backlightEnabled;
         if (GetFrameState()->backlightEnabled) {
             PlayUiSound(SFX_LIGHT_ON);
@@ -185,6 +190,13 @@ static void HandleMenuInput(struct CardButtons *buttons)
             PlayUiSound(SFX_LIGHT_OFF);
             SetBacklight(2, 0);
         }
+    #elif defined(USG)
+            unsigned char level = (USER_SETTINGS->brightness + 1) & 3;
+        USER_SETTINGS->brightness = (u16)(u32)level;
+        RestoreBacklight();
+        PlayUiSound(SFX_LIGHT_ON);
+        SaveUserSettings(USER_SETTINGS);
+    #endif
     }
 }
 
