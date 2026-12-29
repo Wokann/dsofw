@@ -167,4 +167,7 @@
     X(162, "Select the language to use.") \
     X(163, "System settings have been lost. Tap {TARGET}.")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "Start SLOT2 DS game.")
+
 #include "bmg.h"

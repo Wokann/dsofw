@@ -167,4 +167,7 @@
     X(162, "사용할  언어를  선택해  주세요.") \
     X(163, "설정이 지워졌을 가능성이 있습니다.  \n{TARGET}을 터치해 주세요.")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "SLOT2  DS  카트리지")
+
 #include "bmg.h"

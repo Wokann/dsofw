@@ -26,12 +26,30 @@ enum {
     BOOT_RESOURCES_READY = 0x800,
     BOOT_UI_STAGED = 0x1000,
     BOOT_RESOURCES_STAGED = 0x2000,
+#ifdef EXTEND_PASSME
+    BOOT_SLOT2_NDS = 0x80000,
+#endif
     BOOT_UI_REQUEST = 0x08000000,
     BOOT_DEVICES_READY = 0x20000000,
     BOOT_ARM7_READY = 0x40000000
 };
 
 #define BOOT_REQUEST (1UL << 31)
+
+#ifdef EXTEND_PASSME
+/* Private arm9State requests. ARM7 echoes the request once it is quiescent. */
+enum {
+    SLOT2_CARD_BOOT = 0x2c, SLOT2_IMAGE_BOOT = 0x2d,
+    SLOT2_TEST_CARD, SLOT2_TEST_IMAGE, SLOT2_TEST_OK, SLOT2_TEST_FAILED
+};
+/* Finite polling budgets, independent of VBlank once IRQs are disabled. */
+#define SLOT2_WAIT_LIMIT 0x1000000UL
+#define SLOT2_WORK_ADDRESS 0x02280000UL
+#define SLOT2_PROBE_BYTES 0x100
+#define SLOT2_STAGE_BASE 0x022c0000UL
+#define SLOT2_STAGE_END  0x02300000UL
+void LaunchSlot2Nds(void);
+#endif
 
 void InitBootSharedState(const struct UiEntrypoints *entries);
 int WaitForBootResources(void);

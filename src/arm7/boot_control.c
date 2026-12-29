@@ -58,6 +58,12 @@ void Arm7SwiWaitByLoop(u32 count);
     void CardBlockReady(void);
 #endif
 
+
+#ifdef EXTEND_PASSME
+void LaunchSlot2Arm7(u32 request);
+void TestSlot2Arm7(u32 request);
+#endif
+
 void RunBootTransferStateMachine(void)
 {
     const volatile struct BootShared *shared = BOOT_SHARED;
@@ -133,7 +139,8 @@ void RunBootTransferStateMachine(void)
                 }
             }
         } else if (shared->arm7State == READ_CARD) {
-            if (StartCard() == -2) {
+            int cardState = StartCard();
+            if (cardState == -2) {
                 Arm7ReleaseCard(0xac);
                 Arm7OrSharedEventFlags(BOOT_SLOT1_READY);
                 BOOT_SHARED->arm7State = WAIT_REQUEST;
@@ -143,6 +150,19 @@ void RunBootTransferStateMachine(void)
              * 仅在空闲或完成暂存后接收待处理的 PXI 请求。 */
             u32 next = PendingBootState;
 
+#ifdef EXTEND_PASSME
+            /* Slot-2 launch has its own mailbox. UI requests retain their PXI slot. */
+            u32 request = shared->arm9State;
+            if (request == SLOT2_TEST_CARD || request == SLOT2_TEST_IMAGE) {
+                TestSlot2Arm7(request);
+                continue;
+            }
+            if ((BOOT_FLAGS & BOOT_SLOT2_NDS) &&
+                (request == SLOT2_CARD_BOOT || request == SLOT2_IMAGE_BOOT)) {
+                LaunchSlot2Arm7(request);
+                for (;;) {}
+            }
+#endif
             if (next) {
                 BOOT_SHARED->arm7State = next;
                 PendingBootState = 0;

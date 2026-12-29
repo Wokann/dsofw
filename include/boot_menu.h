@@ -94,6 +94,14 @@ void ResetCardButtons(struct CardButtons *buttons);
 void InitMenuFocus(struct BootMenu *menu);
 void MoveMenuFocus(struct BootMenu *menu);
 void CopyMenuCardTitle(u16 *dst);
+#ifdef EXTEND_PASSME
+void UpdateMenuCards(void);
+#endif
+#ifdef EXTEND_PASSME
+int UpdateSlot2Mode(int pressed, int held);
+int MenuSlot2NdsMode(void);
+int LoadMenuSlot2Nds(void);
+#endif
 void InitBootMenu(void);
 void DrawBootMenu(void);
 int UpdateBootMenu(void);

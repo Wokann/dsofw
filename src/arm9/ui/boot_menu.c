@@ -17,6 +17,9 @@
 #define SUB_BRIGHT ((volatile u16 *)0x0400106c)
 
 enum { KEY_A = 1 };
+#ifdef EXTEND_PASSME
+enum { KEY_R = 0x100 };
+#endif
 
 struct BootMenu BootMenu;
 
@@ -27,7 +30,9 @@ void UpdatePanelFade(void);
 void StartPanelFade(void);
 void SetAlphaBlend(volatile u32 *control, unsigned first, unsigned second, unsigned eva, unsigned evb);
 void SetMasterBrightness(volatile u16 *reg, int brightness);
-int WasSlot2Removed(void);
+#ifndef EXTEND_PASSME
+    int WasSlot2Removed(void);
+#endif
 
 static void SlideBackToMenu(void);
 static void UpdateAlarmTransition(void);
@@ -153,11 +158,25 @@ static void BeginSelection(void)
     BootMenu.state = SLIDE_SELECTION;
 }
 
+
 static void HandleMenuInput(struct CardButtons *buttons)
 {
     int selected;
+#ifdef EXTEND_PASSME
+    if (UpdateSlot2Mode(KeysPressed(KEY_R), KeysHeld(KEY_R))) {
+        PlayUiSound(SFX_FOCUS);
+        return;
+    }
+#endif
     MoveMenuFocus(&BootMenu);
     selected = BootMenu.focus.selected;
+#ifdef EXTEND_PASSME
+    if ((selected == SLOT1 && !BootMenu.slot1) ||
+        (selected == SLOT2 && !BootMenu.slot2)) {
+        InitMenuFocus(&BootMenu);
+        return;
+    }
+#endif
     if (CardButtonReleased(buttons, 5) || (KeysPressed(KEY_A) && selected == SETTINGS)) {
         BeginSelection();
         BootMenu.action = SETTINGS;
@@ -240,7 +259,13 @@ static int FadeToGame(void)
     } else {
         switch (BootMenu.action) {
         case SLOT1: result = START_SLOT1; break;
-        case SLOT2: result = START_SLOT2; break;
+        case SLOT2:
+#ifdef EXTEND_PASSME
+            if (MenuSlot2NdsMode() && !LoadMenuSlot2Nds())
+                return STAY_IN_MENU;
+#endif
+            result = START_SLOT2;
+            break;
         }
     }
     return result;
@@ -307,6 +332,13 @@ int UpdateBootMenu(void)
     struct AlarmUi *alarm = &BootMenu.alarm;
 
     UpdateInputState();
+#ifdef EXTEND_PASSME
+    UpdateMenuCards();
+#endif
+#ifdef EXTEND_PASSME
+    if (BootMenu.alarm.state != ALARM_IDLE || BootMenu.state != BROWSE_MENU)
+        UpdateSlot2Mode(0, 0);
+#endif
     ResetSpriteLists();
     if (BootMenu.showPanels && !BootMenu.hidePanels)
         UpdateMenuPanels();
@@ -341,12 +373,14 @@ int UpdateBootMenu(void)
     case ALARM_LEAVE: LeaveAlarmUi(alarm); break;
     case ALARM_PROMPT: ConfirmStopAlarm(buttons, alarm); break;
     }
+#ifndef EXTEND_PASSME
     if (WasSlot2Removed()) {
         DrawMessage(&BootMenu.tiles[SLOT2].label, &TextLayouts.boot, 48);
         BootMenu.tiles[SLOT2].label.palette = 4;
         BootMenu.slot2 = 0;
         BootMenu.slot2Present = 0;
     }
+#endif
     UpdateElapsedTime(&BootMenu.alarm);
     if (result)
         BootMenu.showMenu = 0;

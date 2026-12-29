@@ -10,6 +10,9 @@
 #include "boot_events.h"
 #include "dtcm.h"
 #include "dma.h"
+#ifdef EXTEND_PASSME
+#include "bus_lock.h"
+#endif
 
 #define IRQ_SYNC (1UL << 16)
 extern u8 HandoffTarget[];
@@ -108,6 +111,16 @@ void Arm9OrSharedEventFlags(u32 flags)
     ReleaseSharedLock(0x6e, &events->lock, 0);
 }
 
+#ifdef EXTEND_PASSME
+void UpdateCardFlags(u32 mask, u32 value)
+{
+    struct BootEvents *events = BOOT_EVENTS;
+    LockShared(0x6e, &events->lock, 0);
+    events->flags = (events->flags & ~mask) | value;
+    ReleaseSharedLock(0x6e, &events->lock, 0);
+}
+#endif
+
 static void SignalLaunchSync(void)
 {
     GetDtcm()->irqFlags |= IRQ_SYNC;
@@ -182,6 +195,53 @@ static void ClearLaunchHardware(void)
     MAIN_DISPLAY = 0;
     DISPLAY_STATUS = 0;
 }
+
+#ifdef EXTEND_PASSME
+extern u32 Slot2BootRequest;
+void Slot2EnterArm9(u32 entry);
+void Arm9WaitForInterrupt(void);
+void CleanAndInvalidateEntireDataCacheByIndex(void);
+
+/* The ARM7 idle loop accepts this request without a PXI launch callback.
+ * Keep the firmware's Slot-1 ownership bit and physical card metadata. */
+void LaunchSlot2Nds(void)
+{
+    u32 request = Slot2BootRequest;
+    u32 left = SLOT2_WAIT_LIMIT;
+    u32 entry = 0;
+    int i;
+
+    if (request == SLOT2_IMAGE_BOOT) {
+        CheckProgramEntries();
+        entry = CARD_HEADER->arm9Entry;
+    }
+    REG_IME = 0;
+    for (i = 0; i < 4; ++i)
+        StopDma(i);
+    ClearLaunchHardware();
+    SetVBlankIrq(0);
+    REG_IPCFIFOCNT = 0x8008;
+    REG_IPCFIFOCNT = 0;
+    SetWramBank(3);
+    POWER_CONTROL = 0x820f;
+    /* Leave both displays blank until the Slot-2 program configures them. */
+    REG_IPCSYNC = 0x0c00;
+    BOOT_SHARED->arm9State = request;
+    while (BOOT_SHARED->arm7State != request || (REG_IPCSYNC & 15) != 13) {
+        if (!--left || (REG_IPCSYNC & 15) == 15) {
+            REG_IPCSYNC = 0x0f00;
+            for (;;)
+                Arm9WaitForInterrupt();
+        }
+    }
+    /* Keep Slot-1 on its current controller without pulsing card reset. */
+    EXMEMCNT |= SLOT2_ARM7;
+    (void)EXMEMCNT;
+    CleanAndInvalidateEntireDataCacheByIndex();
+    Slot2EnterArm9(entry);
+    for (;;) {}
+}
+#endif
 
 void LaunchSlot2(void)
 {

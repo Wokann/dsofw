@@ -7,10 +7,13 @@ FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
 include tools.mk
 
 COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
-.PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+.PHONY: extend all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
+ifneq ($(filter extend $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
 .NOTPARALLEL:
 endif
+
+extend:
+	$(MAKE) FIRMWARE=extend all
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -22,10 +25,10 @@ $(COMPARE_TARGETS): compare_%:
 
 clean: clean-tools
 	rm -rf build
-	rm -f $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
+	rm -f custom_extend.bin custom_extend.sym $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := extend tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
@@ -34,13 +37,19 @@ FIRMWARE ?= v$(or $(VERSION),1)
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
-ifeq ($(filter $(FIRMWARES),$(FIRMWARE)),)
+ifeq ($(filter $(FIRMWARES) extend,$(FIRMWARE)),)
 $(error $(FIRMWARE) is not a supported firmware)
 endif
 
-override BUILD := build/$(FIRMWARE)
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
+ifeq ($(FIRMWARE),extend)
+# Keep objects for different feature selections apart. / 各功能组合使用独立对象缓存。
+override BUILD := build/extend/$(EXTEND_8_LANGUAGES)$(EXTEND_HOTPLUG)$(EXTEND_BACKLIGHT5)$(EXTEND_PASSME)$(EXTEND_RSAPATCH)
+include $(VERSION_DIR)/checks.mk
+else
+override BUILD := build/$(FIRMWARE)
+endif
 
 LCF7 := $(VERSION_DIR)/arm7.lcf
 LCF9 := $(VERSION_DIR)/arm9.lcf
@@ -65,6 +74,11 @@ $(error LAYOUT must be fixed or auto)
 endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
+ifeq ($(FIRMWARE),extend)
+# The root output name is stable, so repack it for each selected configuration.
+.PHONY: extend-output-force
+$(OUTPUT) $(SYMBOLS): extend-output-force
+endif
 
 # --- Source selection / 源文件选择 --------------------------------------------
 
@@ -113,7 +127,7 @@ ARM9_OBJS := $(filter $(addprefix %/,$(ARM9_INPUTS)),$(OBJECTS))
 
 INCLUDE_DIRS := include src sounds strings $(BUILD)
 VERSION_MACRO := FW_$(FW_REGION)_VERSION
-FW_TARGET := -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
+FW_TARGET := $(EXTRA_DEFINES) -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
@@ -228,7 +242,9 @@ include assets.mk
 # MWLD uses basenames. Strip directories only from the linker input.
 # MWLD 按文件名索引，源码中的目录仅在传入链接器时去掉。
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
-$(BUILD)/arm%.lcf: $(VERSION_DIR)/arm%.lcf Makefile | $(BUILD)
+$(BUILD)/arm7.lcf: $(LCF7) Makefile
+$(BUILD)/arm9.lcf: $(LCF9) Makefile
+$(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: | $(BUILD)
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
 
 # MWLD appends each output section with >>. Start every link with empty components.

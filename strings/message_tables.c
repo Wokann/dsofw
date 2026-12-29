@@ -44,4 +44,7 @@ u16 MessageLayoutEntries[] = {
     5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 3, 4, 0, 0, 0, 3,
     2, 2, 2, 1, 1, 2, 0, 0,
+#ifdef EXTEND_PASSME
+    3,
+#endif
 };
