@@ -72,6 +72,9 @@ void CopyDateFormat(u16 *dst)
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
 #if FW_REGION == IQUE || FW_REGION == KOR
+    #ifdef EXTEND_8_LANGUAGES
+    case CHINESE:
+    #endif
     case REGION_LANGUAGE:
 #endif
     default:
@@ -84,7 +87,7 @@ void CopyDateFormat(u16 *dst)
         Utf16StrCpy(dst, DatePatterns.dayMonthYearDots);
         break;
     case FRENCH:
-#if FW_REGION == INTL || FW_REGION == IQUE
+#if FW_REGION == INTL || FW_REGION == IQUE || defined(EXTEND_8_LANGUAGES)
     case ITALIAN:
 #endif
     case SPANISH:
@@ -98,6 +101,9 @@ void CopyMonthDayFormat(u16 *dst)
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
 #if FW_REGION == IQUE || FW_REGION == KOR
+    #ifdef EXTEND_8_LANGUAGES
+    case CHINESE:
+    #endif
     case REGION_LANGUAGE:
 #endif
     case ENGLISH:
@@ -108,7 +114,7 @@ void CopyMonthDayFormat(u16 *dst)
         Utf16StrCpy(dst, DatePatterns.dayMonthDots);
         break;
     case FRENCH:
-#if FW_REGION == INTL || FW_REGION == IQUE
+#if FW_REGION == INTL || FW_REGION == IQUE || defined(EXTEND_8_LANGUAGES)
     case ITALIAN:
 #endif
     case SPANISH:

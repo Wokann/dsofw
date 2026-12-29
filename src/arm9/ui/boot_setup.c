@@ -45,7 +45,9 @@ unsigned SetVBlankIrq(int enabled);
 
 void InitBootMenu(void)
 {
+#ifndef EXTEND_HOTPLUG
     u16 title[129];
+#endif
     struct Date date;
     volatile u32 clearOam, clearMenu;
 #if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
@@ -132,7 +134,7 @@ void InitBootMenu(void)
     InitSpriteList(GetSubSpriteList());
     LoadSpriteResource(GetSubSpriteList(), &MenuCells);
     LoadSpriteResource(GetSubSpriteList(), &MenuOverlayCells);
-    LoadSpriteResource(GetMainSpriteList(), &DownloadCells);
+    LoadSpriteResource(GetMainSpriteList(), GetBootLogoCells());
 
     InitDialogChoices(37, 41, 6);
     ResetDialogPanel();
@@ -147,11 +149,15 @@ void InitBootMenu(void)
 
     BootMenu.slot1 = (BOOT_FLAGS & 2) ? 1 : 0;
     if (BootMenu.slot1) {
+    #ifdef EXTEND_HOTPLUG
+        ShowMenuCardBanner();
+    #else
         ZeroBytes(title, sizeof(title));
         CopyCardBanner(&BootMenu.banner);
         LoadSubObjTiles(BootMenu.banner.content.tiles, 0x1fe00, 512);
         CopyMenuCardTitle(title);
         DrawMessageText(&BootMenu.tiles[SLOT1].label, title);
+    #endif
         LoadCardLogo();
     } else {
         DrawMessage(&BootMenu.tiles[SLOT1].label, &TextLayouts.boot, 45);
@@ -206,7 +212,17 @@ void InitBootMenu(void)
             text = &HealthText.german;
             BootMenu.layout = &HealthCells.german;
             break;
-    #if FW_REGION == INTL || FW_REGION == IQUE
+    #ifdef EXTEND_8_LANGUAGES
+        case CHINESE:
+            text = &HealthText.chinese;
+            BootMenu.layout = &HealthCells.chinese;
+            break;
+        case KOREAN:
+            text = &HealthText.korean;
+            BootMenu.layout = &HealthCells.korean;
+            break;
+    #endif
+    #if FW_REGION == INTL || FW_REGION == IQUE || defined(EXTEND_8_LANGUAGES)
         case ITALIAN:
             text = &HealthText.italian;
     #elif FW_REGION == KOR

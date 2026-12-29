@@ -11,25 +11,38 @@
 #define SUB_ALPHA (*(volatile u16 *)0x04001052)
 #define CELLS &MenuCells, &CellLayouts.languageMenu
 
-const struct LanguageOption LanguageOptions[LANGUAGE_COUNT] = {
+const struct LanguageOption LanguageOptions[LANGUAGE_OPTION_COUNT] = {
+#ifdef EXTEND_8_LANGUAGES
+    { {   0,   0 }, 0, 0, 102, 82, 0, -1,  2, -1,  1 },
+    { { 128,   0 }, 1, 1, 104, 84, 1, -1,  3,  0, -1 },
+    { {   0,  36 }, 2, 2, 103, 83, 2,  0,  4, -1,  3 },
+    { { 128,  36 }, 3, 3, 107, 90, 3,  1,  5,  2, -1 },
+    { {   0,  72 }, 4, 4, 105, 85, 4,  2,  6, -1,  5 },
+    { { 128,  72 }, 5, 5, 106, 86, 5,  3,  7,  4, -1 },
+    { {   0, 108 }, 6, 6, 106, 86, 6,  4, -1, -1,  7 },
+    { { 128, 108 }, 7, 7, 105, 85, 7,  5, -1,  6, -1 },
+#else
     { {   0,  0 }, 1, 2, 102, 82, 0, -1,  2, -1,  1 },
     { { 128,  0 }, 2, 3, 104, 84, 1, -1,  3,  0, -1 },
     { {   0, 48 }, 3, 4, 103, 83, 2,  0,  4, -1,  3 },
     { { 128, 48 }, 4, 5, 107, 90, 3,  1,  5,  2, -1 },
     { {   0, 96 }, 5, 0, 105, 85, 4,  2, -1, -1,  5 },
     { { 128, 96 }, 0, 1, 106, 86, 5,  3, -1,  4, -1 }
+#endif
 };
 
 /* Flash storage order differs from the two-column menu.
  * 用户设置的语言编号与两列菜单的排列顺序不同。 */
 static const struct {
     int language, index;
-} LanguageOrder[LANGUAGE_COUNT] = {
+} LanguageOrder[LANGUAGE_OPTION_COUNT] = {
 #if FW_REGION == INTL
     { JAPANESE, 5 },
 #endif
     { ENGLISH, 0 }, { GERMAN, 1 }, { FRENCH, 2 }, { SPANISH, 3 },
-#if FW_REGION == INTL || FW_REGION == IQUE
+#ifdef EXTEND_8_LANGUAGES
+    { ITALIAN, 4 }, { JAPANESE, 5 }, { CHINESE, 6 }, { KOREAN, 7 },
+#elif FW_REGION == INTL || FW_REGION == IQUE
     { ITALIAN, 4 },
     #if FW_REGION == IQUE
         { CHINESE, 5 },
@@ -49,8 +62,8 @@ static int NextLanguageScreen(void)
 int FindLanguageIndex(int language)
 {
     int i;
-    int index = LANGUAGE_COUNT;
-    for (i = 0; i < LANGUAGE_COUNT; i++) {
+    int index = LANGUAGE_OPTION_COUNT;
+    for (i = 0; i < LANGUAGE_OPTION_COUNT; i++) {
         if (language == LanguageOrder[i].language) {
             index = LanguageOrder[i].index;
             break;
@@ -63,11 +76,11 @@ int FindLanguage(int index)
 {
     int i;
 #if FW_REGION == INTL
-    int language = LANGUAGE_COUNT;
+    int language = LANGUAGE_OPTION_COUNT;
 #elif FW_REGION == IQUE || FW_REGION == KOR
     int language = REGION_LANGUAGE + 1;
 #endif
-    for (i = 0; i < LANGUAGE_COUNT; i++) {
+    for (i = 0; i < LANGUAGE_OPTION_COUNT; i++) {
         if (index == LanguageOrder[i].index) {
             language = LanguageOrder[i].language;
             break;
@@ -82,9 +95,9 @@ void DrawLanguageMenu(void)
     struct LanguageTile *selected = &LanguageMenu.tiles[LanguageMenu.selected];
     int i;
     if (selected->visible)
-        DrawBlendedCell(list, CELLS, LANGUAGE_COUNT, LanguageMenu.cursor.x, LanguageMenu.cursor.y + (selected->y >> 12), selected->blend);
+        DrawBlendedCell(list, CELLS, LANGUAGE_OPTION_COUNT, LanguageMenu.cursor.x, LanguageMenu.cursor.y + (selected->y >> 12), selected->blend);
 
-    for (i = 0; i < LANGUAGE_COUNT; i++) {
+    for (i = 0; i < LANGUAGE_OPTION_COUNT; i++) {
         struct LanguageTile *tile = &LanguageMenu.tiles[i];
         if (tile->visible) {
             const struct LanguageOption *option = &LanguageOptions[i];
@@ -128,7 +141,7 @@ int UpdateLanguageDialog(void)
             if (GetFrameState()->allowShortcut)
                 HideSecondChoice();
             next = NextLanguageScreen();
-            for (i = 0; i < LANGUAGE_COUNT; i++)
+            for (i = 0; i < LANGUAGE_OPTION_COUNT; i++)
                 LanguageMenu.tiles[i].blend = 1;
         }
     } else if (!DialogClosing() && GetFrameState()->allowShortcut) {

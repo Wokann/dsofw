@@ -27,12 +27,13 @@ LidCallback LidOpenedCallbackSlot;
 
 u32 Arm9DisableIrqReturnPriorMask(void);
 u32 Arm9RestoreIrqMask(u32 mask);
-void WaitForCardId(void);
-int PollCardChange(void);
 void DisableMainDisplay(void);
 void EnableMainDisplay(void);
 void EnterSleep(u32 triggers, u32 keyMode, u32 keys);
 void WaitForIrq(int clear, u32 mask);
+#ifndef EXTEND_HOTPLUG
+void WaitForCardId(void);
+int PollCardChange(void);
 int WasSlot2Removed(void);
 int RequestPowerOff(void);
 void HaltUntilReset(void);
@@ -43,6 +44,7 @@ static inline int HadSlot2AtBoot(void)
         return 1;
     return 0;
 }
+#endif
 
 void InitLidAndSleepState(void)
 {
@@ -83,7 +85,9 @@ void UpdateLidAndSleepState(void)
         SuspendSoundPlayback();
         if (BeforeSleepCallbackSlot)
             BeforeSleepCallbackSlot();
+    #ifndef EXTEND_HOTPLUG
         WaitForCardId();
+    #endif
 
     #if FW_REGION == INTL && FW_INTL_VERSION < 3
         StopVibration();
@@ -119,14 +123,17 @@ void UpdateLidAndSleepState(void)
 
     /* Execution resumes here after waking. / 唤醒后继续处理事件和回调。 */
     if ((LidAndSleepState & SLEEPING) == SLEEPING) {
+    #ifndef EXTEND_HOTPLUG
         PollCardChange();
         WaitForCardId();
         if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed()))
             RequestPowerOff();
+    #endif
         if (AfterSleepCallbackSlot)
             AfterSleepCallbackSlot();
         ResumeSoundPlayback();
         LidAndSleepState &= ~SLEEPING;
+#ifndef EXTEND_HOTPLUG
     } else if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed())) {
         SuspendSoundPlayback();
     #if (FW_REGION == INTL && FW_INTL_VERSION >= 2) || FW_REGION == IQUE || FW_REGION == KOR
@@ -135,6 +142,7 @@ void UpdateLidAndSleepState(void)
             BeforeSleepCallbackSlot();
     #endif
         HaltUntilReset();
+#endif
     } else if ((LidAndSleepState & LID_OPENED) == LID_OPENED) {
         if (LidOpenedCallbackSlot)
             LidOpenedCallbackSlot();

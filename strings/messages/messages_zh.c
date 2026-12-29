@@ -1,3 +1,4 @@
+#if FW_REGION != KOR || defined(EXTEND_8_LANGUAGES)
 #include "language_name.h"
 
 #define BANK Messages_Chinese
@@ -167,4 +168,8 @@
     X(162, "请选择您要使用的语言。") \
     X(163, "系统设定已丢失。请点触{TARGET}。")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "开始SLOT2 DS游戏。")
+
 #include "bmg.h"
+#endif

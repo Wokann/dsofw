@@ -25,19 +25,23 @@ struct HealthText {
         u16 text3[LENGTH(HEALTH_GERMAN_3)];
         u16 text4[LENGTH(HEALTH_GERMAN_4)];
     } german;
+#if FW_REGION == INTL || FW_REGION == IQUE || defined(EXTEND_8_LANGUAGES)
     struct {
         char magic[4];
         u16 id, count;
         struct TextEntry entries[5];
-
-#if FW_REGION == INTL || FW_REGION == IQUE
         u16 text0[LENGTH(HEALTH_ITALIAN_0)];
         u16 text1[LENGTH(HEALTH_ITALIAN_1)];
         u16 text2[LENGTH(HEALTH_ITALIAN_2)];
         u16 text3[LENGTH(HEALTH_ITALIAN_3)];
         u16 text4[LENGTH(HEALTH_ITALIAN_4)];
     } italian;
-#elif FW_REGION == KOR
+#endif
+#if FW_REGION == KOR
+    struct {
+        char magic[4];
+        u16 id, count;
+        struct TextEntry entries[5];
         u16 text0[LENGTH(HEALTH_KOREAN_0)];
         u16 text1[LENGTH(HEALTH_KOREAN_1)];
         u16 text2[LENGTH(HEALTH_KOREAN_2)];
@@ -80,6 +84,15 @@ struct HealthText {
         u16 text1[LENGTH(HEALTH_CHINESE_1)];
     #endif
     } primary;
+#ifdef EXTEND_8_LANGUAGES
+    struct {
+        char magic[4];
+        u16 id, count;
+        struct TextEntry entries[2];
+        u16 text0[LENGTH(HEALTH_CHINESE_0)];
+        u16 text1[LENGTH(HEALTH_CHINESE_1)];
+    } chinese;
+#endif
     struct {
         char magic[4];
         u16 id, count;

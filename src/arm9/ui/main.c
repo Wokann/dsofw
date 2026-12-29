@@ -130,6 +130,11 @@ void FirmwareMainLoop(void)
 
     for (;;) {
         RefreshFirmwareUiRenderBuffers();
+#ifdef EXTEND_HOTPLUG
+        /* Commit the icon alongside the title for the OAM list just presented. */
+        if (menuActive)
+            UploadPendingMenuIcon();
+#endif
         UploadTextTiles(ResetMainTextContext());
         UploadTextTiles(ResetSubTextContext());
         UpdateSystemFrame();
@@ -165,6 +170,12 @@ void FirmwareMainLoop(void)
         case START_SLOT2:
             DisableMainDisplay();
             SUB_DISPLAY &= ~0x10000;
+#ifdef EXTEND_PASSME
+            if (MenuSlot2NdsMode()) {
+                LaunchSlot2Nds();
+                for (;;) {}
+            }
+#endif
             RequestSlot2();
             break;
         }

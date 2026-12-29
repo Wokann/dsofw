@@ -3,6 +3,12 @@
 #include "rtc_device.h"
 #include "spi.h"
 #include "boot_events.h"
+#ifdef COMPACT_256
+#include "compact_layout.h"
+#endif
+#ifdef EXTEND_HOTPLUG
+#include "menu_card_io.h"
+#endif
 
 #define IRQ_FLAGS (*(volatile u32 *)0x0380fff8)
 #define STAGING ((u8 *)0x022c0000)
@@ -38,6 +44,13 @@ void Arm7OrSharedEventFlags(u32 flags)
 
 void ReceiveBootRequest(u32 tag, u32 data, int error)
 {
+#ifdef EXTEND_HOTPLUG
+    if (!error && data >= MENU_IO_MIN && data <= MENU_IO_LIMIT - sizeof(struct MenuCardRead)
+        && !(data & 31)) {
+        ServeMenuCardRead((volatile struct MenuCardRead *)data);
+        return;
+    }
+#endif
     if (data == 3)
         PendingBootState = START_PROGRAM;
     else if (data == 6)
@@ -140,6 +153,15 @@ void ClearMainRamOutsideArm9Image(void)
         ClearRange(end, MAIN_HIGH - end);
 }
 
+#ifdef EXTEND_HOTPLUG
+void ClearHotplugGameMemory(void)
+{
+    /* The extend UI starts at 0x02280220. Keep it and the radio workspace. */
+    ClearRange(0x02000000, 0x280000);
+    ClearRange((u32)STAGING, 0x40000);
+}
+#endif
+
 void LoadFirmwareHeaderAndSettingsOffset(void)
 {
     /* The last four bytes overlap the first word of the thread context.
@@ -157,6 +179,9 @@ void LoadFirmwareHeaderAndSettingsOffset(void)
 
 void LoadFirmwarePart5ToStaging(void)
 {
+#ifdef COMPACT_256
+    BOOT_SHARED->resourceCrc = Transfer.header.resourcesCrc;
+#else
     u32 offset = Transfer.header.resourcesRom << 3;
 
     BOOT_SHARED->resourceCrc = Transfer.header.resourcesCrc;
@@ -165,11 +190,31 @@ void LoadFirmwarePart5ToStaging(void)
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
     SubmitTransferRequest(offset, STAGING, 0, MAIN_HIGH - (u32)STAGING, 1);
 #endif
+#endif
     Arm7OrSharedEventFlags(BOOT_RESOURCES_STAGED);
 }
 
 void LoadSecondaryFirmwarePartsToStaging(void)
 {
+#ifdef COMPACT_256
+    /* Preserve the normal P3/P4 staging and verification interface. */
+    const u32 *src = (const u32 *)COMPACT_STREAMS;
+    u32 *dst = (u32 *)STAGING;
+    u32 menu = ((*src & 0xffffff) >> 2) + 7;
+    u32 wireless;
+    menu &= ~7u;
+    if (menu < 16 || menu > COMPACT_CAPACITY - 16)
+        for (;;) {}
+    wireless = (((src[menu / 4] & 0xffffff) >> 2) + 7) & ~7u;
+    if (wireless < 16 || menu + wireless > COMPACT_CAPACITY)
+        for (;;) {}
+    BOOT_SHARED->programCrc = Transfer.header.menuWirelessCrc;
+    BOOT_SHARED->arm7Destination = WirelessImageStart;
+    BOOT_SHARED->arm7Staging = STAGING + menu;
+    BOOT_SHARED->stagedBytes = wireless;
+    while (dst < (u32 *)(STAGING + menu + wireless))
+        *dst++ = *src++;
+#else
     u32 menu = Transfer.header.menuRom << 3;
     u32 wireless = Transfer.header.wirelessRom << 3;
 
@@ -198,6 +243,7 @@ void LoadSecondaryFirmwarePartsToStaging(void)
         AlignStagedStream(&BOOT_SHARED->stagingEnd);
         BOOT_SHARED->stagedBytes = (const u8 *)BOOT_SHARED->stagingEnd - (const u8 *)BOOT_SHARED->arm7Staging;
     #endif
+#endif
 #endif
     Arm7OrSharedEventFlags(BOOT_UI_STAGED);
 }

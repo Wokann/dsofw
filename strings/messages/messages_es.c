@@ -167,4 +167,7 @@
     X(162, "Selecciona el idioma que quieras.") \
     X(163, "Se ha perdido la configuración.\nDa un suave toque sobre la marca {TARGET}.")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "Jugar en DS (SLOT2).")
+
 #include "bmg.h"

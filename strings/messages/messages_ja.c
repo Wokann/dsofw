@@ -167,4 +167,7 @@
     X(162, "使用する言語を選択して下さい。") \
     X(163, "設定が消えた可能性があります。{TARGET}をタッチして下さい。")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "SLOT2 DSカートリッジ")
+
 #include "bmg.h"

@@ -40,6 +40,67 @@ static int FindGlyph(const struct Font *font, u16 code)
     return FindListedGlyph(code, 0, font->codeCount - 1, font->codes, base, font->fallback);
 }
 
+#ifdef EXTEND_8_LANGUAGES
+#include "system_language.h"
+
+extern struct Font SystemFonts[SYSTEM_FONT_COUNT];
+
+static int HasGlyph(const struct Font *font, u16 code)
+{
+    return FindGlyph(font, code) != font->fallback;
+}
+
+/* Explicit layout fonts take priority over the menu language. / 同屏文本指定的字库优先于系统语言。 */
+static const struct Font *SelectFont(const struct Font *font, u16 code)
+{
+    int small = font == &SystemFonts[1] || font == &SystemFonts[FONT_IQUE_SMALL];
+    int chinese = font == &SystemFonts[FONT_IQUE] || font == &SystemFonts[FONT_IQUE_SMALL];
+    const struct Font *native = &SystemFonts[small];
+    const struct Font *zh = &SystemFonts[FONT_IQUE];
+    int han = code >= 0x3400 && code <= 0x9fff;
+
+    if (!chinese && font != native)
+        return font;
+    if (!chinese && SYSTEM_LANGUAGE != CHINESE) {
+        if (code < 0x3000 || code > 0x9fff)
+            return native;
+        if (SYSTEM_LANGUAGE == JAPANESE || !han) {
+            if (HasGlyph(native, code))
+                return native;
+            if (small && HasGlyph(SystemFonts, code))
+                return SystemFonts;
+        }
+        /* 非中文界面保持原有的跨字库汉字回退顺序。 */
+        if (han)
+            small = 0;
+    }
+
+    /* Follow the iQue layout size, including Han characters in small labels.
+     * 按神游原布局选字号，只有缺字时才切换到另一套字库。 */
+    /* 两套神游字库都包含 ASCII，包括兼作缺字符号的 @。 */
+    if ((code >= 0x20 && code < 0x80) || HasGlyph(&zh[small], code))
+        return &zh[small];
+    if (HasGlyph(&zh[!small], code))
+        return &zh[!small];
+    return native;
+}
+
+static int LineHeight(const struct Font *font, const u16 *text)
+{
+    if (font == &SystemFonts[1] || font == &SystemFonts[FONT_IQUE_SMALL]) {
+        while (*text && *text != '\n') {
+            const struct Font *face = SelectFont(font, *text);
+            if (face->size.height > font->size.height)
+                return face->size.height;
+            text++;
+        }
+    }
+    return font->size.height;
+}
+#else
+#define LineHeight(font, text) ((font)->size.height)
+#endif
+
 static void PlotTilePixel(struct TextSurface *surface, int x, int y, int color)
 {
     int tileX = x >> 3;
@@ -70,6 +131,9 @@ static void DrawGlyph(const struct Font *font, struct TextSurface *surface, int 
 void DrawCharacter(const struct Font *font, struct TextSurface *surface, int x, int y,
                    u16 code, int color)
 {
+#ifdef EXTEND_8_LANGUAGES
+    font = SelectFont(font, code);
+#endif
     DrawGlyph(font, surface, x, y, FindGlyph(font, code), color);
 }
 
@@ -117,6 +181,7 @@ void DrawMultilineText(const struct Font *font, struct TextSurface *surface, str
     int width = MeasureTextWidth(font, text, dx);
     int height = MeasureTextHeight(font, text, dy);
     int left = ResolveCellX(x, width);
+    const u16 *line = text;
 
     top = ResolveCellY(y, height);
     pen = left + LineAlignment(x, width);
@@ -128,11 +193,19 @@ void DrawMultilineText(const struct Font *font, struct TextSurface *surface, str
         if (*text == '\n') {
             MeasureLine(font, text + 1, &lineWidth, dx);
             pen = anchor - LineAlignment(x, lineWidth);
-            top += font->size.height + dy;
+            top += LineHeight(font, line) + dy;
+            line = text + 1;
         } else if (*text != '\r') {
+        #ifdef EXTEND_8_LANGUAGES
+            const struct Font *face = SelectFont(font, *text);
+            u16 glyph = FindGlyph(face, *text);
+            DrawGlyph(face, surface, pen - face->metrics[glyph].left, top, glyph, color);
+            pen += dx + face->metrics[glyph].advance;
+        #else
             u16 glyph = FindGlyph(font, *text);
             DrawGlyph(font, surface, pen - font->metrics[glyph].left, top, glyph, color);
             pen += dx + font->metrics[glyph].advance;
+        #endif
         }
         text++;
     }
@@ -140,6 +213,9 @@ void DrawMultilineText(const struct Font *font, struct TextSurface *surface, str
 
 int GetGlyphAdvance(const struct Font *font, u16 code)
 {
+#ifdef EXTEND_8_LANGUAGES
+    font = SelectFont(font, code);
+#endif
     return font->metrics[FindGlyph(font, code)].advance;
 }
 
@@ -180,10 +256,10 @@ int MeasureTextWidth(const struct Font *font, const u16 *text, int spacing)
 
 int MeasureTextHeight(const struct Font *font, const u16 *text, int spacing)
 {
-    int height = font->size.height;
+    int height = LineHeight(font, text);
     while (*text) {
         if (*text == '\n')
-            height += spacing + font->size.height;
+            height += spacing + LineHeight(font, text + 1);
         text++;
     }
     return height;
@@ -191,6 +267,9 @@ int MeasureTextHeight(const struct Font *font, const u16 *text, int spacing)
 
 int GetGlyphLeft(const struct Font *font, u16 code)
 {
+#ifdef EXTEND_8_LANGUAGES
+    font = SelectFont(font, code);
+#endif
     return font->metrics[FindGlyph(font, code)].left;
 }
 

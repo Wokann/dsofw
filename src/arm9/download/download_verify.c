@@ -23,6 +23,9 @@ int CheckDownloadDigest(const u8 *expected, const struct FileDescription *file)
 int CheckDownloadDigest(const u8 *expected, const struct FileDescription *file, int kind)
 #endif
 {
+#ifdef EXTEND_RSAPATCH
+    return 1;
+#else
     u8 actual[DIGEST_SIZE];
     int result;
 
@@ -37,4 +40,5 @@ int CheckDownloadDigest(const u8 *expected, const struct FileDescription *file, 
     if (result)
         result = DownloadDigestsEqual(expected, actual);
     return result;
+#endif
 }

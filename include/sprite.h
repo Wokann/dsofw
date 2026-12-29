@@ -89,7 +89,14 @@ struct CellResource {
 extern const struct ChatCellsData ChatCells;
 extern const struct MenuCellsData MenuCells;
 extern const struct MenuOverlayCellsData MenuOverlayCells;
+#if FW_REGION == IQUE
+extern const struct IQueDownloadCellsData DownloadCells;
+#else
 extern const struct DownloadCellsData DownloadCells;
+#endif
+#ifdef EXTEND_8_LANGUAGES
+extern const struct IQueDownloadCellsData IQueDownloadCells;
+#endif
 
 struct CellInfo {
     unsigned char width, height;

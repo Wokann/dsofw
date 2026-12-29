@@ -15,6 +15,7 @@ TOOL_EXEEXT := .exe
 endif
 
 tool = tools/$(1)/$(1)$(TOOL_EXEEXT)
+COMPACT_TOOL := $(call tool,compact)
 DSFWTOOL := $(call tool,dsfwtool)
 CRC_TOOL := $(call tool,flashmecrc)
 BMP2NDS := $(call tool,bmp2nds)
@@ -22,11 +23,17 @@ WAV2SWAR := $(call tool,wav2swar)
 BIN2C := $(call tool,bin2c)
 MAP2SYM := $(call tool,map2sym)
 TEXT_TOOL := $(call tool,textenc)
-HOST_TOOLS := $(notdir $(patsubst %/Makefile,%,$(wildcard tools/*/Makefile)))
+HOST_TOOLS := $(notdir $(patsubst %/Makefile,%,$(filter-out tools/compact/Makefile,$(wildcard tools/*/Makefile))))
 
 .PHONY: tools clean-tools
 tools: $(MW_FILES) $(foreach tool_name,$(HOST_TOOLS),$(call tool,$(tool_name)))
-clean-tools: $(addprefix clean-,$(HOST_TOOLS))
+clean-tools: clean-compact $(addprefix clean-,$(HOST_TOOLS))
+.PHONY: clean-compact
+clean-compact:
+	$(MAKE) -C tools/compact clean
+
+$(COMPACT_TOOL): $(wildcard tools/compact/*.cpp compact/*.h) include/compact_layout.h tools/compact/Makefile
+	$(MAKE) -C tools/compact
 
 define host_tool
 $(call tool,$(1)): $(wildcard tools/$(1)/*.[ch]) tools/$(1)/Makefile

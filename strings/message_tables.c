@@ -14,7 +14,10 @@ u16 EmptyMessageText[] = UTF16("X");
 u16 FallbackCharacter[] = UTF16("@");
 
 struct BankList MessageBanks = {{
-#if FW_REGION == INTL
+#ifdef EXTEND_8_LANGUAGES
+    &Messages_Japanese, &Messages_English, &Messages_French, &Messages_German,
+    &Messages_Italian, &Messages_Spanish, &Messages_Chinese, &Messages_Korean,
+#elif FW_REGION == INTL
     &Messages_Japanese, &Messages_English, &Messages_French,
     &Messages_German, &Messages_Italian, &Messages_Spanish,
 #elif FW_REGION == IQUE
@@ -44,4 +47,7 @@ u16 MessageLayoutEntries[] = {
     5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 3, 4, 0, 0, 0, 3,
     2, 2, 2, 1, 1, 2, 0, 0,
+#ifdef EXTEND_PASSME
+    3,
+#endif
 };

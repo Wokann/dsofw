@@ -17,6 +17,9 @@
 #define SUB_BRIGHT ((volatile u16 *)0x0400106c)
 
 enum { KEY_A = 1 };
+#ifdef EXTEND_PASSME
+enum { KEY_R = 0x100 };
+#endif
 
 struct BootMenu BootMenu;
 
@@ -27,7 +30,9 @@ void UpdatePanelFade(void);
 void StartPanelFade(void);
 void SetAlphaBlend(volatile u32 *control, unsigned first, unsigned second, unsigned eva, unsigned evb);
 void SetMasterBrightness(volatile u16 *reg, int brightness);
-int WasSlot2Removed(void);
+#if !defined(EXTEND_HOTPLUG) && !defined(EXTEND_PASSME)
+    int WasSlot2Removed(void);
+#endif
 
 static void SlideBackToMenu(void);
 static void UpdateAlarmTransition(void);
@@ -97,6 +102,12 @@ static int FadeOutIntro(void)
             BootMenu.showLogo = 0;
         }
     } else if (state->autoSlot1 || state->forceSlot1) {
+#ifdef EXTEND_HOTPLUG
+        if (!MenuSlot1Confirmed()) {
+            BootMenu.fade = 15;
+            return STAY_IN_MENU;
+        }
+#endif
 #if FW_REGION == INTL && FW_INTL_VERSION < 3
         result = START_SLOT1;
     } else if (state->allowShortcut) {
@@ -153,11 +164,52 @@ static void BeginSelection(void)
     BootMenu.state = SLIDE_SELECTION;
 }
 
+#ifdef EXTEND_BACKLIGHT5
+static void CycleBacklight(void)
+{
+    struct FrameState *frame = GetFrameState();
+    enum BacklightMode mode = BOOT_SHARED->backlightLevels;
+
+    if (mode == LIGHT_SWITCH) {
+        frame->backlightEnabled = !frame->backlightEnabled;
+        SetBacklight(2, frame->backlightEnabled);
+    } else if (!frame->backlightEnabled) {
+        frame->backlightEnabled = 1;
+        RestoreBacklight();
+    } else {
+        USER_SETTINGS->brightness = (USER_SETTINGS->brightness + 1) & 3;
+        /* CPU-20 off is temporary. Save level 1 for the next boot.
+         * CPU-20 无光只在本次运行有效，重启时使用一级亮度。 */
+        if (mode == LIGHT_CPU20 && USER_SETTINGS->brightness == 0) {
+            frame->backlightEnabled = 0;
+            SetBacklight(2, 0);
+        } else {
+            RestoreBacklight();
+        }
+        SaveUserSettings(USER_SETTINGS);
+    }
+    PlayUiSound(frame->backlightEnabled ? SFX_LIGHT_ON : SFX_LIGHT_OFF);
+}
+#endif
+
 static void HandleMenuInput(struct CardButtons *buttons)
 {
     int selected;
+#ifdef EXTEND_PASSME
+    if (UpdateSlot2Mode(KeysPressed(KEY_R), KeysHeld(KEY_R))) {
+        PlayUiSound(SFX_FOCUS);
+        return;
+    }
+#endif
     MoveMenuFocus(&BootMenu);
     selected = BootMenu.focus.selected;
+#if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
+    if ((selected == SLOT1 && !BootMenu.slot1) ||
+        (selected == SLOT2 && !BootMenu.slot2)) {
+        InitMenuFocus(&BootMenu);
+        return;
+    }
+#endif
     if (CardButtonReleased(buttons, 5) || (KeysPressed(KEY_A) && selected == SETTINGS)) {
         BeginSelection();
         BootMenu.action = SETTINGS;
@@ -181,7 +233,9 @@ static void HandleMenuInput(struct CardButtons *buttons)
         BootMenu.openingAlarm = 1;
         BootMenu.state = SLIDE_TO_ALARM;
     } else if (CardButtonPressed(buttons, 6) || (KeysPressed(KEY_A) && selected == BACKLIGHT)) {
-    #if defined(NTR)
+    #ifdef EXTEND_BACKLIGHT5
+        CycleBacklight();
+    #elif defined(NTR)
         GetFrameState()->backlightEnabled = !GetFrameState()->backlightEnabled;
         if (GetFrameState()->backlightEnabled) {
             PlayUiSound(SFX_LIGHT_ON);
@@ -233,6 +287,10 @@ static int SlideSelection(void)
 static int FadeToGame(void)
 {
     int result = STAY_IN_MENU;
+#ifdef EXTEND_HOTPLUG
+    if (BootMenu.action == SLOT1 && BootMenu.fade == 30 && !MenuSlot1Confirmed())
+        return STAY_IN_MENU;
+#endif
     if (++BootMenu.fade <= 30) {
         int brightness = BootMenu.fade * 16 / 30;
         SetMasterBrightness(MAIN_BRIGHT, brightness);
@@ -240,7 +298,13 @@ static int FadeToGame(void)
     } else {
         switch (BootMenu.action) {
         case SLOT1: result = START_SLOT1; break;
-        case SLOT2: result = START_SLOT2; break;
+        case SLOT2:
+#ifdef EXTEND_PASSME
+            if (MenuSlot2NdsMode() && !LoadMenuSlot2Nds())
+                return STAY_IN_MENU;
+#endif
+            result = START_SLOT2;
+            break;
         }
     }
     return result;
@@ -307,6 +371,13 @@ int UpdateBootMenu(void)
     struct AlarmUi *alarm = &BootMenu.alarm;
 
     UpdateInputState();
+#if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
+    UpdateMenuCards();
+#endif
+#ifdef EXTEND_PASSME
+    if (BootMenu.alarm.state != ALARM_IDLE || BootMenu.state != BROWSE_MENU)
+        UpdateSlot2Mode(0, 0);
+#endif
     ResetSpriteLists();
     if (BootMenu.showPanels && !BootMenu.hidePanels)
         UpdateMenuPanels();
@@ -341,12 +412,14 @@ int UpdateBootMenu(void)
     case ALARM_LEAVE: LeaveAlarmUi(alarm); break;
     case ALARM_PROMPT: ConfirmStopAlarm(buttons, alarm); break;
     }
+#if !defined(EXTEND_HOTPLUG) && !defined(EXTEND_PASSME)
     if (WasSlot2Removed()) {
         DrawMessage(&BootMenu.tiles[SLOT2].label, &TextLayouts.boot, 48);
         BootMenu.tiles[SLOT2].label.palette = 4;
         BootMenu.slot2 = 0;
         BootMenu.slot2Present = 0;
     }
+#endif
     UpdateElapsedTime(&BootMenu.alarm);
     if (result)
         BootMenu.showMenu = 0;

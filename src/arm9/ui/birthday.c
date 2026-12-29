@@ -249,6 +249,9 @@ void InitBirthdayMenu(void)
     case JAPANESE:
     case ENGLISH:
 #if FW_REGION == IQUE || FW_REGION == KOR
+    #ifdef EXTEND_8_LANGUAGES
+    case CHINESE:
+    #endif
     case REGION_LANGUAGE:
 #endif
         BirthdayMenu.fieldX[MONTH] = BirthdayFieldX[0];

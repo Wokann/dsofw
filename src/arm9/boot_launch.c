@@ -10,6 +10,10 @@
 #include "boot_events.h"
 #include "dtcm.h"
 #include "dma.h"
+#if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
+#include "bus_lock.h"
+#define SLOT1_ROMCTRL (*(volatile u32 *)0x040001a4)
+#endif
 
 #define IRQ_SYNC (1UL << 16)
 extern u8 HandoffTarget[];
@@ -19,7 +23,9 @@ int ReleaseSharedLock(u16 id, struct BusLock *lock, BusCallback release);
 u32 Arm9SetIrqMask(u32 mask);
 u32 ClearIrqFlags(u32 bits);
 void Arm9SetIrqHandlers(u32 bits, void (*handler)(void));
+#ifndef EXTEND_HOTPLUG
 void WaitForCardId(void);
+#endif
 unsigned SetVBlankIrq(int enabled);
 void WaitForIrq(int clear, u32 mask);
 extern const u8 HandoffStart[], HandoffEnd[];
@@ -108,6 +114,16 @@ void Arm9OrSharedEventFlags(u32 flags)
     ReleaseSharedLock(0x6e, &events->lock, 0);
 }
 
+#if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
+void UpdateCardFlags(u32 mask, u32 value)
+{
+    struct BootEvents *events = BOOT_EVENTS;
+    LockShared(0x6e, &events->lock, 0);
+    events->flags = (events->flags & ~mask) | value;
+    ReleaseSharedLock(0x6e, &events->lock, 0);
+}
+#endif
+
 static void SignalLaunchSync(void)
 {
     GetDtcm()->irqFlags |= IRQ_SYNC;
@@ -130,7 +146,13 @@ void PrepareHandoff(void)
     CleanDataCacheRange(HandoffStart, 0x200);
     for (i = 0; i <= 3; i++)
         StopDma(i);
+#ifndef EXTEND_HOTPLUG
     WaitForCardId();
+#else
+    /* Normal game launch must never pulse Slot-1 reset on a later switch. */
+    if (BOOT_FLAGS & BOOT_SLOT1)
+        SLOT1_ROMCTRL = 0x20000000;
+#endif
     ClearLaunchHardware();
     SetVBlankIrq(0);
     Arm9SetIrqHandlers(IRQ_SYNC, SignalLaunchSync);
@@ -182,6 +204,53 @@ static void ClearLaunchHardware(void)
     MAIN_DISPLAY = 0;
     DISPLAY_STATUS = 0;
 }
+
+#ifdef EXTEND_PASSME
+extern u32 Slot2BootRequest;
+void Slot2EnterArm9(u32 entry);
+void Arm9WaitForInterrupt(void);
+void CleanAndInvalidateEntireDataCacheByIndex(void);
+
+/* The ARM7 idle loop accepts this request without a PXI launch callback.
+ * Keep the firmware's Slot-1 ownership bit and physical card metadata. */
+void LaunchSlot2Nds(void)
+{
+    u32 request = Slot2BootRequest;
+    u32 left = SLOT2_WAIT_LIMIT;
+    u32 entry = 0;
+    int i;
+
+    if (request == SLOT2_IMAGE_BOOT) {
+        CheckProgramEntries();
+        entry = CARD_HEADER->arm9Entry;
+    }
+    REG_IME = 0;
+    for (i = 0; i < 4; ++i)
+        StopDma(i);
+    ClearLaunchHardware();
+    SetVBlankIrq(0);
+    REG_IPCFIFOCNT = 0x8008;
+    REG_IPCFIFOCNT = 0;
+    SetWramBank(3);
+    POWER_CONTROL = 0x820f;
+    /* Leave both displays blank until the Slot-2 program configures them. */
+    REG_IPCSYNC = 0x0c00;
+    BOOT_SHARED->arm9State = request;
+    while (BOOT_SHARED->arm7State != request || (REG_IPCSYNC & 15) != 13) {
+        if (!--left || (REG_IPCSYNC & 15) == 15) {
+            REG_IPCSYNC = 0x0f00;
+            for (;;)
+                Arm9WaitForInterrupt();
+        }
+    }
+    /* Keep Slot-1 on its current controller without pulsing card reset. */
+    EXMEMCNT |= SLOT2_ARM7;
+    (void)EXMEMCNT;
+    CleanAndInvalidateEntireDataCacheByIndex();
+    Slot2EnterArm9(entry);
+    for (;;) {}
+}
+#endif
 
 void LaunchSlot2(void)
 {

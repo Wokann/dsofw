@@ -4,6 +4,11 @@
 #include "types.h"
 #include "layout.h"
 
+#ifdef EXTEND_8_LANGUAGES
+/* Fixed faces for multilingual screens. / 多语同屏时按文本指定字库。 */
+enum { FONT_NATIVE = 4, FONT_NATIVE_SMALL, FONT_IQUE, FONT_IQUE_SMALL, SYSTEM_FONT_COUNT };
+#endif
+
 struct TextStyle {
     unsigned short color : 8;
     unsigned short bank : 4;

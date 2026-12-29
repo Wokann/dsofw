@@ -9,7 +9,7 @@ typedef struct {
 } FirmwareHeader;
 
 enum {
-#if FW_REGION == INTL
+#if FW_REGION == INTL || defined(COMPACT_256)
     SIZE_FIELD = 0x2000,
 #elif FW_REGION == IQUE || FW_REGION == KOR
     SIZE_FIELD = 0x4000,
@@ -37,8 +37,13 @@ const FirmwareHeader header = {
     #elif (FW_REGION == IQUE && defined(USG)) || FW_REGION == KOR
         .id = "MACi",
     #endif
+    #ifdef COMPACT_256
+        .arm9Ram = (0x02800000 - 0x02100000) >> (2 + ARM9_RAM_SHIFT),
+        .arm7Ram = (0x03810000 - 0x0380E000) >> (2 + ARM7_RAM_SHIFT),
+    #else
         .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
         .arm7Ram = (0x03810000 - 0x037FA800) >> (2 + ARM7_RAM_SHIFT),
+    #endif
         .shifts = SIZE_FIELD | ARM9_ROM_SHIFT | (ARM9_RAM_SHIFT << 3)
                          | (ARM7_ROM_SHIFT << 6) | (ARM7_RAM_SHIFT << 9),
 
@@ -85,7 +90,12 @@ const FirmwareHeader header = {
         #endif
     #elif FW_REGION == KOR
         .minute = 0x30, .hour = 0x21, .day = 0x09, .month = 0x11, .year = 0x06,
-        .console = 0x35, .reserved = 0xFFFF,
+        #ifdef EXTEND_8_LANGUAGES
+            .console = 0x63,
+        #else
+            .console = 0x35,
+        #endif
+        .reserved = 0xFFFF,
         .unknown1 = 0x0aed, .unknown2 = 0x12a4,
     #endif
     },

@@ -332,6 +332,17 @@ const struct CellLayouts CellLayouts = {
         { AXIS(138, 0, 0), AXIS(42, 0, 0), 114 },
     } },
     .languageMenu = { "JNCL", 0, COUNT(languageMenu), {
+#ifdef EXTEND_8_LANGUAGES
+        { AXIS( 15, 0, 0), AXIS( 25, 0, 0), 87 },
+        { AXIS(143, 0, 0), AXIS( 25, 0, 0), 87 },
+        { AXIS( 15, 0, 0), AXIS( 61, 0, 0), 87 },
+        { AXIS(143, 0, 0), AXIS( 61, 0, 0), 87 },
+        { AXIS( 15, 0, 0), AXIS( 97, 0, 0), 87 },
+        { AXIS(143, 0, 0), AXIS( 97, 0, 0), 87 },
+        { AXIS( 15, 0, 0), AXIS(133, 0, 0), 87 },
+        { AXIS(143, 0, 0), AXIS(133, 0, 0), 87 },
+        { AXIS(  9, 0, 0), AXIS( 23, 0, 0), 150 },
+#else
         { AXIS(143, 0, 0), AXIS(127, 0, 0), 87 },
         { AXIS(15, 0, 0), AXIS(31, 0, 0), 87 },
         { AXIS(143, 0, 0), AXIS(31, 0, 0), 87 },
@@ -339,6 +350,7 @@ const struct CellLayouts CellLayouts = {
         { AXIS(143, 0, 0), AXIS(79, 0, 0), 87 },
         { AXIS(15, 0, 0), AXIS(127, 0, 0), 87 },
         { AXIS(9, 0, 0), AXIS(26, 0, 0), 114 },
+#endif
     } },
     .card = { "JNCL", 0, COUNT(card), {
         { AXIS(0, 1, 0), AXIS(0, 1, 0), 0 },

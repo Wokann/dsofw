@@ -62,7 +62,11 @@ void DrawBootMenu(void)
             break;
         }
         if (i == SLOT1) {
+        #ifdef EXTEND_HOTPLUG
+            if (BootMenu.banner.version) {
+        #else
             if (BootMenu.slot1) {
+        #endif
                 union Sprite sprite;
                 sprite.words[0] = (((tile->config.x + 40) & 0x1ff) << 16)
                                 | (((y + 79) & 0xff) | (mode << 10) | OBJ_32x32);
@@ -97,6 +101,8 @@ void DrawBootMenu(void)
     DrawCellEx(list, &MenuCells, &CellLayouts.boot, 8,
         #if defined(NTR)
                0, y, LightPalettes[GetFrameState()->backlightEnabled], 1, 1);
+        #elif defined(EXTEND_BACKLIGHT5)
+               0, y, GetFrameState()->backlightEnabled, 1, 1);
         #elif defined(USG)
                0, y, 1, 1, 1);
         #endif

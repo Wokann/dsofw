@@ -19,7 +19,11 @@
         #define SUPPORTED_LANGUAGES IQUE_LANGUAGES
     #elif FW_REGION == KOR
         enum { REGION_LANGUAGE = KOREAN };
-        #define SUPPORTED_LANGUAGES KOR_LANGUAGES
+        #ifdef EXTEND_8_LANGUAGES
+            #define SUPPORTED_LANGUAGES (INTL_LANGUAGES | LANGUAGE_BIT(CHINESE) | LANGUAGE_BIT(KOREAN))
+        #else
+            #define SUPPORTED_LANGUAGES KOR_LANGUAGES
+        #endif
     #endif
 
     struct LanguageSettings {

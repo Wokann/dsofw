@@ -1,3 +1,4 @@
+#if FW_REGION != KOR || defined(EXTEND_8_LANGUAGES)
 #include "language_name.h"
 
 #define BANK Messages_Italian
@@ -167,4 +168,8 @@
     X(162, "Seleziona la lingua del sistema.") \
     X(163, "Le impostazioni di sistema sono state perdute.\nTocca {TARGET}.")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "Avvia gioco DS (SLOT2).")
+
 #include "bmg.h"
+#endif

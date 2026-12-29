@@ -93,6 +93,25 @@ const struct TextLayouts TextLayouts = {
         .text4 = WIRELESS_4
     },
     .language = { "JNLL", 15, COUNT(language), {
+    #ifdef EXTEND_8_LANGUAGES
+        { AXIS(128, 1, 1), AXIS( 12, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text0) },
+        { AXIS(128, 1, 1), AXIS( 36, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text1) },
+        { AXIS(128, 1, 1), AXIS( 60, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text2) },
+        { AXIS(128, 1, 1), AXIS( 84, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text3) },
+        { AXIS(128, 1, 1), AXIS(108, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text4) },
+        { AXIS(128, 1, 1), AXIS(132, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text5) },
+        { AXIS(128, 1, 1), AXIS(156, 1, 0), 2, 1, STYLE(FONT_IQUE, 0, 15), STRING(language, text6) },
+        { AXIS(128, 1, 1), AXIS(180, 1, 0), 2, 1, STYLE(FONT_NATIVE, 0, 15), STRING(language, text7) },
+    },
+        .text0 = LANGUAGE_ENGLISH,
+        .text1 = LANGUAGE_GERMAN,
+        .text2 = LANGUAGE_FRENCH,
+        .text3 = LANGUAGE_SPANISH,
+        .text4 = LANGUAGE_ITALIAN,
+        .text5 = LANGUAGE_JAPANESE,
+        .text6 = LANGUAGE_CHINESE,
+        .text7 = LANGUAGE_KOREAN
+    #else
         { AXIS(128, 1, 1), AXIS(15, 1, 0), 2, 2, STYLE(0, 0, 15), STRING(language, text0) },
         { AXIS(128, 1, 1), AXIS(175, 1, 0), 2, 2, STYLE(0, 0, 15), STRING(language, text1) },
         { AXIS(128, 1, 1), AXIS(47, 1, 0), 2, 2, STYLE(0, 0, 15), STRING(language, text2) },
@@ -106,6 +125,7 @@ const struct TextLayouts TextLayouts = {
         .text3 = LANGUAGE_FRENCH,
         .text4 = LANGUAGE_SPANISH,
         .text5 = ITALIAN_OR_KOREAN(LANGUAGE_ITALIAN, LANGUAGE_KOREAN)
+    #endif
     },
     .preview = { "JNLL", 15, COUNT(preview), {
         { AXIS(17, 0, 0), AXIS(17, 0, 0), 1, 0, STYLE(0, 15, 9), STRING(preview, text0) },
@@ -121,6 +141,25 @@ const struct TextLayouts TextLayouts = {
         .text4 = PREVIEW_4
     },
     .settingsLost = { "JNLL", 15, COUNT(settingsLost), {
+    #ifdef EXTEND_8_LANGUAGES
+        { AXIS(128, 1, 1), AXIS( 12, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text0) },
+        { AXIS(128, 1, 1), AXIS( 36, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text1) },
+        { AXIS(128, 1, 1), AXIS( 60, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text2) },
+        { AXIS(128, 1, 1), AXIS( 84, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text3) },
+        { AXIS(128, 1, 1), AXIS(108, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text4) },
+        { AXIS(128, 1, 1), AXIS(132, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text5) },
+        { AXIS(128, 1, 1), AXIS(156, 1, 0), 1, 1, STYLE(FONT_IQUE_SMALL, 0, 15), STRING(settingsLost, text6) },
+        { AXIS(128, 1, 1), AXIS(180, 1, 0), 1, 1, STYLE(FONT_NATIVE_SMALL, 0, 15), STRING(settingsLost, text7) },
+    },
+        .text0 = SETTINGS_LOST_ENGLISH,
+        .text1 = SETTINGS_LOST_GERMAN,
+        .text2 = SETTINGS_LOST_FRENCH,
+        .text3 = SETTINGS_LOST_SPANISH,
+        .text4 = SETTINGS_LOST_ITALIAN,
+        .text5 = SETTINGS_LOST_JAPANESE,
+        .text6 = SETTINGS_LOST_CHINESE,
+        .text7 = SETTINGS_LOST_KOREAN
+    #else
         { AXIS(128, 1, 1), AXIS(FONT_Y(15), 1, 0), 2, 2, STYLE(1, 0, 15), STRING(settingsLost, text0) },
         { AXIS(128, 1, 1), AXIS(FONT_Y(47), 1, 0), 2, 2, STYLE(1, 0, 15), STRING(settingsLost, text1) },
         { AXIS(128, 1, 1), AXIS(FONT_Y(143), 1, 0), 2, 2, STYLE(1, 0, 15), STRING(settingsLost, text2) },
@@ -134,6 +173,7 @@ const struct TextLayouts TextLayouts = {
         .text3 = SETTINGS_LOST_FRENCH,
         .text4 = SETTINGS_LOST_SPANISH,
         .text5 = JAPANESE_OR_CHINESE(SETTINGS_LOST_JAPANESE, SETTINGS_LOST_CHINESE)
+    #endif
     },
     .status = { "JNLL", 15, COUNT(status), {
     #if FW_REGION == INTL || FW_REGION == IQUE
@@ -211,6 +251,16 @@ const struct TextLayouts TextLayouts = {
     }
     },
     .languageMenu = { "JNLL", 31, COUNT(languageMenu), {
+#ifdef EXTEND_8_LANGUAGES
+        { AXIS( 63, 1, 0), AXIS( 41, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+        { AXIS(191, 1, 0), AXIS( 41, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+        { AXIS( 63, 1, 0), AXIS( 77, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+        { AXIS(191, 1, 0), AXIS( 77, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+        { AXIS( 63, 1, 0), AXIS(113, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+        { AXIS(191, 1, 0), AXIS(113, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+        { AXIS( 63, 1, 0), AXIS(149, 1, 0), 2, 0, STYLE(FONT_IQUE, 0, 15), 0 },
+        { AXIS(191, 1, 0), AXIS(149, 1, 0), 2, 0, STYLE(FONT_NATIVE, 0, 15), 0 },
+#else
     #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(63, 1, 0), AXIS(143, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
     #elif FW_REGION == KOR
@@ -221,6 +271,7 @@ const struct TextLayouts TextLayouts = {
         { AXIS(191, 1, 0), AXIS(47, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
         { AXIS(63, 1, 0), AXIS(95, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
         { AXIS(191, 1, 0), AXIS(95, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
+#endif
     }
     },
     .calendar = { "JNLL", 15, COUNT(calendar), {

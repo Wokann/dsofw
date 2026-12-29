@@ -8,6 +8,7 @@
 #include "message_box.h"
 #include "messages.h"
 #include "setup_steps.h"
+#include "language_menu.h"
 #include "text_layouts.h"
 #include "ui_controls.h"
 #include "user_settings.h"
@@ -64,8 +65,8 @@ static u16 BackgroundColor;
 static int StepsVisible;
 static struct SetupState Setup;
 static struct SetupStatus Status;
-static struct MessageBox LostLabels[LANGUAGE_COUNT];
-static struct MessageBox LanguageLabels[LANGUAGE_COUNT];
+static struct MessageBox LostLabels[LANGUAGE_OPTION_COUNT];
+static struct MessageBox LanguageLabels[LANGUAGE_OPTION_COUNT];
 
 static void FadeInSteps(void);
 static void DrawIntroLabels(void);

@@ -137,3 +137,96 @@ ClearNextTcmBlock:
 .global HandoffEnd
 HandoffEnd:
 	bx lr
+
+#ifdef EXTEND_PASSME
+@ Dedicated Slot-2 path. r0 is zero for a card-side loader, otherwise the
+@ validated raw ARM9 entry. No C stack or return after switching modes.
+.global Slot2EnterArm9
+.type Slot2EnterArm9,@function
+Slot2EnterArm9:
+    mov r11,r0
+    mov r0,#0
+    mcr p15,0,r0,c7,c10,4
+    bl PrepareArm9HandoffStacks
+    bl ResetArm9HandoffControl
+    @ r11 survives both helpers. Raw images leave P1 before ARM7 clears it.
+    movs r12,r11
+    ldrne pc,Slot2RawTail
+    @ ARM7 has stopped its services and is waiting in WRAM. Discard the
+    @ firmware on both sides of this code, using whole 32-byte blocks.
+    ldr r0,Slot2FirmwareBase
+    ldr r1,Slot2KeepStart
+    bic r1,r1,#31
+    sub r1,r1,r0
+    bl ClearArm9Tcm
+    ldr r0,Slot2KeepEnd
+    add r0,r0,#31
+    bic r0,r0,#31
+    ldr r1,Slot2FirmwareEnd
+    sub r1,r1,r0
+    bl ClearArm9Tcm
+    mov r12,#0
+    b Slot2TailStart
+Slot2RawTail: .word 0x02280000
+Slot2FirmwareBase: .word 0x02300000
+Slot2KeepStart: .word ClearArm9Tcm
+Slot2KeepEnd: .word Slot2TailEnd
+Slot2FirmwareEnd: .word 0x023ff000
+
+@ For cards execute in P1. For raw images execute the identical tail from
+@ the gap below UI BSS, since ARM7 can replace P1 during phase E.
+.global Slot2TailStart, Slot2TailEnd
+Slot2TailStart:
+    ldr r1,Slot2Ipc
+    cmp r12,#0
+    bne Slot2Publish
+    ldr r9,Slot2Arm9Entry
+    ldr r12,Slot2Loop
+    adr r0,Slot2WaitCode
+    ldmia r0,{r2,r3}
+    stmia r12,{r2,r3}
+    str r12,[r9]
+Slot2Publish:
+    mov r0,#0
+    mcr p15,0,r0,c7,c10,4
+    mcr p15,0,r0,c7,c5,0
+    mov r0,#0xe00
+    strh r0,[r1]
+    mov r2,#0x1000000
+Slot2WaitArm7:
+    subs r2,r2,#1
+    beq Slot2BadRead
+    ldrh r0,[r1]
+    and r0,r0,#15
+    cmp r0,#15
+    beq Slot2BadRead
+    cmp r0,#14
+    bne Slot2WaitArm7
+    mov r0,#0
+    strh r0,[r1]
+    mov r2,#0x1000000
+Slot2WaitArm7Exit:
+    subs r2,r2,#1
+    beq Slot2BadRead
+    ldrh r0,[r1]
+    and r0,r0,#15
+    cmp r0,#15
+    beq Slot2BadRead
+    cmp r0,#14
+    beq Slot2WaitArm7Exit
+    mov lr,r12
+    bx r12
+Slot2BadRead:
+    mov r0,#0xf00
+    strh r0,[r1]
+Slot2ParkArm9:
+    mcr p15,0,r0,c7,c0,4
+    b Slot2ParkArm9
+Slot2WaitCode:
+    mov r0,r0
+    ldr pc,[r9]
+Slot2Ipc: .word REG_IPC_SYNC
+Slot2Arm9Entry: .word NdsCartHeaderArm9EntryAddress
+Slot2Loop: .word NdsCartHeaderRamAddress + 0x170
+Slot2TailEnd:
+#endif

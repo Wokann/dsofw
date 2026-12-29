@@ -9,13 +9,19 @@
 #define COUNT(id, text) + 1
 #define ROUND32(n) (((n) + 31) & ~31)
 
+#ifdef EXTEND_PASSME
+#define ALL_MESSAGES(X) MESSAGES(X) SLOT2_MESSAGES(X)
+#else
+#define ALL_MESSAGES(X) MESSAGES(X)
+#endif
+
 struct MessageText {
     char empty;
-    MESSAGES(FIELD)
+    ALL_MESSAGES(FIELD)
 };
 
 enum {
-    MessageCount = 0 MESSAGES(COUNT),
+    MessageCount = 0 ALL_MESSAGES(COUNT),
     InfoBytes = ROUND32(16 + MessageCount * 4),
     DataBytes = ROUND32(8 + sizeof(struct MessageText))
 };
@@ -39,8 +45,8 @@ struct MessageBank {
 
 const struct MessageBank BANK = {
     "MESGbmg1", sizeof(struct MessageBank), 2, 4, { 0 },
-    "INF1", InfoBytes, MessageCount, 4, 0, { MESSAGES(OFFSET) },
-    "DAT1", DataBytes, { { 0, MESSAGES(VALUE) } }
+    "INF1", InfoBytes, MessageCount, 4, 0, { ALL_MESSAGES(OFFSET) },
+    "DAT1", DataBytes, { { 0, ALL_MESSAGES(VALUE) } }
 };
 
 #endif

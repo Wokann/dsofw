@@ -80,6 +80,9 @@ int LoadAndSelectUserSettings(struct UserSettings *settings)
             SanitizeUserSettings(settings);
         #elif FW_REGION == IQUE || FW_REGION == KOR
             Arm9SwiCpuSet(&copies[activeCopy].extended, &ExtendedLanguage, sizeof(ExtendedLanguage) / 2);
+            #ifdef EXTEND_8_LANGUAGES
+                ExtendedLanguage.supported = SUPPORTED_LANGUAGES;
+            #endif
         #endif
         }
     }
@@ -267,8 +270,17 @@ static int ValidSettingsFields(const struct SettingsRecord *copy)
     #elif FW_REGION == KOR
         if (LANGUAGE_BIT(settings->language) & ~(SUPPORTED_LANGUAGES & INTL_LANGUAGES))
             return 0;
-        if ((LANGUAGE_BIT(ext->language) & ~SUPPORTED_LANGUAGES) || ext->supported != SUPPORTED_LANGUAGES)
-            return 0;
+        #ifdef EXTEND_8_LANGUAGES
+            /* Accept retail and previous eight-language settings. / 兼容原版及旧八语版设置。 */
+            if (ext->language > KOREAN ||
+                (ext->supported != IQUE_LANGUAGES && ext->supported != KOR_LANGUAGES &&
+                 ext->supported != SUPPORTED_LANGUAGES) ||
+                !(ext->supported & LANGUAGE_BIT(ext->language)))
+                return 0;
+        #else
+            if ((LANGUAGE_BIT(ext->language) & ~SUPPORTED_LANGUAGES) || ext->supported != SUPPORTED_LANGUAGES)
+                return 0;
+        #endif
     #endif
     if (settings->option10 &&
         (settings->profile.birthday.month > 12 || settings->profile.birthday.day > 31))

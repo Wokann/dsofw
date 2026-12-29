@@ -7,8 +7,13 @@ int SetBacklight(int screen, int enabled);
     void RestoreBacklight(void);
     #if FW_REGION == KOR
         #include "boot_shared.h"
-        int IsLiteConsole(void);
-        #define HAS_LIGHT_LEVELS (BOOT_SHARED->backlightLevels && IsLiteConsole())
+        #ifdef EXTEND_BACKLIGHT5
+            enum BacklightMode { LIGHT_SWITCH, LIGHT_LITE, LIGHT_CPU20 };
+            #define HAS_LIGHT_LEVELS (BOOT_SHARED->backlightLevels != LIGHT_SWITCH)
+        #else
+            int IsLiteConsole(void);
+            #define HAS_LIGHT_LEVELS (BOOT_SHARED->backlightLevels && IsLiteConsole())
+        #endif
     #endif
 #endif
 

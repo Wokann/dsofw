@@ -58,10 +58,52 @@ void Arm7SwiWaitByLoop(u32 count);
     void CardBlockReady(void);
 #endif
 
+#ifdef EXTEND_BACKLIGHT5
+#include "backlight.h"
+/* Wi-Fi identifies the board family, PMIC identifies the dimmer.
+ * 无线芯片区分机型，电源芯片决定能否调光。 */
+static enum BacklightMode DetectBacklight(void)
+{
+    u16 power, wait, chip;
+
+    if ((ReadPmicRegister(4) & 0xf0) != 0x40)
+        return LIGHT_SWITCH;
+
+    power = POWER_CONTROL;
+    wait = WIFI_WAIT;
+    POWER_CONTROL = power | 2;
+    WIFI_WAIT = 0x30;
+    chip = *(volatile u16 *)0x04808000;
+    WIFI_WAIT = wait;
+    POWER_CONTROL = power;
+    return chip == 0x1440 ? LIGHT_CPU20 : LIGHT_LITE;
+}
+#endif
+
+#ifdef EXTEND_HOTPLUG
+#include "bus_lock.h"
+int Arm7TryLockBus(u16 id, struct BusLock *lock, BusCallback acquire, int maskFiq);
+void Arm7AcquireCardBus(void);
+int InitHotplugCard(void);
+void ClearHotplugGameMemory(void);
+void ResetHotplugTransferState(void);
+int HotplugTransferFailed(void);
+void FinishHotplugTransfer(void);
+void AbortHotplugTransfer(void);
+#endif
+#ifdef EXTEND_PASSME
+void LaunchSlot2Arm7(u32 request);
+void TestSlot2Arm7(u32 request);
+#endif
+
 void RunBootTransferStateMachine(void)
 {
     const volatile struct BootShared *shared = BOOT_SHARED;
     u32 zero = 0;
+#ifdef EXTEND_HOTPLUG
+    unsigned hotplugFrames = 0;
+    int hotplugLoading = 0;
+#endif
 
     Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
@@ -76,7 +118,11 @@ void RunBootTransferStateMachine(void)
 #elif defined(USG)
     SetPmicControlBits(1);
     #if FW_REGION == KOR
-        u32 levels = ReadPmicRegister(4) & 0x40;
+        #ifdef EXTEND_BACKLIGHT5
+            u32 levels = DetectBacklight();
+        #else
+            u32 levels = ReadPmicRegister(4) & 0x40;
+        #endif
     #endif
 #endif
     POWER_CONTROL = 1;
@@ -133,16 +179,97 @@ void RunBootTransferStateMachine(void)
                 }
             }
         } else if (shared->arm7State == READ_CARD) {
-            if (StartCard() == -2) {
+#ifdef EXTEND_HOTPLUG
+            if (hotplugLoading && ((BOOT_FLAGS & BOOT_CARD_CANCEL) || ++hotplugFrames > 300)) {
+                AbortHotplugTransfer();
+                Arm7ReleaseCard(0xac);
+                BOOT_SHARED->arm7State = WAIT_REQUEST;
+                Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
+                hotplugLoading = 0;
+                continue;
+            }
+#endif
+            int cardState = StartCard();
+#ifdef EXTEND_HOTPLUG
+            if (hotplugLoading && HotplugTransferFailed()) {
+                AbortHotplugTransfer();
+                Arm7ReleaseCard(0xac);
+                BOOT_SHARED->arm7State = WAIT_REQUEST;
+                Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
+                hotplugLoading = 0;
+                continue;
+            }
+#endif
+            if (cardState == -2) {
+#ifdef EXTEND_HOTPLUG
+                if (hotplugLoading)
+                    FinishHotplugTransfer();
+#endif
                 Arm7ReleaseCard(0xac);
                 Arm7OrSharedEventFlags(BOOT_SLOT1_READY);
                 BOOT_SHARED->arm7State = WAIT_REQUEST;
+#ifdef EXTEND_HOTPLUG
+                hotplugLoading = 0;
+#endif
             }
+#ifdef EXTEND_HOTPLUG
+        } else if (shared->arm7State == HOTPLUG_CARD || shared->arm7State == WAIT_CARD_PREVIEW) {
+            /* Neither CPU holds the card lock while waiting for the other. */
+            if ((BOOT_FLAGS & BOOT_CARD_CANCEL) || ++hotplugFrames > 120) {
+                BOOT_SHARED->arm7State = WAIT_REQUEST;
+                Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
+                continue;
+            }
+            if (shared->arm7State == WAIT_CARD_PREVIEW && !(BOOT_FLAGS & BOOT_CARD_RESUME))
+                continue;
+            if (Arm7TryLockBus(0xac, CARD_LOCK, Arm7AcquireCardBus, 0))
+                continue;
+            if (shared->arm7State == HOTPLUG_CARD) {
+                int ok;
+                ClearHotplugGameMemory();
+                ok = InitHotplugCard();
+                if (!ok)
+                    AbortHotplugTransfer();
+                Arm7ReleaseCard(0xac);
+                hotplugFrames = 0;
+                BOOT_SHARED->arm7State = ok ? WAIT_CARD_PREVIEW : WAIT_REQUEST;
+                Arm7OrSharedEventFlags(ok ? BOOT_CARD_PREVIEW : BOOT_SLOT1_FAILED);
+            } else {
+                ResetHotplugTransferState();
+                StartCard = StartCardTransfer;
+                CardIrqHandler = CardBlockReady;
+                Arm7SetIrqHandlers(0x80000, CardBlockReady);
+                hotplugFrames = 0;
+                hotplugLoading = 1;
+                BOOT_SHARED->arm7State = READ_CARD;
+            }
+#endif
         } else if (shared->arm7State == WAIT_REQUEST || shared->arm7State == UI_STAGED) {
             /* Consume the pending PXI request only while idle or after staging.
              * 仅在空闲或完成暂存后接收待处理的 PXI 请求。 */
             u32 next = PendingBootState;
 
+#ifdef EXTEND_PASSME
+            /* Slot-2 launch has its own mailbox. UI requests retain their PXI slot. */
+            u32 request = shared->arm9State;
+            if (request == SLOT2_TEST_CARD || request == SLOT2_TEST_IMAGE) {
+                TestSlot2Arm7(request);
+                continue;
+            }
+            if ((BOOT_FLAGS & BOOT_SLOT2_NDS) &&
+                (request == SLOT2_CARD_BOOT || request == SLOT2_IMAGE_BOOT)) {
+                LaunchSlot2Arm7(request);
+                for (;;) {}
+            }
+#endif
+#ifdef EXTEND_HOTPLUG
+            if ((BOOT_FLAGS & BOOT_CARD_INSERTED) &&
+                !(BOOT_FLAGS & (BOOT_SLOT1_READY | BOOT_SLOT1_FAILED))) {
+                hotplugFrames = 0;
+                BOOT_SHARED->arm7State = HOTPLUG_CARD;
+                continue;
+            }
+#endif
             if (next) {
                 BOOT_SHARED->arm7State = next;
                 PendingBootState = 0;

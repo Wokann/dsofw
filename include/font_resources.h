@@ -30,5 +30,10 @@ FONT_DATA(1, 26, 7, 8);
     FONT_DATA(3, 503, 9, 9);
 #endif
 
+#ifdef EXTEND_8_LANGUAGES
+    FONT_DATA(Zh2, 7226, 11, 12);
+    FONT_DATA(Zh3, 680, 9, 9);
+#endif
+
 #undef FONT_DATA
 #endif

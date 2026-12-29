@@ -163,3 +163,59 @@ ClearNextArm7Block:
 	stmltia r0!,{r3,r4,r5,r6,r7,r8,r9,r10}
 	blt ClearNextArm7Block
 	bx lr
+
+#ifdef EXTEND_PASSME
+@ Private WRAM, above every accepted raw ARM7 destination. No stack or
+@ references into the firmware images once relocation begins.
+.global Slot2EnterArm7, Slot2EnterArm7End
+.type Slot2EnterArm7,@function
+Slot2EnterArm7:
+    @ The Slot-1 stack helper also resets IRQ vectors, shared locks and
+    @ scratch pages. It leaves both the real header and the wait loop intact.
+    mov r11,r0
+    bl PrepareArm7HandoffStacks
+    ldr r0,SharedClearStart
+    ldr r1,SharedClearEnd
+    bl ClearArm7Range
+    @ The stackless path can clear the whole upper range in one pass.
+    ldr r1,ResetWramEnd
+    sub r0,r1,#0x680
+    bl ClearArm7Range
+    cmp r11,#0x08000000
+    beq Slot2Arm7Ready
+    ldr r0,Arm7HeaderBase
+    ldr r2,[r0,#0x38]
+    ldr r3,[r0,#0x3c]
+    ldr r1,RelocatedImageBase
+    cmp r2,r1
+    blo Slot2ClearStage
+Slot2CopyWords:
+    ldr r0,[r1],#4
+    str r0,[r2],#4
+    subs r3,r3,#4
+    bne Slot2CopyWords
+Slot2ClearStage:
+    ldr r0,RelocatedImageBase
+    add r1,r0,#0x40000
+    bl ClearArm7Range
+Slot2Arm7Ready:
+    mov r12,r11
+    mov r11,#0
+    ldr r1,ResetIpcSync
+    mov r0,#0xe00
+    strh r0,[r1]
+    mov r2,#0x1000000
+Slot2WaitRelease:
+    subs r2,r2,#1
+    beq Slot2ParkArm7
+    ldrh r0,[r1]
+    ands r0,r0,#15
+    bne Slot2WaitRelease
+    strh r0,[r1]
+    mov lr,r12
+    bx r12
+Slot2ParkArm7:
+    swi 0x060000
+    b Slot2ParkArm7
+Slot2EnterArm7End:
+#endif

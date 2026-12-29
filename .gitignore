@@ -66,6 +66,8 @@ docs/
 /tools/mwccarm/
 /tools/__pycache__/
 !/tools/dsfwtool/dsfwtool.exe
+/tools/compact/compact
+/tools/compact/compact.exe
 /tools/bin2c/bin2c
 /tools/bin2c/bin2c.exe
 /tools/bmp2nds/bmp2nds

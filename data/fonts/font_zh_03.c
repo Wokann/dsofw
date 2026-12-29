@@ -1,4 +1,10 @@
+#if FW_REGION == IQUE || defined(EXTEND_8_LANGUAGES)
 #include "font_resources.h"
+
+#ifdef EXTEND_8_LANGUAGES
+    #define FontData3 FontDataZh3
+    #define FontResource3 FontResourceZh3
+#endif
 
 /* Glyph metrics are { left, advance }. / 字形度量依次为左边距和前进宽度。 */
 
@@ -95,3 +101,4 @@ const struct FontData3 FontResource3 = {
 #include "font_zh_03.1bpp.inc"
     },
 };
+#endif
