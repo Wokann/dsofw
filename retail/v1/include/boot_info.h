@@ -29,6 +29,8 @@ struct LaunchWork {
     u8 reserved[0x14];
 #elif FW_REGION == IQUE
     u8 reserved[0xc];
+#elif FW_REGION == KOR
+    u8 reserved[4];
 #endif
 
     struct GbaHeader gba;

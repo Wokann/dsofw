@@ -17,6 +17,10 @@
     #define JAPANESE_OR_CHINESE(ja, zh) zh
 #endif
 
-#define ITALIAN_OR_KOREAN(it, ko) it
+#if FW_REGION == INTL || FW_REGION == IQUE
+    #define ITALIAN_OR_KOREAN(it, ko) it
+#elif FW_REGION == KOR
+    #define ITALIAN_OR_KOREAN(it, ko) ko
+#endif
 
 #endif

@@ -83,6 +83,10 @@ const FirmwareHeader header = {
             .console = 0x63, .reserved = 0xFFFF,
             .unknown1 = 0x0aae, .unknown2 = 0x18a9,
         #endif
+    #elif FW_REGION == KOR
+        .minute = 0x30, .hour = 0x21, .day = 0x09, .month = 0x11, .year = 0x06,
+        .console = 0x35, .reserved = 0xFFFF,
+        .unknown1 = 0x0aed, .unknown2 = 0x12a4,
     #endif
     },
     .unused = 0xFFFF,
@@ -90,3 +94,4 @@ const FirmwareHeader header = {
     .wifiLength = 0xFFFF,
     .wifi = FF64 FF64 FF64 FF64 FF64 FF8 FF8 "\xff\xff"
 };
+

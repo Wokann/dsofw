@@ -10,7 +10,11 @@ const struct HealthCells HealthCells = {
         { AXIS(13, 0, 0), AXIS(13, 0, 0), 0 },
     } },
     .italian = { "JNCL", 0, COUNT(italian), {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(27, 0, 0), AXIS(13, 0, 0), 0 },
+    #elif FW_REGION == KOR
+        { AXIS(22, 0, 0), AXIS(12, 0, 0), 0 },
+    #endif
     } },
     .primary = { "JNCL", 0, COUNT(primary), {
     #if FW_REGION == INTL || FW_REGION == KOR

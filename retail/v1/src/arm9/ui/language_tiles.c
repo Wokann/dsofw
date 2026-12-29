@@ -29,10 +29,14 @@ static const struct {
     { JAPANESE, 5 },
 #endif
     { ENGLISH, 0 }, { GERMAN, 1 }, { FRENCH, 2 }, { SPANISH, 3 },
+#if FW_REGION == INTL || FW_REGION == IQUE
     { ITALIAN, 4 },
     #if FW_REGION == IQUE
         { CHINESE, 5 },
     #endif
+#elif FW_REGION == KOR
+    { KOREAN, 4 }, { JAPANESE, 5 },
+#endif
 };
 
 static int NextLanguageScreen(void)

@@ -1,6 +1,7 @@
 #include "wl_device.h"
 #include "wl_registers.h"
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
 int WaitWlBaseband(void);
 int WaitWlRf(void);
 
@@ -25,3 +26,4 @@ int WaitWlRf(void)
             return 0;
     return 1;
 }
+#endif

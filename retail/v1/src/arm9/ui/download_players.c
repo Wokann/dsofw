@@ -26,6 +26,13 @@ static int PlayerRows(void);
 static void SetPlayerName(int index, const struct ScanPlayer *player);
 int GetPlayerPanelHeight(void);
 
+#if FW_REGION == KOR
+int GetPlayerPanelState(void)
+{
+    return Panel.state;
+}
+#endif
+
 void InitPlayerPanel(void)
 {
     int i;

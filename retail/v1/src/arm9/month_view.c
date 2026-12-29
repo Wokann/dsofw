@@ -97,7 +97,9 @@ static void DrawCalendar(struct Calendar *calendar)
         break;
     case ENGLISH:
     case FRENCH:
+#if FW_REGION == INTL || FW_REGION == IQUE
     case ITALIAN:
+#endif
     case SPANISH:
         Utf16StrCpy(text, FormatMonthYear);
         break;

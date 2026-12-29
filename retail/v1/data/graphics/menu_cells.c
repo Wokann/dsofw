@@ -664,6 +664,10 @@ const struct MenuCellsData MenuCells = {
         PART(OBJ_8x8, 0, 0, FLIP_NONE, 2, 529, 0),
     },
     {
+#if FW_REGION == INTL || FW_REGION == IQUE
     #include "menu_cells.4bpp.inc"
+#elif FW_REGION == KOR
+    #include "menu_cells_ko.4bpp.inc"
+#endif
     }
 };

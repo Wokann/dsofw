@@ -52,6 +52,12 @@ int Arm7ReleaseCard(u16 id);
 void StartWirelessRuntime(void);
 void Arm7SwiWaitByLoop(u32 count);
 
+#if FW_REGION == KOR
+    u8 ReadPmicRegister(u16 reg);
+    int StartCardTransfer(void);
+    void CardBlockReady(void);
+#endif
+
 void RunBootTransferStateMachine(void)
 {
     const volatile struct BootShared *shared = BOOT_SHARED;
@@ -69,6 +75,9 @@ void RunBootTransferStateMachine(void)
     SetPmicControlBits(13);
 #elif defined(USG)
     SetPmicControlBits(1);
+    #if FW_REGION == KOR
+        u32 levels = ReadPmicRegister(4) & 0x40;
+    #endif
 #endif
     POWER_CONTROL = 1;
     SwiSoundBiasIncrease(16);
@@ -76,6 +85,9 @@ void RunBootTransferStateMachine(void)
     Arm7InitServices();
     InitPxiChannel1Callback(PxiChannel1UserCallback);
     InitRadioPower();
+#if FW_REGION == KOR
+    BOOT_SHARED->backlightLevels = levels;
+#endif
     Arm7SetArenaLow(8, Arm7BssEnd);
     Arm7SetArenaHigh(8, PxiStart);
     StartExtendedKeys();
@@ -90,6 +102,10 @@ void RunBootTransferStateMachine(void)
                      TransferStack + STACK_SIZE, STACK_SIZE, 14);
 
     InitializeBootProcedureCallbacks();
+#if FW_REGION == KOR
+    StartCard = StartCardTransfer;
+    CardIrqHandler = CardBlockReady;
+#endif
     Arm7SetIrqHandlers(0x80000, CardIrqHandler);
     Arm7SetIrqHandlers(1, HandleBootVBlank);
     Arm7EnableIrqMask(1);
@@ -151,6 +167,9 @@ void RunBootTransferStateMachine(void)
             LoadSecondaryFirmwarePartsToStaging();
             BOOT_SHARED->arm7State = UI_STAGED;
         } else if (shared->arm7State == START_WIRELESS) {
+        #if FW_REGION == KOR
+            InitializeBootProcedureCallbacks();
+        #endif
             BOOT_MODE = 6;
             StartCard();
             StartWirelessRuntime();
@@ -169,3 +188,4 @@ void RunBootTransferStateMachine(void)
         }
     }
 }
+

@@ -117,6 +117,13 @@ void ClosePlayerPanel(void);
 
 static void InitPanelGraphics(void);
 
+#if FW_REGION == KOR
+int GetPanelStep(void)
+{
+    return Panels.step;
+}
+#endif
+
 void InitMenuPanels(void);
 void SetupMenuPanels(void)
 {

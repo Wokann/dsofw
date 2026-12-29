@@ -10,6 +10,7 @@ struct {
     struct VCountAlarm *head, *tail;
 } VCountQueue;
 
+
 void InitVCountAlarms(void)
 {
     if (VCountInitialized)

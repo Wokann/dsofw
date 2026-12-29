@@ -5,6 +5,7 @@
 #include "ui_controls.h"
 #include "ui_flags.h"
 
+
 #ifdef NTR
     static const int LightPalettes[2] = { 0, 1 };
 #endif

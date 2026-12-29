@@ -206,8 +206,13 @@ void InitBootMenu(void)
             text = &HealthText.german;
             BootMenu.layout = &HealthCells.german;
             break;
+    #if FW_REGION == INTL || FW_REGION == IQUE
         case ITALIAN:
             text = &HealthText.italian;
+    #elif FW_REGION == KOR
+        case KOREAN:
+            text = &HealthText.korean;
+    #endif
             BootMenu.layout = &HealthCells.italian;
             break;
         case SPANISH:

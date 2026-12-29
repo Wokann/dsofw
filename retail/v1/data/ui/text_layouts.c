@@ -39,8 +39,13 @@ const struct TextLayouts TextLayouts = {
     }
     },
     .notices = { "JNLL", 15, COUNT(notices), {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(69, 1, 1), AXIS(180, 1, 0), 1, 0, STYLE(0, 0, 15), 0 },
         { AXIS(184, 1, 1), AXIS(180, 1, 0), 1, 0, STYLE(0, 0, 15), 0 },
+    #elif FW_REGION == KOR
+        { AXIS(69, 1, 1), AXIS(181, 1, 0), 1, 0, STYLE(0, 0, 15), 0 },
+        { AXIS(184, 1, 1), AXIS(181, 1, 0), 1, 0, STYLE(0, 0, 15), 0 },
+    #endif
     }
     },
     .boot = { "JNLL", 105, COUNT(boot), {
@@ -54,7 +59,11 @@ const struct TextLayouts TextLayouts = {
         .text3 = BOOT_3
     },
     .dialog = { "JNLL", 15, COUNT(dialog), {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(128, 1, 0), AXIS(95, 1, 0), 1, 0, STYLE(0, 2, 1), 0 },
+    #elif FW_REGION == KOR
+        { AXIS(128, 1, 0), AXIS(95, 1, 0), 1, 2, STYLE(0, 2, 1), 0 },
+    #endif
         { AXIS(80, 1, 1), AXIS(116, 1, 0), 1, 0, STYLE(0, 0, 14), STRING(dialog, text1) },
         { AXIS(176, 1, 1), AXIS(116, 1, 0), 1, 0, STYLE(0, 0, 14), STRING(dialog, text2) },
     },
@@ -127,7 +136,11 @@ const struct TextLayouts TextLayouts = {
         .text5 = JAPANESE_OR_CHINESE(SETTINGS_LOST_JAPANESE, SETTINGS_LOST_CHINESE)
     },
     .status = { "JNLL", 15, COUNT(status), {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(52, 0, 0), AXIS(175, 1, 0), 1, 1, STYLE(0, 0, 2), 0 },
+    #elif FW_REGION == KOR
+        { AXIS(52, 0, 0), AXIS(175, 1, 0), 1, 2, STYLE(0, 0, 2), 0 },
+    #endif
         { AXIS(52, 0, 0), AXIS(152, 1, 0), 1, 0, STYLE(0, 2, 14), 0 },
         { AXIS(29, 1, 1), AXIS(FONT_Y(185), 1, 0), 1, 0, STYLE(1, 2, 14), STRING(status, text2) },
         { AXIS(42, 1, 1), AXIS(FONT_Y(186), 1, 0), 1, 0, STYLE(1, 14, 8), STRING(status, text3) },
@@ -136,9 +149,15 @@ const struct TextLayouts TextLayouts = {
         .text3 = STATUS_3
     },
     .calibration = { "JNLL", 31, COUNT(calibration), {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(199, 1, 1), AXIS(10, 1, 0), 1, 0, STYLE(0, 0, 15), 0 },
         { AXIS(128, 1, 0), AXIS(96, 1, 0), 1, 0, STYLE(0, 0, 5), 0 },
         { AXIS(128, 1, 1), AXIS(127, 1, 0), 1, 0, STYLE(0, 0, 5), 0 },
+    #elif FW_REGION == KOR
+        { AXIS(199, 1, 1), AXIS(11, 1, 0), 1, 0, STYLE(0, 0, 15), 0 },
+        { AXIS(128, 1, 0), AXIS(96, 1, 0), 1, 2, STYLE(0, 0, 5), 0 },
+        { AXIS(128, 1, 1), AXIS(127, 1, 0), 1, 2, STYLE(0, 0, 5), 0 },
+    #endif
     }
     },
     .networkNames = { "JNLL", NETWORK_LAYOUT_ID, COUNT(networkNames), {
@@ -192,7 +211,11 @@ const struct TextLayouts TextLayouts = {
     }
     },
     .languageMenu = { "JNLL", 31, COUNT(languageMenu), {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         { AXIS(63, 1, 0), AXIS(143, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
+    #elif FW_REGION == KOR
+        { AXIS(63, 1, 1), AXIS(143, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
+    #endif
         { AXIS(191, 1, 0), AXIS(143, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
         { AXIS(63, 1, 0), AXIS(47, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },
         { AXIS(191, 1, 0), AXIS(47, 1, 0), 2, 0, STYLE(0, 0, 15), 0 },

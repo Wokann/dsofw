@@ -84,7 +84,9 @@ void CopyDateFormat(u16 *dst)
         Utf16StrCpy(dst, DatePatterns.dayMonthYearDots);
         break;
     case FRENCH:
+#if FW_REGION == INTL || FW_REGION == IQUE
     case ITALIAN:
+#endif
     case SPANISH:
         Utf16StrCpy(dst, DatePatterns.dayMonthYear);
         break;
@@ -106,7 +108,9 @@ void CopyMonthDayFormat(u16 *dst)
         Utf16StrCpy(dst, DatePatterns.dayMonthDots);
         break;
     case FRENCH:
+#if FW_REGION == INTL || FW_REGION == IQUE
     case ITALIAN:
+#endif
     case SPANISH:
         Utf16StrCpy(dst, DatePatterns.dayMonth);
         break;

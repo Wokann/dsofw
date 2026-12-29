@@ -24,3 +24,4 @@ void WaitWlFlash(void)
     }
 #endif
 }
+

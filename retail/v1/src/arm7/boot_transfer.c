@@ -9,6 +9,7 @@
 #define MAIN_LOW 0x02010000
 #define MAIN_HIGH 0x02300000
 
+
 extern u8 WirelessImageStart[];
 extern int PmicReady;
 

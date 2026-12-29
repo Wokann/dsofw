@@ -30,6 +30,7 @@ const struct HealthText HealthText = {
         .text3 = HEALTH_GERMAN_3,
         .text4 = HEALTH_GERMAN_4
     },
+#if FW_REGION == INTL || FW_REGION == IQUE
     .italian = { "JNLL", 15, COUNT(italian), {
         { AXIS(128, 1, 1), AXIS(119, 0, 0), 1, 6, STYLE(1, 0, 5), STRING(italian, text0) },
         { AXIS(129, 1, 1), AXIS(42, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(italian, text1) },
@@ -43,9 +44,28 @@ const struct HealthText HealthText = {
         .text3 = HEALTH_ITALIAN_3,
         .text4 = HEALTH_ITALIAN_4
     },
+#elif FW_REGION == KOR
+    .korean = { "JNLL", 15, COUNT(korean), {
+        { AXIS(129, 1, 0), AXIS(42, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(korean, text0) },
+        { AXIS(129, 1, 1), AXIS(166, 0, 0), 1, 0, STYLE(0, 0, 8), STRING(korean, text1) },
+        { AXIS(137, 1, 1), AXIS(12, 0, 0), 1, 0, STYLE(3, 0, 5), STRING(korean, text2) },
+        { AXIS(129, 1, 0), AXIS(142, 0, 0), 1, 0, STYLE(0, 0, 1), STRING(korean, text3) },
+        { AXIS(129, 1, 1), AXIS(126, 0, 0), 1, 0, STYLE(0, 0, 5), STRING(korean, text4) },
+    },
+        .text0 = HEALTH_KOREAN_0,
+        .text1 = HEALTH_KOREAN_1,
+        .text2 = HEALTH_KOREAN_2,
+        .text3 = HEALTH_KOREAN_3,
+        .text4 = HEALTH_KOREAN_4
+    },
+#endif
 
 #if FW_REGION == INTL || FW_REGION == KOR
+    #if FW_REGION == INTL
     .primary = { "JNLL", 30347, COUNT(primary), {
+    #elif FW_REGION == KOR
+    .primary = { "JNLL", 32669, COUNT(primary), {
+    #endif
         { AXIS(67, 0, 1), AXIS(16, 0, 0), 1, 0, STYLE(3, 0, 5), STRING(primary, text0) },
         { AXIS(130, 1, 0), AXIS(49, 0, 0), 1, 10, STYLE(0, 0, 5), STRING(primary, text1) },
         { AXIS(15, 0, 0), AXIS(123, 0, 0), 1, 0, STYLE(0, 0, 5), STRING(primary, text2) },

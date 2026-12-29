@@ -1,6 +1,8 @@
 #include "types.h"
 #include "nitro/mi.h"
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+
 #define CARD_HEADER ((const u8 *)0x027ffe00)
 
 struct DownloadPatch {
@@ -119,3 +121,4 @@ int FinalizeDownloadLaunch(void)
     }
     return 0;
 }
+#endif

@@ -16,7 +16,11 @@ void LaunchDownload(void)
     CARD_HEADER->arm9Entry = file->arm9Entry;
 #endif
 
+#if FW_REGION == INTL || FW_REGION == IQUE
     SCRATCH->info.hasSerialDebugger = 0;
+#elif FW_REGION == KOR
+    BOOT_INFO->hasSerialDebugger = 0;
+#endif
     params->mode = BOOT_PARAMETER_DOWNLOAD;
     MI_CpuCopy8(DOWNLOAD_INFO, params->scan, sizeof(params->scan));
     SendPxiWord(1, 1, 0);

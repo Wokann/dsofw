@@ -21,6 +21,10 @@ struct BankList MessageBanks = {{
     &Messages_Chinese, &Messages_English, &Messages_French,
     &Messages_German, &Messages_Italian, &Messages_Spanish,
     &Messages_Chinese,
+#elif FW_REGION == KOR
+    &Messages_Japanese, &Messages_English, &Messages_French,
+    &Messages_German, &Messages_Korean, &Messages_Spanish,
+    &Messages_Japanese, &Messages_Korean,
 #endif
 }};
 

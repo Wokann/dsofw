@@ -13,7 +13,11 @@
     }; \
     extern const struct FontData##id FontResource##id
 
-FONT_DATA(0, 59, 11, 15);
+#if FW_REGION == INTL || FW_REGION == IQUE
+    FONT_DATA(0, 59, 11, 15);
+#elif FW_REGION == KOR
+    FONT_DATA(0, 71, 14, 15);
+#endif
 FONT_DATA(1, 26, 7, 8);
 #if FW_REGION == INTL
     FONT_DATA(2, 580, 9, 12);
@@ -21,6 +25,9 @@ FONT_DATA(1, 26, 7, 8);
 #elif FW_REGION == IQUE
     FONT_DATA(2, 7226, 11, 12);
     FONT_DATA(3, 680, 9, 9);
+#elif FW_REGION == KOR
+    FONT_DATA(2, 2930, 11, 12);
+    FONT_DATA(3, 503, 9, 9);
 #endif
 
 #undef FONT_DATA

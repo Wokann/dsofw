@@ -98,7 +98,14 @@ void FirmwareMainLoop(void)
         int screen = 2;
         if (GetFrameState()->bootSlot2)
             screen = USER_SETTINGS->gbaOnTouchScreen;
+    #if FW_REGION == INTL || FW_REGION == IQUE
         WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+    #elif FW_REGION == KOR
+        if (HAS_LIGHT_LEVELS)
+            WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+        else
+            USER_SETTINGS->brightness = 1;
+    #endif
         SetBacklight(screen, 1);
     }
 #endif

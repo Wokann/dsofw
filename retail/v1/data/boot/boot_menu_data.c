@@ -38,9 +38,17 @@
         ENGLISH, FRENCH, SPANISH, GERMAN, ITALIAN, JAPANESE, CHINESE
     };
 
+#elif FW_REGION == KOR
+    const short OtherFallback[8] = { ENGLISH, GERMAN, FRENCH, SPANISH, JAPANESE, KOREAN, ITALIAN, CHINESE };
+    const int FocusCells[4] = { 9, 10, 11, 12 };
+    const short KoreanFallback[8] = { KOREAN, ENGLISH, JAPANESE, GERMAN, FRENCH, SPANISH, ITALIAN, CHINESE };
+    const short EnglishFallback[8] = { ENGLISH, FRENCH, SPANISH, GERMAN, JAPANESE, KOREAN, ITALIAN, CHINESE };
+    const short JapaneseFallback[8] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, KOREAN, ITALIAN, CHINESE };
 #endif
 
-const int FocusCells[4] = { 9, 10, 11, 12 };
+#if FW_REGION == INTL || FW_REGION == IQUE
+    const int FocusCells[4] = { 9, 10, 11, 12 };
+#endif
 
 const short BootCells[20] = {
     5, 1, 2, 3, 4, 0, 6, 7, 8, 9, 10, 11,

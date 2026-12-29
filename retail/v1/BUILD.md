@@ -27,19 +27,20 @@ Each `versions/<revision>/config.mk` defines the firmware macro, capacity and ch
 
 Graphics are grouped by use under `graphics/`. Local `rules.mk` files specify conversion parameters. The host compiler uses `-MM -MG` to discover asset dependencies for the selected revision. MWCC compiles target code. Sample IDs follow the line order of `sounds/waves.order`. Message sources live in `strings/messages/`, with both character maps at the project root.
 
+Targets such as `make compare_v3` and `make compare_ique_v1` build and check a single revision with its fixed layout. `make compare_all` checks all ten.
 
 ## Components and images
 
-The following steps run automatically for `make v1`.
+The following steps run automatically for `make v3`.
 
 1. `make graphics` converts BMPs, palettes and tilemaps. `make sounds` assembles 12 WAV samples into a SWAR in fixed ID order. Full builds handle these dependencies automatically.
 2. MWCC and MWASM compile the sources. After [MWCC preprocessing](Makefile), `textenc` encodes marked literals using the two character maps. MWLD reads object paths from response files and uses a separate linker script for each CPU. ARM9 emits H, P1, P3 and P5. ARM7 emits P2 and P4. iQue and Korean images also contain a signature region.
-3. `dsfwtool` packs the components according to `versions/v1/layout.ld`. Both link maps remain in `build/v1/`. The combined symbol file shares the image basename.
-4. Make checks image capacity and symbol output, then computes the CRC32 through the end of the packed data with the calibration region filled with FF in memory. It reads the reference value from `official_v1.crc32`.
+3. `dsfwtool` packs the components according to `versions/v3/layout.ld`. Both link maps remain in `build/v3/`. The combined symbol file shares the image basename.
+4. Make checks image capacity and symbol output, then computes the CRC32 through the end of the packed data with the calibration region filled with FF in memory. It reads the reference value from `official_v3.crc32`.
 
 ## Custom builds
 
-`make v1 LAYOUT=auto` uses [layout_auto.ld](layout_auto.ld) and writes `custom_v1.bin` and `custom_v1.sym`.
+`make v3 LAYOUT=auto` uses [layout_auto.ld](layout_auto.ld) and writes `custom_v3.bin` and `custom_v3.sym`.
 P1 starts at `0x200` for international firmware or `0x280` for iQue and Korean firmware.
 Both layouts share the same compiled components, image capacity and symbol checks.
 With the fixed layout, CRC32 differences produce a warning even for `make compare_all`. The image is kept and the build continues. Components that exceed their allotted space cause packing to fail.

@@ -14,6 +14,8 @@ struct MessageBank;
     enum { MESSAGE_BANK_COUNT = 6 };
 #elif FW_REGION == IQUE
     enum { MESSAGE_BANK_COUNT = 7 };
+#elif FW_REGION == KOR
+    enum { MESSAGE_BANK_COUNT = 8 };
 #endif
 
 struct BankList {

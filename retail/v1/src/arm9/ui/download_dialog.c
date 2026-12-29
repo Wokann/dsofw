@@ -53,6 +53,10 @@ u32 Arm9RestoreIrqMask(u32 mask);
     int IsDownloadSessionInactive(void);
     void SetDownloadSelectionFlag(int selected);
     int FirstChoiceReady(void);
+    #if FW_REGION == KOR
+        int GetPanelStep(void);
+        int GetPlayerPanelState(void);
+    #endif
     int FinalizeDownloadLaunch(void);
 #endif
 
@@ -268,7 +272,12 @@ void UpdateDownloadList(struct DownloadUi *ui)
     if (ChooseDownload(&ui->selection)) {
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
     SetDownloadSelectionFlag(0);
+    #if FW_REGION == INTL || FW_REGION == IQUE
     if (FirstChoiceReady() && ChooseDownload(&ui->selection)) {
+    #elif FW_REGION == KOR
+    if (FirstChoiceReady() && ChooseDownload(&ui->selection) &&
+        !GetPanelStep() && !GetPlayerPanelState()) {
+    #endif
         SetDownloadSelectionFlag(1);
 #endif
         PlayUiSound(SFX_SELECT);

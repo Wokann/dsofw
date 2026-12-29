@@ -67,6 +67,11 @@ static void DimAlarmLight(struct AlarmUi *ui)
         SetBacklight(2, 0);
     #elif (FW_REGION == INTL || FW_REGION == IQUE) && defined(USG)
         WritePowerRegister(4, 0);
+    #elif FW_REGION == KOR
+        if (HAS_LIGHT_LEVELS)
+            WritePowerRegister(4, 0);
+        else
+            SetBacklight(2, 0);
     #endif
     GetFrameState()->backlightOn = 0;
 }

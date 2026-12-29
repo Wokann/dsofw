@@ -190,6 +190,9 @@ void CopyMenuCardTitle(u16 *dst)
     #if FW_REGION == IQUE
         else if (language == CHINESE)
             order = ChineseFallback;
+    #elif FW_REGION == KOR
+        else if (language == KOREAN)
+            order = KoreanFallback;
     #endif
         else
             order = OtherFallback;

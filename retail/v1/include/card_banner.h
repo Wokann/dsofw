@@ -7,6 +7,8 @@
     enum { BANNER_LANGUAGES = 6 };
 #elif FW_REGION == IQUE
     enum { BANNER_LANGUAGES = 7 };
+#elif FW_REGION == KOR
+    enum { BANNER_LANGUAGES = 8 };
 #endif
 
 struct BannerContent {
@@ -18,8 +20,13 @@ struct BannerContent {
 struct CardBanner {
     u8 version, reserved1;
 
+#if FW_REGION == INTL || FW_REGION == IQUE
     u16 crc, chineseCrc;
     u8 reserved[26];
+#elif FW_REGION == KOR
+    u16 crc[3];
+    u8 reserved[24];
+#endif
 
     struct BannerContent content;
 };

@@ -35,7 +35,15 @@ WaitArm7Release:
 	and r0,r0,#0xf
 	cmp r0,#0x1
 	beq WaitArm7Release
+#if FW_REGION == INTL || FW_REGION == IQUE
 	mov r0,#0x0
+#elif FW_REGION == KOR
+	ldr r3,HandoffVCount
+WaitVCountZero:
+	ldrh r0,[r3]
+	cmp r0,#0
+	bne WaitVCountZero
+#endif
 	strh r0,[r1,#0x0]
 	ldr r3,Arm9HeaderEnd
 	ldr r12,[r3,#(NdsCartHeaderArm9EntryAddress - NdsCartHeaderEnd)]
@@ -45,6 +53,9 @@ WaitArm7Release:
 	mov r11,#0x0
 	bx r12
 HandoffIpcSync:	.word REG_IPC_SYNC
+#if FW_REGION == KOR
+HandoffVCount:	.word REG_VCOUNT
+#endif
 Arm9HeaderEnd:	.word NdsCartHeaderEnd
 Arm9RegisterSource:	.word DtcmRuntimeStart
 

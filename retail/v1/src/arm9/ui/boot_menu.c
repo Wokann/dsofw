@@ -191,7 +191,11 @@ static void HandleMenuInput(struct CardButtons *buttons)
             SetBacklight(2, 0);
         }
     #elif defined(USG)
+        #if FW_REGION == INTL || FW_REGION == IQUE
             unsigned char level = (USER_SETTINGS->brightness + 1) & 3;
+        #elif FW_REGION == KOR
+            unsigned level = (USER_SETTINGS->brightness + 1) & 3;
+        #endif
         USER_SETTINGS->brightness = (u16)(u32)level;
         RestoreBacklight();
         PlayUiSound(SFX_LIGHT_ON);

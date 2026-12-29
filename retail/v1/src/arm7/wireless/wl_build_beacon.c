@@ -206,3 +206,4 @@ void RefreshWlBeaconGameInfo(void)
     GAME_LINK.gameInfoChanged = 0;
 #undef GAME_LINK
 }
+

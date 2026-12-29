@@ -30,12 +30,21 @@ struct HealthText {
         u16 id, count;
         struct TextEntry entries[5];
 
+#if FW_REGION == INTL || FW_REGION == IQUE
         u16 text0[LENGTH(HEALTH_ITALIAN_0)];
         u16 text1[LENGTH(HEALTH_ITALIAN_1)];
         u16 text2[LENGTH(HEALTH_ITALIAN_2)];
         u16 text3[LENGTH(HEALTH_ITALIAN_3)];
         u16 text4[LENGTH(HEALTH_ITALIAN_4)];
     } italian;
+#elif FW_REGION == KOR
+        u16 text0[LENGTH(HEALTH_KOREAN_0)];
+        u16 text1[LENGTH(HEALTH_KOREAN_1)];
+        u16 text2[LENGTH(HEALTH_KOREAN_2)];
+        u16 text3[LENGTH(HEALTH_KOREAN_3)];
+        u16 text4[LENGTH(HEALTH_KOREAN_4)];
+    } korean;
+#endif
 
     struct {
         char magic[4];

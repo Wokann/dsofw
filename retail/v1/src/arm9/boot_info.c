@@ -23,6 +23,18 @@ int BannerAvailable;
 struct LaunchWork LaunchWork;
 struct CardBanner CachedBanner;
 
+#if FW_REGION == KOR
+
+    static struct BannerRange {
+        void *data;
+        u32 size;
+    } BannerRanges[] = {
+        { &CachedBanner.content, sizeof(CachedBanner.content) - 2 * sizeof(CachedBanner.content.titles[0]) },
+        { CachedBanner.content.titles[CHINESE], sizeof(CachedBanner.content.titles[0]) },
+        { CachedBanner.content.titles[KOREAN], sizeof(CachedBanner.content.titles[0]) }
+    };
+#endif
+
 int LoadAndSelectUserSettings(struct UserSettings *settings);
 void SaveUserSettings(struct UserSettings *settings);
 void Arm9SwiCpuFastSet(const void *src, void *dst, u32 mode);
@@ -40,6 +52,17 @@ u32 DecompressP345(void *dst, const void *src);
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
     int IsValidRtcDate(const struct Date *date);
     int IsValidRtcTime(const struct Time *time);
+#endif
+
+#if FW_REGION == KOR
+int IsLiteConsole(void)
+{
+    int lite = 0;
+    unsigned char console = BOOT_SHARED->console;
+    if (console != 0xff && (console & 0x20))
+        lite = 1;
+    return lite ? 1 : 0;
+}
 #endif
 
 void LoadBootSettings(void)
@@ -147,6 +170,7 @@ void CacheCardBanner(void)
         FreeLockId(id);
     }
     /* A zero ID skips the read but still tests the cache. / 锁 ID 为零时仍校验缓存。 */
+#if FW_REGION == INTL || FW_REGION == IQUE
     #if FW_REGION == INTL
     if (banner->crc != Arm9SwiGetCrc16(0xffff, &banner->content, sizeof(banner->content))) {
     #elif FW_REGION == IQUE
@@ -161,6 +185,30 @@ void CacheCardBanner(void)
         return;
     }
     BannerAvailable = 1;
+#elif FW_REGION == KOR
+    /* Older banners omit the last one or two titles. / 旧版标题栏缺少后面的一到两种语言。 */
+    u32 crc = 0xffff;
+    u16 *expected = banner->crc;
+    int i;
+    struct BannerRange *range = BannerRanges;
+    BannerAvailable = 1;
+    for (i = 0; i < 3; range++, i++) {
+        if (i < banner->version) {
+            crc = Arm9SwiGetCrc16(crc, range->data, range->size);
+            if (crc != *expected++) {
+                BannerAvailable = 0;
+                break;
+            }
+        } else {
+            volatile u16 zero = 0;
+            MIi_CpuClear16(zero, range->data, range->size);
+        }
+    }
+    if (!BannerAvailable) {
+        volatile u16 zero = 0;
+        MIi_CpuClear16(zero, banner, sizeof(*banner));
+    }
+#endif
 }
 
 #if (FW_REGION == INTL && FW_INTL_VERSION == 7) \
@@ -276,8 +324,19 @@ void PublishBootInfo(void)
 
 void RestoreBacklight(void)
 {
+    #if FW_REGION == INTL || FW_REGION == IQUE
         WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
         SetBacklight(2, 1);
+    #elif FW_REGION == KOR
+        if (HAS_LIGHT_LEVELS) {
+            WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+            SetBacklight(2, 1);
+        } else if (USER_SETTINGS->brightness & 1) {
+            SetBacklight(2, 1);
+        } else {
+            SetBacklight(2, 0);
+        }
+    #endif
 }
 #endif
 

@@ -33,8 +33,12 @@ struct LanguageSettings ExtendedLanguage __attribute__((aligned(4)));
 static int ValidSettingsFields(const struct SettingsRecord *copy);
 static inline int HasLanguageExtension(void)
 {
+    #if FW_REGION == IQUE
         unsigned console = BOOT_SHARED->console;
         return console != 0xff && (console & 0x40);
+    #elif FW_REGION == KOR
+        return 1;
+    #endif
 }
 #endif
 
@@ -250,6 +254,7 @@ static int ValidSettingsFields(const struct SettingsRecord *copy)
 {
     const struct UserSettings *settings = &copy->settings;
     const struct LanguageSettings *ext = &copy->extended;
+    #if FW_REGION == IQUE
         if (settings->option13) {
             if (settings->language >= (unsigned)LANGUAGE_COUNT)
                 return 0;
@@ -259,6 +264,12 @@ static int ValidSettingsFields(const struct SettingsRecord *copy)
                  !((1 << ext->language) & ext->supported)))
                 return 0;
         }
+    #elif FW_REGION == KOR
+        if ((1u << settings->language) & ~(SUPPORTED_LANGUAGES & 0x3f))
+            return 0;
+        if (((1u << ext->language) & ~SUPPORTED_LANGUAGES) || ext->supported != SUPPORTED_LANGUAGES)
+            return 0;
+    #endif
     if (settings->option10 &&
         (settings->profile.birthday.month > 12 || settings->profile.birthday.day > 31))
         return 0;

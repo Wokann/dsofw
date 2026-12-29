@@ -9,6 +9,7 @@ void FinishWlReplySlot(struct WlTxSlot *slot);
 
 void CompleteWlTxSlot(unsigned channel);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
 int CheckWlReplySlot(struct WlTxSlot *slot)
 {
     if (slot->active && (slot->frame[0] & 1) &&
@@ -18,3 +19,4 @@ int CheckWlReplySlot(struct WlTxSlot *slot)
     }
     return 0;
 }
+#endif

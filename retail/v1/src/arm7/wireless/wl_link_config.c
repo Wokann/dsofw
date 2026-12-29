@@ -41,6 +41,7 @@ int SetWlPostBeacon(u16 value, int joining)
     return 0;
 }
 
+
 int SetWlSsidMask(const u16 *mask)
 {
     unsigned i;

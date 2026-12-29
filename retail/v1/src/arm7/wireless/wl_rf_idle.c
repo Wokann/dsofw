@@ -4,6 +4,7 @@
 #define WL_RF_PINS WL_REGISTER(0x19c)
 #define WL_RF_STATUS WL_REGISTER(0x214)
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
 void WaitForWlRfIdle(void)
 {
     /* Wait until the radio stops using the current ID. / 等待射频状态允许清除关联 ID。 */
@@ -13,5 +14,6 @@ void WaitForWlRfIdle(void)
     #endif
     ) {}
 }
+#endif
 
 void ClearWlAssociationId(void);

@@ -58,6 +58,13 @@ void HandleLanguageInput(void)
             USER_SETTINGS->language = ENGLISH;
         else
             USER_SETTINGS->language = language;
+    #elif FW_REGION == KOR
+        ExtendedLanguage.language = language;
+        ExtendedLanguage.supported = SUPPORTED_LANGUAGES;
+        if (language >= CHINESE)
+            USER_SETTINGS->language = ENGLISH;
+        else
+            USER_SETTINGS->language = language;
     #endif
 
         SaveUserSettings(USER_SETTINGS);
@@ -81,3 +88,4 @@ void HandleLanguageInput(void)
             LanguageMenu.waiting = 1;
     }
 }
+

@@ -119,6 +119,7 @@ void ClipMemoryRangeToBounds(struct ImageRange *image, u32 lower, u32 upper)
 
 int WaitForBootResources(void)
 {
+#if FW_REGION == INTL || FW_REGION == IQUE
     for (;;) {
         u32 flags = BOOT_FLAGS;
 
@@ -137,6 +138,13 @@ int WaitForBootResources(void)
     #if FW_REGION == INTL && defined(USG)
         LoadBootSettings();
     #endif
+#elif FW_REGION == KOR
+    do {
+        Arm9SwiWaitByLoop(0x1000);
+    } while (!(BOOT_FLAGS & (BOOT_RESOURCES_READY | BOOT_RESOURCES_STAGED)));
+    LoadBootSettings();
+    Arm9OrSharedEventFlags(BOOT_RESOURCES_READY);
+#endif
     BOOT_SHARED->arm9State = INIT_DEVICES;
     POST_FLAG |= 1;
     InitCardPolling();
