@@ -1,0 +1,39 @@
+#include "wl_irq.h"
+
+void OnWlRxCount(void)
+{
+    u32 flags;
+
+    WL_IF = 4;
+    flags = WL_RX_INC;
+    if ((WL_DEVICE->rxOptions & 8) && (flags & 0x400)) {
+        struct WlTransmit *tx = &WL_DEVICE->tx;
+        u32 requests = WL_TX_REQUESTS;
+
+        /* Defer the reset while an active slot or the radio is busy.
+         * 发送槽或射频电路忙时，暂缓复位。 */
+        if (!((requests & 1) && tx->slots[0].active) &&
+            !((requests & 4) && tx->slots[1].active) &&
+            !((requests & 8) && tx->slots[2].active) && !(WL_RF_PINS & 1)) {
+            WL_WEP_CNT = 0;
+            WL_WEP_CNT = 0x8000;
+
+            WL_DEVICE->rx.deferredResets = 0;
+        } else if (WL_DEVICE->rx.deferredResets++ > 12) {
+            WL_DEVICE->rx.deferredResets = 0;
+            WL_WEP_CNT = 0;
+            WL_WEP_CNT = 0x8000;
+            WL_DEVICE->link.frameResets++;
+        }
+    }
+    if ((WL_DEVICE->rxOptions & 1) && (flags & 0x60)) {
+        int cursor = WL_RX_WRITE;
+        if (cursor >= DivideWlRxEnd(WL_RX_END - 0x4000, 2) ||
+            cursor < DivideWlRxBegin(WL_RX_BEGIN - 0x4000, 2)) {
+            WL_RX_WRITE_ADDR = WL_RX_READ;
+            WL_RX_CNT = 0x8001;
+            WL_DEVICE->tx.cursorResets++;
+        }
+        CheckWlTxBuffers();
+    }
+}

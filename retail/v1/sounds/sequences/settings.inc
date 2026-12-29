@@ -1,0 +1,43 @@
+BLOCK(seq31,
+    PAN(0)
+    PROGRAM(4)
+    NOTE(72, 20, 4)
+    PAN(44)
+    CALL(seq31_part1)
+    PAN(80)
+    CALL(seq31_part1)
+    PAN(124)
+    PROGRAM(9)
+    NOTE(48, 120, 7)
+    NOTE(69, 120, 7)
+    END()
+)
+
+BLOCK(seq31_part1,
+    PROGRAM(9)
+    NOTE(48, 120, 7)
+    NOTE(69, 120, 3)
+    PROGRAM(4)
+    NOTE(72, 20, 4)
+    RETURN()
+)
+
+BLOCK(seq32,
+    PROGRAM(22)
+    NOTE(72, 30, 3)
+    NOTE(72, 50, 3)
+    NOTE(72, 70, 4)
+    NOTE(72, 90, 4)
+    NOTE(72, 120, 4)
+    NOTE(72, 30, 4)
+    END()
+)
+
+BLOCK(seq33,
+    PROGRAM(9)
+    NOTE(72, 120, 2)
+    NOTE(120, 120, 2)
+    NOTE(55, 120, 4)
+    NOTE(38, 120, 2)
+    END()
+)

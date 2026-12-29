@@ -1,0 +1,154 @@
+#include "boot_transfer.h"
+#include "boot_info.h"
+#include "rtc_device.h"
+#include "spi.h"
+#include "boot_events.h"
+
+#define IRQ_FLAGS (*(volatile u32 *)0x0380fff8)
+#define STAGING ((u8 *)0x022c0000)
+#define MAIN_LOW 0x02010000
+#define MAIN_HIGH 0x02300000
+
+extern u8 WirelessImageStart[];
+extern int PmicReady;
+
+enum { BootSpiLockId = 0xab };
+
+void UpdateLedPattern(void);
+int Arm7LockShared(u16 id, struct BusLock *lock, BusCallback acquire);
+int Arm7UnlockShared(u16 id, struct BusLock *lock, BusCallback release);
+
+void Arm7OrSharedEventFlags(u32 flags)
+{
+    struct BootEvents *events = BOOT_EVENTS;
+
+    Arm7LockShared(0xae, &events->lock, 0);
+    events->flags |= flags;
+    Arm7UnlockShared(0xae, &events->lock, 0);
+}
+
+void ReceiveBootRequest(u32 tag, u32 data, int error)
+{
+    if (data == 3)
+        PendingBootState = START_PROGRAM;
+    else if (data == 6)
+        PendingBootState = STAGE_UI;
+    else if (data == 4)
+        PendingBootState = ENTER_AGB;
+    else if (data == 7)
+        PendingBootState = START_WIRELESS;
+}
+
+void PxiChannel1UserCallback(void)
+{
+    PendingBootState = START_PROGRAM;
+}
+
+void HandleBootVBlank(void)
+{
+    if (PmicReady)
+        UpdateLedPattern();
+    IRQ_FLAGS |= 1;
+}
+
+void RunTransferRequestServiceLoop(void *arg)
+{
+    for (;;) {
+        LockSpi(BootSpiLockId);
+        if (BootRead.compressed) {
+            /* Discard the low two bits, then reread the stream from its start.
+             * 长度字段低两位不计入大小，读完整流时仍从原偏移开始。 */
+            BootRead.size = 0;
+            Arm7ReadFlash(BootRead.offset, 3, (u8 *)&BootRead.size);
+            BootRead.size >>= 2;
+            Arm7ReadFlash(BootRead.offset, BootRead.size, BootRead.dst);
+        } else {
+            Arm7ReadFlash(BootRead.offset, BootRead.size, BootRead.dst);
+        }
+        UnlockSpi(BootSpiLockId);
+        Arm7SleepThread(0);
+    }
+}
+
+void SubmitTransferRequest(u32 offset, void *dst, u32 size, int compressed)
+{
+    BootRead.compressed = compressed;
+    BootRead.offset = offset;
+    BootRead.dst = dst;
+    BootRead.size = size;
+    Arm7WakeThread(&Transfer.thread);
+}
+
+void ResetBootAlarms(void)
+{
+    volatile struct Status2 status;
+
+    ReadRtcStatus2(&status);
+    status.mode = 4;
+    status.alarm2 = 1;
+    WriteRtcStatus2(&status);
+    WriteRtcAlarm1(EmptyAlarm);
+    WriteRtcAlarm2(EmptyAlarm);
+    status.mode = 0;
+    status.alarm2 = 0;
+    WriteRtcStatus2(&status);
+}
+
+static inline void ClearWords(void *dst, u32 words)
+{
+    u32 zero = 0;
+    Arm7SwiCpuFastSet(&zero, dst, 0x01000000 | (words & 0x1fffff));
+}
+
+static inline void ClearRange(u32 start, u32 size)
+{
+    if (size)
+        ClearWords((void *)start, size >> 2);
+}
+
+void ClearMainRamOutsideArm9Image(void)
+{
+    void *base = (void *)MAIN_LOW;
+    u32 low = (u32)base;
+    u32 start = CARD_HEADER->arm9.start;
+    u32 end;
+
+    if (start > low)
+        ClearRange(low, start - low);
+    end = CARD_HEADER->arm9.start + CARD_HEADER->arm9.length;
+    if (end < MAIN_HIGH)
+        ClearRange(end, MAIN_HIGH - end);
+}
+
+void LoadFirmwareHeaderAndSettingsOffset(void)
+{
+    /* The last four bytes overlap the first word of the thread context.
+     * 原版读取 44 字节，末 4 字节与线程上下文的首字重叠。 */
+    SubmitTransferRequest(0, &Transfer, sizeof(Transfer.header) + sizeof(u32), 0);
+    BOOT_SHARED->settingsOffset = Transfer.header.settings << 3;
+}
+
+void LoadFirmwarePart5ToStaging(void)
+{
+    u32 offset = Transfer.header.resourcesRom << 3;
+
+    BOOT_SHARED->resourceCrc = Transfer.header.resourcesCrc;
+    SubmitTransferRequest(offset, STAGING, 0, 1);
+    Arm7OrSharedEventFlags(BOOT_RESOURCES_STAGED);
+}
+
+void LoadSecondaryFirmwarePartsToStaging(void)
+{
+    u32 menu = Transfer.header.menuRom << 3;
+    u32 wireless = Transfer.header.wirelessRom << 3;
+
+    BOOT_SHARED->programCrc = Transfer.header.menuWirelessCrc;
+
+    SubmitTransferRequest(menu, STAGING, 0, 1);
+    /* The ARM7 stream follows the ARM9 stream in staging RAM.
+     * 暂存时，ARM7 压缩流紧接在 ARM9 压缩流之后。 */
+    BOOT_SHARED->arm7Destination = WirelessImageStart;
+    BOOT_SHARED->arm7Staging = STAGING + BootRead.size;
+    SubmitTransferRequest(wireless, (void *)BOOT_SHARED->arm7Staging, 0, 1);
+    Arm7OrSharedEventFlags(BOOT_UI_STAGED);
+}

@@ -1,0 +1,19 @@
+#ifndef TEXT_CHARS_H
+#define TEXT_CHARS_H
+
+enum {
+    TEXT_YEAR = CHAR16("Y"),
+    TEXT_MONTH = CHAR16("M"),
+    TEXT_DAY = CHAR16("D"),
+    TEXT_COLON = CHAR16(":"),
+    TEXT_ALARM_DIGIT = CHAR16("●"),
+    TEXT_NICKNAME = CHAR16("∩"),
+    TEXT_ROOM = CHAR16("⊿"),
+    TEXT_ROOM_ICON_BASE = CHAR16("{U+E029}"),
+    TEXT_ELLIPSIS = CHAR16("…"),
+    TEXT_NEWLINE = CHAR16("\n"),
+    TEXT_SPACE = CHAR16(" "),
+    TEXT_FULLWIDTH_SPACE = CHAR16("　")
+};
+
+#endif

@@ -1,0 +1,38 @@
+#include "firmware_header.h"
+
+/* The packer writes the ROM offsets, checksums and settings index.
+ * 打包时由 dsfwtool 写入各组件的 ROM 偏移、校验值和设置区索引。 */
+typedef struct {
+    struct FirmwarePrefix boot;
+    unsigned short unused, wifiCrc, wifiLength;
+    unsigned char wifi[0x152];
+} FirmwareHeader;
+
+enum {
+    SIZE_FIELD = 0x2000,
+    ARM9_ROM_SHIFT = 2, ARM9_RAM_SHIFT = 6,
+    ARM7_ROM_SHIFT = 2, ARM7_RAM_SHIFT = 6
+};
+
+/* Unconfigured Wi-Fi area. / 未配置的 Wi-Fi 区域。 */
+#define FF8  "\xff\xff\xff\xff\xff\xff\xff\xff"
+#define FF64 FF8 FF8 FF8 FF8 FF8 FF8 FF8 FF8
+
+const FirmwareHeader header = {
+    .boot = {
+            .id = "MACP",
+        .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
+        .arm7Ram = (0x03810000 - 0x037FA800) >> (2 + ARM7_RAM_SHIFT),
+        .shifts = SIZE_FIELD | ARM9_ROM_SHIFT | (ARM9_RAM_SHIFT << 3)
+                         | (ARM7_ROM_SHIFT << 6) | (ARM7_RAM_SHIFT << 9),
+
+        /* Build time in BCD. / 编译时间使用 BCD 编码。 */
+            .minute = 0x07, .hour = 0x11, .day = 0x05, .month = 0x10, .year = 0x04,
+            .console = 0xFF, .reserved = 0xFFFF,
+            .unknown1 = 0x7EC0, .unknown2 = 0x7E40,
+    },
+    .unused = 0xFFFF,
+    .wifiCrc = 0xFFFF,
+    .wifiLength = 0xFFFF,
+    .wifi = FF64 FF64 FF64 FF64 FF64 FF8 FF8 "\xff\xff"
+};

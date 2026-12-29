@@ -1,0 +1,193 @@
+#include "nitro/mi.h"
+#include "system_language.h"
+#include "backlight.h"
+#include "boot_info.h"
+#include "download_digest.h"
+#include "card_banner.h"
+#include "boot_shared.h"
+#include "button_layouts.h"
+#include "touch.h"
+#include "rtc.h"
+#include "user_settings.h"
+
+#define STAGING ((const void *)0x022c0000)
+#define BIOS_LOGO ((const u16 *)0xffff0020)
+
+extern u8 UiImageStart[];
+int BannerAvailable;
+struct LaunchWork LaunchWork;
+struct CardBanner CachedBanner;
+
+int LoadAndSelectUserSettings(struct UserSettings *settings);
+void SaveUserSettings(struct UserSettings *settings);
+void Arm9SwiCpuFastSet(const void *src, void *dst, u32 mode);
+u32 Arm9SwiGetCrc16(u32 seed, const void *src, u32 size);
+void DmaCopy16(u32 channel, const void *src, void *dst, u32 size);
+void CleanAndInvalidateDataCacheRange(const void *addr, u32 size);
+void CleanAndInvalidateEntireDataCacheByIndex(void);
+void ReadCardData(u32 offset, void *dst, int size);
+int WriteRtcAdjustment(const u8 *value);
+int SendPxiWord(u32 tag, u32 data, int error);
+u32 Arm9DisableIrqReturnPriorMask(void);
+u32 Arm9RestoreIrqMask(u32 mask);
+u32 DecompressP345(void *dst, const void *src);
+
+void LoadBootSettings(void)
+{
+
+    BOOT_SHARED->settingsInvalid = LoadAndSelectUserSettings(USER_SETTINGS);
+    if (BOOT_SHARED->settingsInvalid) {
+        u32 zero = 0;
+        Arm9SwiCpuFastSet(&zero, USER_SETTINGS, (1UL << 24) | (sizeof(*USER_SETTINGS) / 4));
+
+        USER_SETTINGS->options |= 0x200;
+        USER_SETTINGS->version = 5;
+        USER_SETTINGS->language = ENGLISH;
+
+        USER_SETTINGS->profile.birthday.month = 1;
+        USER_SETTINGS->profile.birthday.day = 1;
+
+    }
+    /* Bit 0 requests clearing the saved RTC offset. / 位 0 置位时清除 RTC 偏移。 */
+    if (SCRATCH->rtc & 1) {
+        USER_SETTINGS->options &= ~0x4000;
+        USER_SETTINGS->rtcOffset = 0;
+        USER_SETTINGS->rtcYear = 0;
+        SaveUserSettings(USER_SETTINGS);
+    }
+}
+
+int CopyCardBanner(struct CardBanner *dst)
+{
+    if (!BannerAvailable)
+        return 0;
+    MIi_CpuCopy16(&CachedBanner, dst, sizeof(CachedBanner));
+    return 1;
+}
+
+void CacheCardBanner(void)
+{
+    struct CardBanner *banner = &CachedBanner;
+    int id;
+
+    if (!CardHeaderCrcMatches() || !CARD_HEADER->bannerOffset) {
+        BannerAvailable = 0;
+        return;
+    }
+    id = AllocateLockId();
+    if (id) {
+        LockCard(id);
+        CleanAndInvalidateDataCacheRange(banner, sizeof(*banner));
+        ReadCardData(CARD_HEADER->bannerOffset, banner, sizeof(*banner));
+        ReleaseCard(id);
+        FreeLockId(id);
+    }
+    /* A zero ID skips the read but still tests the cache. / 锁 ID 为零时仍校验缓存。 */
+    if (banner->crc != Arm9SwiGetCrc16(0xffff, &banner->content, sizeof(banner->content))) {
+        BannerAvailable = 0;
+        return;
+    }
+    BannerAvailable = 1;
+}
+
+void ApplyTouchCalibration(void)
+{
+    struct TouchCalibration cal;
+    ComputeTouchCalibration(&cal,
+        USER_SETTINGS->touch[0].x, USER_SETTINGS->touch[0].y,
+        USER_SETTINGS->touch[0].pixelX, USER_SETTINGS->touch[0].pixelY,
+        USER_SETTINGS->touch[1].x, USER_SETTINGS->touch[1].y,
+        USER_SETTINGS->touch[1].pixelX, USER_SETTINGS->touch[1].pixelY);
+    SetTouchCalibration(&cal);
+}
+
+void ApplyRtcAdjustment(void)
+{
+    u8 value = USER_SETTINGS->rtcAdjustment;
+    WriteRtcAdjustment(&value);
+}
+
+int SendBootWord(u32 word)
+{
+    return SendPxiWord(2, word, 0);
+}
+
+int CardHeaderCrcMatches(void)
+{
+    if (CARD_HEADER->logoCrc == 0xcf56 && CARD_HEADER->headerCrc == SCRATCH->info.cardHeaderCrc)
+        return 1;
+    return 0;
+}
+
+int MatchesBiosLogo(const u16 *logo)
+{
+    const u16 *bios = BIOS_LOGO;
+    u16 count = 78;
+
+    while (count--) {
+        if (*bios++ != *logo++)
+            return 0;
+    }
+    return 1;
+}
+
+void ReadSlot2Identity(void)
+{
+    struct GbaHeader *header = &LaunchWork.gba;
+    u32 irq;
+    int priority, first, second, i;
+
+    /* Save both wait states and bus priority. / 保存两段等待周期与总线优先级。 */
+    LockCartridge(0x6d);
+    irq = Arm9DisableIrqReturnPriorMask();
+    priority = (EXMEMCNT & 0x8000) >> 15;
+    first = (EXMEMCNT & 0xc) >> 2;
+    second = (EXMEMCNT & 0x10) >> 4;
+    EXMEMCNT = (EXMEMCNT & ~0xc) | 0xc;
+    EXMEMCNT &= ~0x10;
+    EXMEMCNT &= ~0x8000;
+    DmaCopy16(0, (const void *)0x08000080, &LaunchWork.gba.logo[0x7c], 0x40);
+    EXMEMCNT = (EXMEMCNT & ~0x8000) | (priority << 15);
+    EXMEMCNT = (EXMEMCNT & ~0xc) | (first << 2);
+    EXMEMCNT = (EXMEMCNT & ~0x10) | (second << 4);
+    Arm9RestoreIrqMask(irq);
+    ReleaseCartridge(0x6d);
+
+    BootCartridge()->module.id = header->moduleId;
+    for (i = 0; i < 3; i++)
+        BootCartridge()->info[i] = header->info[i];
+    BootCartridge()->makerCode = header->makerCode;
+    BootCartridge()->gameCode = header->gameCode;
+}
+
+void PublishBootInfo(void)
+{
+    MIi_CpuCopyFast(&SCRATCH->info, BOOT_INFO, sizeof(*BOOT_INFO));
+    BOOT_INFO->bios7Crc = SCRATCH->bios7Crc;
+    BOOT_INFO->random = SCRATCH->rtc;
+}
+
+void DecompressAndCheckP5(void)
+{
+    u32 size = DecompressP345(&ButtonLayouts, STAGING);
+    u32 crc = Arm9SwiGetCrc16(0xffff, &ButtonLayouts, size);
+    CleanAndInvalidateEntireDataCacheByIndex();
+    if (crc == BOOT_SHARED->resourceCrc)
+        Arm9OrSharedEventFlags(0x10000000);
+}
+
+void DecompressAndCheckP3P4(void)
+{
+    volatile struct BootShared *shared = BOOT_SHARED;
+    u32 arm9Size = DecompressP345(UiImageStart, STAGING);
+    u32 arm7Size = DecompressP345(shared->arm7Destination, shared->arm7Staging);
+
+    /* Chain the two decoded images. / 两段程序解压后连续计算 CRC。 */
+    u32 crc = Arm9SwiGetCrc16(0xffff, UiImageStart, arm9Size);
+    crc = Arm9SwiGetCrc16(crc, shared->arm7Destination, arm7Size);
+    CleanAndInvalidateEntireDataCacheByIndex();
+    if (crc == shared->programCrc)
+        Arm9OrSharedEventFlags(BOOT_UI_READY);
+    else
+        Arm9OrSharedEventFlags(BOOT_UI_READY | BOOT_UI_CRC_ERROR);
+}

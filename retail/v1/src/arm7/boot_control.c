@@ -1,0 +1,141 @@
+#include "hardware/interrupt.h"
+#include "boot_launch.h"
+#include "boot_channel.h"
+#include "boot_transfer.h"
+#include "radio_boot.h"
+
+#define DISPSTAT (*(volatile u16 *)0x04000004)
+#define NITRO2_REGCNT (*(volatile u16 *)0x04001080)
+#define SIOCNT (*(volatile u16 *)0x04000128)
+#define SIOCNT32 (*(volatile u32 *)0x04000128)
+#define SIODATA32 (*(volatile u32 *)0x04000120)
+#define BOOT_MODE (*(volatile u16 *)0x027ff810)
+
+#define SHARED_WRAM ((u8 *)0x037f8000)
+#define STACK_SIZE 0x400
+
+volatile u32 PendingBootState;
+void (*EnterAgbMode)(void);
+u8 EmptyAlarm[4] __attribute__((aligned(4)));
+void (*CardIrqHandler)(void);
+int (*StartCard)(void);
+struct FlashRequest BootRead;
+struct TransferWork Transfer;
+static u8 TransferStack[STACK_SIZE] __attribute__((aligned(4)));
+
+void SetPmicControlBits(u8 mask);
+void SwiSoundBiasIncrease(unsigned delay);
+void SwiSoundBiasDecrease(unsigned delay);
+void Arm7InitServices(void);
+void Arm7SetArenaLow(unsigned id, u8 *address);
+void Arm7SetArenaHigh(unsigned id, u8 *address);
+int StartExtendedKeys(void);
+void InitSpi(u32 priority);
+void InitSoundService(u32 priority);
+void InitRtcService(u32 priority);
+void InitializeBootProcedureCallbacks(void);
+u32 EnableBootIrq(void);
+void Arm7WaitForIrq(int clear, u32 bits);
+int Arm7LockCard(u16 id);
+int Arm7ReleaseCard(u16 id);
+void StartWirelessRuntime(void);
+void Arm7SwiWaitByLoop(u32 count);
+
+void RunBootTransferStateMachine(void)
+{
+    const volatile struct BootShared *shared = BOOT_SHARED;
+    u32 zero = 0;
+
+    Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
+    SIOCNT = 0x1000;
+    SIODATA32 = 0;
+    SIOCNT32 = 0;
+
+    SetPmicControlBits(13);
+    POWER_CONTROL = 1;
+    SwiSoundBiasIncrease(16);
+    ResetBootAlarms();
+    Arm7InitServices();
+    InitPxiChannel1Callback(PxiChannel1UserCallback);
+    InitRadioPower();
+    Arm7SetArenaLow(8, Arm7BssEnd);
+    Arm7SetArenaHigh(8, PxiStart);
+    StartExtendedKeys();
+    InitSpi(2);
+    InitSoundService(3);
+    InitRtcService(8);
+    Arm7SetPxiReceiveCallback(2, ReceiveBootRequest);
+    Arm7CreateThread(&Transfer.thread, RunTransferRequestServiceLoop, 0,
+                     TransferStack + STACK_SIZE, STACK_SIZE, 14);
+
+    InitializeBootProcedureCallbacks();
+    Arm7SetIrqHandlers(0x80000, CardIrqHandler);
+    Arm7SetIrqHandlers(1, HandleBootVBlank);
+    Arm7EnableIrqMask(1);
+    EnableBootIrq();
+    (void)DISPSTAT;
+    DISPSTAT |= 8;
+    (void)REG_IME;
+    REG_IME = 1;
+
+    LoadFirmwareHeaderAndSettingsOffset();
+    LoadFirmwarePart5ToStaging();
+    BOOT_SHARED->arm7State = WAIT_DEVICES;
+
+    for (;;) {
+        Arm7WaitForIrq(1, 1);
+
+        if (shared->arm7State == WAIT_DEVICES) {
+            if (BOOT_FLAGS & BOOT_DEVICES_READY) {
+                if ((BOOT_FLAGS & BOOT_HAS_SLOT1) && !(BOOT_FLAGS & BOOT_LOGO_ERROR)) {
+                    ClearMainRamOutsideArm9Image();
+                    Arm7LockCard(0xac);
+                    BOOT_SHARED->arm7State = READ_CARD;
+                } else {
+                    BOOT_SHARED->arm7State = WAIT_REQUEST;
+                }
+            }
+        } else if (shared->arm7State == READ_CARD) {
+            if (StartCard() == -2) {
+                Arm7ReleaseCard(0xac);
+                Arm7OrSharedEventFlags(BOOT_SLOT1_READY);
+                BOOT_SHARED->arm7State = WAIT_REQUEST;
+            }
+        } else if (shared->arm7State == WAIT_REQUEST || shared->arm7State == UI_STAGED) {
+            /* Consume the pending PXI request only while idle or after staging.
+             * 仅在空闲或完成暂存后接收待处理的 PXI 请求。 */
+            u32 next = PendingBootState;
+
+            if (next) {
+                BOOT_SHARED->arm7State = next;
+                PendingBootState = 0;
+            }
+        } else if (shared->arm7State == START_PROGRAM) {
+            if (BOOT_SHARED->arm9State == 7) {
+
+                ResetArm7Peripherals();
+                REG_IPCSYNC = 0x2100;
+                break;
+            }
+        } else if (shared->arm7State == STAGE_UI) {
+            LoadSecondaryFirmwarePartsToStaging();
+            BOOT_SHARED->arm7State = UI_STAGED;
+        } else if (shared->arm7State == START_WIRELESS) {
+            BOOT_MODE = 6;
+            StartCard();
+            StartWirelessRuntime();
+            BOOT_SHARED->arm7State = WAIT_REQUEST;
+        } else if (shared->arm7State == ENTER_AGB) {
+            if (BOOT_SHARED->arm9State == 9) {
+                (void)REG_IME;
+                REG_IME = 0;
+                /* Run the scanline wait and mode switch from shared WRAM.
+                 * 在共享 WRAM 中等待扫描线并切换到 GBA 模式。 */
+                Arm7SwiCpuFastSet(WaitVCount200ThenEnterAgbMode, SHARED_WRAM, 0x100);
+                SwiSoundBiasDecrease(16);
+                Arm7SwiWaitByLoop(0x1000);
+                ((void (*)(void))SHARED_WRAM)();
+            }
+        }
+    }
+}

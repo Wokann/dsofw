@@ -1,0 +1,147 @@
+#include "slot2.h"
+
+struct Slot2Access {
+    volatile int alreadyOwned;
+    u32 irqMask;
+};
+
+struct RomTiming {
+    int first;
+    int second;
+};
+
+static inline const volatile struct GbaHeader *GbaRom(void)
+{
+    return (const volatile struct GbaHeader *)0x08000000;
+}
+
+#define MODULE_ID (*(const volatile u16 *)0x0801fffe)
+
+int Slot2Initialized;
+struct {
+    u16 reserved;
+    u16 lockId;
+} Slot2;
+
+u32 Arm9DisableIrqReturnPriorMask(void);
+u32 Arm9RestoreIrqMask(u32 mask);
+void Arm9SwiWaitByLoop(u32 count);
+void Arm9SwiCpuSet(const void *src, void *dst, u32 mode);
+
+static void AllocateSlot2Lock(void);
+static void BeginSlot2Access(u16 id, struct Slot2Access *access);
+static void EndSlot2Access(u16 id, const struct Slot2Access *access);
+static void SetProbeTiming(struct RomTiming *timing);
+static void RestoreRomTiming(const volatile struct RomTiming *timing);
+int IsSlot2Present(void);
+int MatchesSlot2Module(u8 mask);
+
+void InitSlot2Lock(void)
+{
+    if (Slot2Initialized)
+        return;
+    Slot2Initialized = 1;
+    AllocateSlot2Lock();
+}
+
+static void AllocateSlot2Lock(void)
+{
+    u32 zero = 0;
+
+    Arm9SwiCpuSet(&zero, &Slot2, 0x05000001);
+    Slot2.lockId = AllocateLockId();
+}
+
+int IsSlot2ModulePresent(u8 mask)
+{
+    return IsSlot2Present() && MatchesSlot2Module(mask);
+}
+
+int MatchesSlot2Module(u8 mask)
+{
+    int match = 0;
+
+    if (BootCartridge()->module.id != 0xffff && BootCartridge()->module.id) {
+        int bits = ~BootCartridge()->module.bytes[0];
+        if (bits & mask)
+            match = 1;
+    }
+    return match;
+}
+
+int WasSlot2Removed(void)
+{
+    if (BootCartridge()->module.id == 0xffff)
+        return 0;
+    if (!BootCartridge()->removed)
+        IsSlot2Present();
+    return BootCartridge()->removed;
+}
+
+int IsSlot2Present(void)
+{
+    struct Slot2Access access;
+    struct RomTiming timing;
+    int present = 1;
+    u8 fixed;
+    struct Slot2Identity *cart = BootCartridge();
+
+    if (cart->module.id == 0xffff)
+        return 0;
+    if (cart->removed == 1)
+        return 0;
+
+    BeginSlot2Access(Slot2.lockId, &access);
+    SetProbeTiming(&timing);
+    /* GBA headers carry the ID at 0xbe. Other modules expose it at 0x1fffe.
+     * GBA 卡头的 ID 在 0xbe，其他模块从 0x1fffe 读取。 */
+    fixed = GbaRom()->fixed;
+    if ((fixed == 0x96 && cart->module.id != GbaRom()->moduleId) ||
+        (fixed != 0x96 && cart->module.id != MODULE_ID) ||
+        (cart->gameCode != GbaRom()->gameCode && cart->checkGameCode)) {
+        /* Latch removal even if a matching cartridge is reinserted. / 拔卡标志置位后不再重新探测。 */
+        cart->removed = 1;
+
+        present = 0;
+    }
+    RestoreRomTiming(&timing);
+    EndSlot2Access(Slot2.lockId, &access);
+    return present;
+}
+
+static void SetProbeTiming(struct RomTiming *timing)
+{
+    timing->first = (EXMEMCNT & 0xc) >> 2;
+    timing->second = (EXMEMCNT & 0x10) >> 4;
+    EXMEMCNT = (EXMEMCNT & ~0xc) | 0xc;
+    EXMEMCNT = EXMEMCNT & ~0x10;
+}
+
+static void RestoreRomTiming(const volatile struct RomTiming *timing)
+{
+    int first = timing->first;
+    int second;
+
+    EXMEMCNT = (EXMEMCNT & ~0xc) | (first << 2);
+    second = timing->second;
+    EXMEMCNT = (EXMEMCNT & ~0x10) | (second << 4);
+}
+
+static void BeginSlot2Access(u16 id, struct Slot2Access *access)
+{
+    for (;;) {
+        access->irqMask = Arm9DisableIrqReturnPriorMask();
+        access->alreadyOwned = GetLockOwner(CARTRIDGE_LOCK) & 0x40;
+        if (access->alreadyOwned || TryLockCartridge(id) == 0)
+            break;
+        Arm9RestoreIrqMask(access->irqMask);
+        Arm9SwiWaitByLoop(1);
+    }
+}
+
+static void EndSlot2Access(u16 id, const struct Slot2Access *access)
+{
+    if (!access->alreadyOwned)
+        ReleaseCartridge(id);
+    Arm9RestoreIrqMask(access->irqMask);
+}

@@ -1,0 +1,91 @@
+#include "cell_resources.h"
+
+struct ChatCellsData {
+    struct CellResource header;
+    struct CellInfo cells[48];
+    struct CellPart parts[59];
+    unsigned char tiles[14464];
+};
+
+const struct ChatCellsData ChatCells = {
+    CELL_HEADER(ChatCellsData),
+    /* Width, height, first part, count. / 宽、高、首部件索引和部件数。 */
+    {
+        { 32, 32, 0, 1 }, { 32, 32, 1, 1 }, { 32, 32, 2, 1 }, { 16, 16, 3, 1 },
+        { 16, 16, 4, 1 }, { 16, 16, 5, 1 }, { 16, 16, 6, 1 }, { 16, 16, 7, 1 },
+        { 16, 16, 8, 1 }, { 16, 16, 9, 1 }, { 16, 16, 10, 1 }, { 16, 16, 11, 1 },
+        { 16, 16, 12, 1 }, { 234, 87, 13, 8 }, { 8, 16, 21, 1 }, { 8, 16, 22, 1 },
+        { 16, 16, 23, 2 }, { 16, 8, 25, 1 }, { 16, 8, 26, 1 }, { 16, 8, 27, 1 },
+        { 16, 8, 28, 1 }, { 16, 8, 29, 1 }, { 16, 8, 30, 1 }, { 16, 16, 31, 1 },
+        { 58, 16, 32, 2 }, { 8, 8, 34, 1 }, { 8, 8, 35, 1 }, { 24, 8, 36, 2 },
+        { 16, 16, 38, 1 }, { 16, 16, 39, 1 }, { 16, 16, 40, 1 }, { 16, 16, 41, 1 },
+        { 16, 16, 42, 1 }, { 18, 16, 43, 2 }, { 32, 32, 45, 1 }, { 32, 32, 46, 1 },
+        { 64, 32, 47, 1 }, { 32, 32, 48, 1 }, { 32, 32, 49, 1 }, { 64, 32, 50, 1 },
+        { 16, 16, 51, 1 }, { 16, 16, 52, 1 }, { 16, 16, 53, 1 }, { 16, 16, 54, 1 },
+        { 8, 8, 55, 1 }, { 8, 8, 56, 1 }, { 8, 8, 57, 1 }, { 8, 8, 58, 1 },
+    },
+    {
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 0, 4),
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 4, 4),
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 8, 4),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 12, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 13, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 14, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 15, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 16, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 17, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 18, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 19, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 20, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 21, 1),
+        PART(OBJ_64x64, 0, 0, FLIP_NONE, 7, 22, 16),
+        PART(OBJ_64x64, 64, 0, FLIP_NONE, 7, 38, 16),
+        PART(OBJ_64x64, 170, 0, FLIP_X, 7, 22, 16),
+        PART(OBJ_64x64, 106, 0, FLIP_X, 7, 38, 16),
+        PART(OBJ_64x64, 0, 23, FLIP_Y, 7, 22, 16),
+        PART(OBJ_64x64, 64, 23, FLIP_Y, 7, 38, 16),
+        PART(OBJ_64x64, 170, 23, FLIP_XY, 7, 22, 16),
+        PART(OBJ_64x64, 106, 23, FLIP_XY, 7, 38, 16),
+        PART(OBJ_8x16, 0, 0, FLIP_NONE, 7, 54, 0),
+        PART(OBJ_8x16, 0, 0, FLIP_NONE, 7, 55, 0),
+        PART(OBJ_8x16, 8, 0, FLIP_NONE, 7, 56, 0),
+        PART(OBJ_8x16, 0, 0, FLIP_X, 7, 56, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 57, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 58, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 59, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 60, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 61, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 62, 0),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 63, 1),
+        PART(OBJ_32x16, 0, 0, FLIP_NONE, 7, 64, 2),
+        PART(OBJ_32x16, 26, 0, FLIP_XY, 7, 64, 2),
+        PART(OBJ_8x8, 0, 0, FLIP_NONE, 8, 66, 0),
+        PART(OBJ_8x8, 0, 0, FLIP_NONE, 8, 67, 0),
+        PART(OBJ_16x8, 0, 0, FLIP_NONE, 7, 68, 0),
+        PART(OBJ_8x8, 16, 0, FLIP_NONE, 7, 69, 0),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 70, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 4, 71, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 4, 72, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 4, 73, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 4, 74, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 7, 75, 1),
+        PART(OBJ_16x16, 2, 0, FLIP_NONE, 7, 75, 1),
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 76, 4),
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 80, 4),
+        PART(OBJ_64x32, 0, 0, FLIP_NONE, 7, 84, 8),
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 92, 4),
+        PART(OBJ_32x32, 0, 0, FLIP_NONE, 7, 96, 4),
+        PART(OBJ_64x32, 0, 0, FLIP_NONE, 7, 100, 8),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 5, 108, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 5, 109, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 5, 110, 1),
+        PART(OBJ_16x16, 0, 0, FLIP_NONE, 5, 111, 1),
+        PART(OBJ_8x8, 0, 0, FLIP_NONE, 4, 112, 0),
+        PART(OBJ_8x8, 0, 0, FLIP_X, 4, 112, 0),
+        PART(OBJ_8x8, 0, 0, FLIP_Y, 4, 112, 0),
+        PART(OBJ_8x8, 0, 0, FLIP_XY, 4, 112, 0),
+    },
+    {
+#include "chat_cells.4bpp.inc"
+    }
+};
