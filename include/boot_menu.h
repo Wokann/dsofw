@@ -94,6 +94,14 @@ void ResetCardButtons(struct CardButtons *buttons);
 void InitMenuFocus(struct BootMenu *menu);
 void MoveMenuFocus(struct BootMenu *menu);
 void CopyMenuCardTitle(u16 *dst);
+#ifdef EXTEND_HOTPLUG
+void ShowMenuCardBanner(void);
+void UploadPendingMenuIcon(void);
+int MenuSlot1Confirmed(void);
+#endif
+#ifdef EXTEND_HOTPLUG
+void UpdateMenuCards(void);
+#endif
 void InitBootMenu(void);
 void DrawBootMenu(void);
 int UpdateBootMenu(void);

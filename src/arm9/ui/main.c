@@ -130,6 +130,11 @@ void FirmwareMainLoop(void)
 
     for (;;) {
         RefreshFirmwareUiRenderBuffers();
+#ifdef EXTEND_HOTPLUG
+        /* Commit the icon alongside the title for the OAM list just presented. */
+        if (menuActive)
+            UploadPendingMenuIcon();
+#endif
         UploadTextTiles(ResetMainTextContext());
         UploadTextTiles(ResetSubTextContext());
         UpdateSystemFrame();

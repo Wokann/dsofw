@@ -115,6 +115,60 @@ int IsSlot2Present(void)
     return present;
 }
 
+#ifdef EXTEND_HOTPLUG
+/* Limit IRQ masking to one short bus transaction even for large images. */
+void ReadSlot2Bytes(u32 offset, void *buffer, u32 bytes)
+{
+    u16 *dst = buffer;
+    const volatile u16 *src = (const volatile u16 *)(0x08000000 + offset);
+    struct Slot2Access access;
+    struct RomTiming timing;
+
+    while (bytes >= 2) {
+        unsigned count = bytes > 512 ? 256 : bytes / 2;
+        bytes -= count * 2;
+        BeginSlot2Access(Slot2.lockId, &access);
+        SetProbeTiming(&timing);
+        while (count--)
+            *dst++ = *src++;
+        RestoreRomTiming(&timing);
+        EndSlot2Access(Slot2.lockId, &access);
+    }
+}
+
+/* Sample without changing the boot identity while contacts settle.
+ * 触点稳定之前只采样，不更新共享卡带身份。 */
+int SampleSlot2Header(struct GbaHeader *dst)
+{
+    struct Slot2Access access;
+    struct RomTiming timing;
+    const volatile u16 *src = (const volatile u16 *)GbaRom();
+    int i, present = 0;
+
+    BeginSlot2Access(Slot2.lockId, &access);
+    SetProbeTiming(&timing);
+    if (GbaRom()->fixed == 0x96) {
+        for (i = 0; i < sizeof(*dst) / 2; i++)
+            ((u16 *)dst)[i] = src[i];
+        present = dst->fixed == 0x96;
+    } else {
+        /* Match the boot identity at BE against the module's live ID.
+         * 非 GBA 模块只读取冷启动使用的末尾 0x40 字节。 */
+        u16 id = MODULE_ID;
+        if (id != 0xffff && id == GbaRom()->moduleId) {
+            for (i = 0; i < 0x80 / 2; i++)
+                ((u16 *)dst)[i] = 0;
+            for (; i < sizeof(*dst) / 2; i++)
+                ((u16 *)dst)[i] = src[i];
+            present = dst->fixed != 0x96 && dst->moduleId == id && MODULE_ID == id;
+        }
+    }
+    RestoreRomTiming(&timing);
+    EndSlot2Access(Slot2.lockId, &access);
+    return present;
+}
+#endif
+
 static void SetProbeTiming(struct RomTiming *timing)
 {
     timing->first = (EXMEMCNT & 0xc) >> 2;

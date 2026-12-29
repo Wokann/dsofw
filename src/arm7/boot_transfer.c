@@ -3,6 +3,9 @@
 #include "rtc_device.h"
 #include "spi.h"
 #include "boot_events.h"
+#ifdef EXTEND_HOTPLUG
+#include "menu_card_io.h"
+#endif
 
 #define IRQ_FLAGS (*(volatile u32 *)0x0380fff8)
 #define STAGING ((u8 *)0x022c0000)
@@ -38,6 +41,13 @@ void Arm7OrSharedEventFlags(u32 flags)
 
 void ReceiveBootRequest(u32 tag, u32 data, int error)
 {
+#ifdef EXTEND_HOTPLUG
+    if (!error && data >= MENU_IO_MIN && data <= MENU_IO_LIMIT - sizeof(struct MenuCardRead)
+        && !(data & 31)) {
+        ServeMenuCardRead((volatile struct MenuCardRead *)data);
+        return;
+    }
+#endif
     if (data == 3)
         PendingBootState = START_PROGRAM;
     else if (data == 6)
@@ -139,6 +149,15 @@ void ClearMainRamOutsideArm9Image(void)
     if (end < MAIN_HIGH)
         ClearRange(end, MAIN_HIGH - end);
 }
+
+#ifdef EXTEND_HOTPLUG
+void ClearHotplugGameMemory(void)
+{
+    /* The extend UI starts at 0x02280220. Keep it and the radio workspace. */
+    ClearRange(0x02000000, 0x280000);
+    ClearRange((u32)STAGING, 0x40000);
+}
+#endif
 
 void LoadFirmwareHeaderAndSettingsOffset(void)
 {

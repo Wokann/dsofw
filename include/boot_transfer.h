@@ -16,7 +16,11 @@ enum {
     UI_STAGED,
     START_WIRELESS,
     ENTER_AGB,
-    AGB_READY
+    AGB_READY,
+#ifdef EXTEND_HOTPLUG
+    HOTPLUG_CARD,
+    WAIT_CARD_PREVIEW
+#endif
 };
 
 struct FlashRequest {

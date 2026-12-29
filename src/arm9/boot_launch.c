@@ -10,6 +10,10 @@
 #include "boot_events.h"
 #include "dtcm.h"
 #include "dma.h"
+#ifdef EXTEND_HOTPLUG
+#include "bus_lock.h"
+#define SLOT1_ROMCTRL (*(volatile u32 *)0x040001a4)
+#endif
 
 #define IRQ_SYNC (1UL << 16)
 extern u8 HandoffTarget[];
@@ -19,7 +23,9 @@ int ReleaseSharedLock(u16 id, struct BusLock *lock, BusCallback release);
 u32 Arm9SetIrqMask(u32 mask);
 u32 ClearIrqFlags(u32 bits);
 void Arm9SetIrqHandlers(u32 bits, void (*handler)(void));
+#ifndef EXTEND_HOTPLUG
 void WaitForCardId(void);
+#endif
 unsigned SetVBlankIrq(int enabled);
 void WaitForIrq(int clear, u32 mask);
 extern const u8 HandoffStart[], HandoffEnd[];
@@ -108,6 +114,16 @@ void Arm9OrSharedEventFlags(u32 flags)
     ReleaseSharedLock(0x6e, &events->lock, 0);
 }
 
+#ifdef EXTEND_HOTPLUG
+void UpdateCardFlags(u32 mask, u32 value)
+{
+    struct BootEvents *events = BOOT_EVENTS;
+    LockShared(0x6e, &events->lock, 0);
+    events->flags = (events->flags & ~mask) | value;
+    ReleaseSharedLock(0x6e, &events->lock, 0);
+}
+#endif
+
 static void SignalLaunchSync(void)
 {
     GetDtcm()->irqFlags |= IRQ_SYNC;
@@ -130,7 +146,13 @@ void PrepareHandoff(void)
     CleanDataCacheRange(HandoffStart, 0x200);
     for (i = 0; i <= 3; i++)
         StopDma(i);
+#ifndef EXTEND_HOTPLUG
     WaitForCardId();
+#else
+    /* Normal game launch must never pulse Slot-1 reset on a later switch. */
+    if (BOOT_FLAGS & BOOT_SLOT1)
+        SLOT1_ROMCTRL = 0x20000000;
+#endif
     ClearLaunchHardware();
     SetVBlankIrq(0);
     Arm9SetIrqHandlers(IRQ_SYNC, SignalLaunchSync);
@@ -182,6 +204,7 @@ static void ClearLaunchHardware(void)
     MAIN_DISPLAY = 0;
     DISPLAY_STATUS = 0;
 }
+
 
 void LaunchSlot2(void)
 {

@@ -14,6 +14,9 @@
 #include "touch.h"
 #include "rtc.h"
 #include "user_settings.h"
+#ifdef EXTEND_HOTPLUG
+#include "menu_card_io.h"
+#endif
 
 #define STAGING ((const void *)0x022c0000)
 #define BIOS_LOGO ((const u16 *)0xffff0020)
@@ -42,7 +45,11 @@ u32 Arm9SwiGetCrc16(u32 seed, const void *src, u32 size);
 void DmaCopy16(u32 channel, const void *src, void *dst, u32 size);
 void CleanAndInvalidateDataCacheRange(const void *addr, u32 size);
 void CleanAndInvalidateEntireDataCacheByIndex(void);
+#ifdef EXTEND_HOTPLUG
+int ReadCardData(u32 offset, void *dst, int size);
+#else
 void ReadCardData(u32 offset, void *dst, int size);
+#endif
 int WriteRtcAdjustment(const u8 *value);
 int SendPxiWord(u32 tag, u32 data, int error);
 u32 Arm9DisableIrqReturnPriorMask(void);
@@ -152,9 +159,41 @@ int CopyCardBanner(struct CardBanner *dst)
     return 1;
 }
 
+#ifdef EXTEND_HOTPLUG
+static int ReadCardMetadata(u32 offset, void *dst, u32 size)
+{
+    int ok;
+    int id = AllocateLockId();
+    if (id <= 0)
+        return 0;
+    if (BOOT_FLAGS & BOOT_CARD_INSERTED) {
+        if (TryLockShared(id, CARD_LOCK, 0)) {
+            FreeLockId(id);
+            return 0;
+        }
+    } else {
+        LockShared(id, CARD_LOCK, 0);
+    }
+    CleanAndInvalidateDataCacheRange(dst, size);
+    ok = ReadCardData(offset, dst, size);
+    ReleaseCard(id);
+    FreeLockId(id);
+    return ok;
+}
+#endif
+
 void CacheCardBanner(void)
 {
     struct CardBanner *banner = &CachedBanner;
+#ifdef EXTEND_HOTPLUG
+    BannerAvailable = 0;
+    if (!CardHeaderCrcMatches() || !CARD_HEADER->bannerOffset ||
+        !ReadCardMetadata(CARD_HEADER->bannerOffset, banner, sizeof(*banner)) ||
+        !banner->version) {
+        MIi_CpuClear16(0, banner, sizeof(*banner));
+        return;
+    }
+#else
     int id;
 
     if (!CardHeaderCrcMatches() || !CARD_HEADER->bannerOffset) {
@@ -170,6 +209,7 @@ void CacheCardBanner(void)
         FreeLockId(id);
     }
     /* A zero ID skips the read but still tests the cache. / 锁 ID 为零时仍校验缓存。 */
+#endif
 #if FW_REGION == INTL || FW_REGION == IQUE
     #if FW_REGION == INTL
     if (banner->crc != Arm9SwiGetCrc16(0xffff, &banner->content, sizeof(banner->content))) {
@@ -216,17 +256,28 @@ void CacheCardBanner(void)
  || FW_REGION == KOR
 void ClassifyCardTrailer(void)
 {
+#ifdef EXTEND_HOTPLUG
+    static u32 trailer[128];
+    u8 *buffer = (u8 *)trailer;
+#else
     /* Reuse the banner buffer before loading the icon. / 读取图标前复用横幅缓冲区。 */
     u8 *buffer = (u8 *)&CachedBanner;
+    int id;
+#endif
     u32 size = CARD_HEADER->usedRomSize;
     u32 offset;
-    int id;
 
     if (!size)
         size = 0x1000000;
     offset = size & ~0x1ffUL;
     if (!CardHeaderCrcMatches())
         return;
+#ifdef EXTEND_HOTPLUG
+    if ((size & 0x1ff) == 0x1ff || !ReadCardMetadata(offset, buffer, 0x200)) {
+        PATCH_MODE = 2;
+        return;
+    }
+#else
     id = AllocateLockId();
     if (id) {
         LockCard(id);
@@ -235,6 +286,7 @@ void ClassifyCardTrailer(void)
         ReleaseCard(id);
         FreeLockId(id);
     }
+#endif
     buffer += size & 0x1ff;
     if (buffer[0] == 'a' && buffer[1] == 'c')
         PATCH_MODE = 1;
