@@ -79,12 +79,11 @@ static void pack(string root, string symbols, string file)
     h.glyphs = r[font + 6] | r[font + 7] << 8;
     require(((r[font + 8] | r[font + 9] << 8) & 1023) == (11 | 12 << 5), "expected 11x12");
     h.fontOffset = font + 10 + 2 * h.glyphs;
-    u32 end = h.fontOffset + 18 * h.glyphs;
+    u32 end = h.fontOffset + GLYPH_BYTES * h.glyphs;
     require(end <= r.size() && h.glyphs > 0, "font bounds");
-    for (u32 i = h.fontOffset; i < end; i += 18)
+    for (u32 i = h.fontOffset; i < end; i += GLYPH_BYTES)
         require(!(r[i + 16] & 240) && !r[i + 17], "nonzero glyph padding");
-    Bytes glyph(32 * h.glyphs + 16);
-    glyph.resize(fontcodec(r.data() + h.fontOffset, glyph.data(), &workspace.work, 1, h.glyphs));
+    Bytes glyph(r.begin() + h.fontOffset, r.begin() + end);
     r.erase(r.begin() + h.fontOffset, r.begin() + end);
     // Encode sorted character codes as differences. / 有序字符列表按差值保存。
     u8 *m = r.data() + h.mapOffset;
@@ -101,6 +100,18 @@ static void pack(string root, string symbols, string file)
     code.resize((code.size()+7)&~size_t(7),0);
     h.codeBytes = code.size();
     h.dataBytes = data.size();
+    // Prefer direct copying whenever the bitmap fits. / 空间足够时直接保留点阵。
+    h.fontFormat = FONT_RAW;
+    size_t used = sizeof h + code.size() + data.size();
+    require(used < MAX_PACKED, "no room for font");
+    if (glyph.size() > MAX_PACKED - used) {
+        Bytes packed(MAX_PACKED - used);
+        u32 n = fontcodec(glyph.data(), packed.data(), packed.size(), &workspace.glyph, 1, h.glyphs);
+        require(n != 0, "font overlaps settings");
+        packed.resize(n);
+        glyph.swap(packed);
+        h.fontFormat = FONT_RANGE;
+    }
     h.fontBytes = glyph.size();
     Bytes result(sizeof h);
     append(result, code);

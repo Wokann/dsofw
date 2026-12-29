@@ -41,11 +41,14 @@ The matching `.sym` describes the restored components. See `stage9.elf` and
 `reference.bin` there is an intermediate file for checking the packed streams.
 
 `layout_256.ld` reserves space for the original signature and both bootstraps.
-The lossless archive at `0x2000` contains the programs, resources and main font bitmaps.
-ARM7 reads the archive. ARM9 reuses about 465 KiB of scratch memory for decoding
-and restores the retail P3 and P4 streams at `0x02300000` for staging, verification
-and decompression. The build checks all five decoded components and both restored
-streams byte for byte.
+The archive at `0x2000` contains the programs, resources and main font bitmaps.
+The packer stores the bitmaps directly when they fit (Korean). Otherwise (iQue),
+it predicts each pixel from its neighbors and position and applies lossless range coding.
+After ARM7 reads the archive, ARM9 enables the instruction cache and limits data
+caching to the first MiB of main RAM. It reuses about 462 KiB of scratch memory
+to decode the archive and restore the retail P3 and P4 streams at `0x02300000`
+for staging, verification and decompression. The build checks all five decoded
+components and both restored streams byte for byte.
 
 Wi-Fi access points start at `0x3FA00` and the user settings copies at `0x3FE00`
 and `0x3FF00`. Device calibration and settings are unconfigured. Boot, startup

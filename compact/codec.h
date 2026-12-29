@@ -7,11 +7,11 @@ typedef uint8_t u8;
 #include "glyph.h"
 typedef union {
     Model model;
-    Work work;
+    GlyphModel glyph;
 } Workspace;
 typedef struct {
     u32 magic, bytes, crc, codeBytes, dataBytes, fontBytes;
-    u32 size[5], fontOffset, glyphs, mapOffset, resourceAddress, reserved;
+    u32 size[5], fontOffset, glyphs, mapOffset, resourceAddress, fontFormat;
 } Header;
 enum { MAGIC = 0x36353244, PAYLOAD = 0x2000, LIMIT = 0x3fa00, MAX_PACKED = LIMIT - PAYLOAD };
 static u32 checksum(const u8 *p, u32 n)
@@ -31,7 +31,14 @@ static inline int expand(Header *h, u8 *dst, Workspace *w)
         return 1;
     u8 *src = (u8 *)(h + 1);
     u32 program = h->size[0] + h->size[1] + h->size[2] + h->size[3];
-    u32 pixels = h->glyphs * 18, other = h->size[4] - pixels;
+    if (h->codeBytes > h->bytes - sizeof(Header) ||
+        h->dataBytes > h->bytes - sizeof(Header) - h->codeBytes ||
+        h->fontBytes != h->bytes - sizeof(Header) - h->codeBytes - h->dataBytes ||
+        !h->glyphs || h->glyphs > h->size[4] / GLYPH_BYTES)
+        return 1;
+    u32 pixels = h->glyphs * GLYPH_BYTES, other = h->size[4] - pixels;
+    if (h->fontOffset > other)
+        return 1;
     if (unpack(dst, program, src, &w->model, 1))
         return 2;
     dst += program;
@@ -46,10 +53,14 @@ static inline int expand(Header *h, u8 *dst, Workspace *w)
         *p += p[-1];
     for (u32 i = other; i > h->fontOffset; i--)
         dst[i + pixels - 1] = dst[i - 1];
-    for (u32 i = 0; i < pixels; i++)
-        dst[h->fontOffset + i] = 0;
-    for (unsigned i = 0; i < sizeof(Work); i++)
-        ((u8 *)w)[i] = 0;
-    return fontcodec(dst + h->fontOffset, src + h->dataBytes, &w->work, 0, h->glyphs) !=
-           h->fontBytes;
+    dst += h->fontOffset;
+    src += h->dataBytes;
+    if (h->fontFormat == FONT_RAW && h->fontBytes == pixels) {
+        for (u32 i = 0; i < pixels; i++)
+            dst[i] = src[i];
+        return 0;
+    }
+    if (h->fontFormat != FONT_RANGE || h->fontBytes < 4)
+        return 4;
+    return fontcodec(dst, src, h->fontBytes, &w->glyph, 0, h->glyphs) != h->fontBytes;
 }

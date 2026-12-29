@@ -1,13 +1,13 @@
 # BIOS bootstrap and lossless archive / BIOS 引导程序和无损压缩包
 ARM_PREFIX ?= arm-none-eabi-
-STAGE_FLAGS := -Os -mthumb -ffreestanding -fno-strict-aliasing -fno-unwind-tables -nostdlib -Wl,-e,_start
+STAGE_FLAGS := -ffreestanding -fno-strict-aliasing -fno-unwind-tables -nostdlib -Wl,-e,_start
 STAGE_HEADERS := $(wildcard compact/*.h)
 
-$(BUILD)/stage9.elf: compact/entry.s compact/boot9.c compact/arm9.ld $(STAGE_HEADERS) compact.mk | $(BUILD)
-	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -mcpu=arm946e-s -Tcompact/arm9.ld $(filter %.s %.c,$^) -lgcc -o $@
+$(BUILD)/stage9.elf: compact/entry.s compact/cache9.s compact/boot9.c compact/arm9.ld $(STAGE_HEADERS) compact.mk | $(BUILD)
+	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -O2 -marm -mcpu=arm946e-s -Tcompact/arm9.ld $(filter %.s %.c,$^) -lgcc -o $@
 
 $(BUILD)/stage7.elf: compact/entry.s compact/boot7.c compact/arm7.ld $(STAGE_HEADERS) compact.mk | $(BUILD)
-	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -mcpu=arm7tdmi -Tcompact/arm7.ld $(filter %.s %.c,$^) -lgcc -o $@
+	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -Os -mthumb -mcpu=arm7tdmi -Tcompact/arm7.ld $(filter %.s %.c,$^) -lgcc -o $@
 
 $(BUILD)/stage%.bin: $(BUILD)/stage%.elf
 	$(ARM_PREFIX)objcopy -O binary $< $@

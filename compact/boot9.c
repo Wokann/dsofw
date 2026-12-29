@@ -3,6 +3,8 @@
 _Static_assert(sizeof(Workspace) <= 0xb0000 && sizeof(StreamWork) <= 0xb0000,
                "scratch overlaps stack");
 
+void EnableDecoderCache(void);
+
 void stage(void)
 {
     Header *h = ARCHIVE;
@@ -10,6 +12,7 @@ void stage(void)
     *(volatile u8 *)0x04000247 = 3;
     SYNC = 0x600;
     waitFor(7);
+    EnableDecoderCache();
     if (expand(h, EXPANDED, SCRATCH))
         stop();
     u8 *p3 = EXPANDED + h->size[0] + h->size[1];
