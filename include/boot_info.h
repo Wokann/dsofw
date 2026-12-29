@@ -51,7 +51,7 @@ struct CardHeader {
     struct ImageRange arm7;
     u8 reserved40[0x20];
     u32 control;
-    u8 reserved64[4];
+    u32 key1Control;
     u32 bannerOffset;
     u8 reserved6c[0x14];
     u32 usedRomSize;
