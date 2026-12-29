@@ -50,14 +50,14 @@ void InitLanguageMenu(void)
 int FadeInLanguageMenu(void)
 {
     int done = 0;
-    if (LanguageMenu.row < 3) {
+    if (LanguageMenu.row < LANGUAGE_COUNT / 2) {
         if (SlideLanguageRow()) {
             LanguageMenu.frame = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2].blend = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2 + 1].blend = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2].y = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2 + 1].y = 0;
-            if (++LanguageMenu.row != 3) {
+            if (++LanguageMenu.row != LANGUAGE_COUNT / 2) {
                 LanguageMenu.tiles[LanguageMenu.row * 2].visible = 1;
                 LanguageMenu.tiles[LanguageMenu.row * 2 + 1].visible = 1;
                 LanguageMenu.tiles[LanguageMenu.row * 2].y = 48 << 12;

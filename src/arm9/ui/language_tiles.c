@@ -82,7 +82,7 @@ void DrawLanguageMenu(void)
     struct LanguageTile *selected = &LanguageMenu.tiles[LanguageMenu.selected];
     int i;
     if (selected->visible)
-        DrawBlendedCell(list, CELLS, 6, LanguageMenu.cursor.x, LanguageMenu.cursor.y + (selected->y >> 12), selected->blend);
+        DrawBlendedCell(list, CELLS, LANGUAGE_COUNT, LanguageMenu.cursor.x, LanguageMenu.cursor.y + (selected->y >> 12), selected->blend);
 
     for (i = 0; i < LANGUAGE_COUNT; i++) {
         struct LanguageTile *tile = &LanguageMenu.tiles[i];
