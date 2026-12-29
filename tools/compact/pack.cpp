@@ -10,7 +10,7 @@
 using namespace std;
 using Bytes = vector<u8>;
 Bytes encode(Bytes, bool);
-static Workspace workspace;
+static Model model;
 static void require(bool ok, const string &message)
 {
     if (!ok)
@@ -106,7 +106,8 @@ static void pack(string root, string symbols, string file)
     require(used < MAX_PACKED, "no room for font");
     if (glyph.size() > MAX_PACKED - used) {
         Bytes packed(MAX_PACKED - used);
-        u32 n = fontcodec(glyph.data(), packed.data(), packed.size(), &workspace.glyph, 1, h.glyphs);
+        GlyphModel predictor;
+        u32 n = fontcodec(glyph.data(), packed.data(), packed.size(), &predictor, 1, h.glyphs);
         require(n != 0, "font overlaps settings");
         packed.resize(n);
         glyph.swap(packed);
@@ -122,9 +123,23 @@ static void pack(string root, string symbols, string file)
     memcpy(result.data(), &h, sizeof h);
     h.crc = checksum(result.data() + 12, h.bytes - 12);
     memcpy(result.data(), &h, sizeof h);
-    Bytes restored(original.size());
-    require(!expand((Header *)result.data(), restored.data(), &workspace) && original == restored,
-            "P1-P5 mismatch");
+    // Exercise both completion orders. Each CPU must preserve the other's P5 bytes.
+    // 按两种先后顺序核对，确保两颗 CPU 不会覆盖对方的 P5 数据。
+    auto *archive = (Header *)result.data();
+    require(!checkArchive(archive), "invalid archive");
+    Bytes temp(original.size()), restored(h.size[4]);
+    auto p5 = original.end() - h.size[4];
+    for (bool fontFirst : {false, true}) {
+        fill(restored.begin(), restored.end(), fontFirst ? 0 : 0xff);
+        if (fontFirst)
+            require(!expandFont(archive, restored.data()), "font decode failed");
+        require(!expandBody(archive, temp.data(), restored.data(), &model), "body decode failed");
+        if (!fontFirst)
+            require(!expandFont(archive, restored.data()), "font decode failed");
+        require(equal(original.begin(), p5, temp.begin()) &&
+                    equal(p5, original.end(), restored.begin()),
+                "P1-P5 mismatch");
+    }
     cout << "P1-P5 verified: " << original.size() << " -> " << result.size() << " bytes\n";
     save(file, result);
 }

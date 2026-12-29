@@ -45,10 +45,13 @@ The archive at `0x2000` contains the programs, resources and main font bitmaps.
 The packer stores the bitmaps directly when they fit (Korean). Otherwise (iQue),
 it predicts each pixel from its neighbors and position and applies lossless range coding.
 After ARM7 reads the archive, ARM9 enables the instruction cache and limits data
-caching to the first MiB of main RAM. It reuses about 462 KiB of scratch memory
-to decode the archive and restore the retail P3 and P4 streams at `0x02300000`
-for staging, verification and decompression. The build checks all five decoded
-components and both restored streams byte for byte.
+caching to the first MiB of main RAM. Once ARM9 validates the archive, ARM7
+restores the P5 bitmaps while ARM9 unpacks the other data. ARM9 writes only
+the resources before and after the bitmaps in P5. ARM7 reserves 4 KiB for its
+font model and stack. ARM9 reuses about 558 KiB of scratch space to unpack the
+archive and restore the retail P3 and P4 streams at `0x02300000`. Both CPUs
+finish before the original firmware takes over. The build checks all five
+components in both completion orders and compares both streams byte for byte.
 
 Wi-Fi access points start at `0x3FA00` and the user settings copies at `0x3FE00`
 and `0x3FF00`. Device calibration and settings are unconfigured. Boot, startup

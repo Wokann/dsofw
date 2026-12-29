@@ -7,7 +7,7 @@ $(BUILD)/stage9.elf: compact/entry.s compact/cache9.s compact/boot9.c compact/ar
 	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -O2 -marm -mcpu=arm946e-s -Tcompact/arm9.ld $(filter %.s %.c,$^) -lgcc -o $@
 
 $(BUILD)/stage7.elf: compact/entry.s compact/boot7.c compact/arm7.ld $(STAGE_HEADERS) compact.mk | $(BUILD)
-	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -Os -mthumb -mcpu=arm7tdmi -Tcompact/arm7.ld $(filter %.s %.c,$^) -lgcc -o $@
+	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -O2 -marm -mcpu=arm7tdmi -Tcompact/arm7.ld $(filter %.s %.c,$^) -lgcc -o $@
 
 $(BUILD)/stage%.bin: $(BUILD)/stage%.elf
 	$(ARM_PREFIX)objcopy -O binary $< $@

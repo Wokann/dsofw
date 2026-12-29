@@ -17,7 +17,7 @@ static void norm(RC *s)
         s->c = s->c * 256 + *s->p++;
     }
 }
-static int get(RC *s, u16 *p)
+static inline __attribute__((always_inline)) int get(RC *s, u16 *p)
 {
     norm(s);
     u32 cut = (s->r >> 11) * *p;

@@ -7,6 +7,7 @@ typedef struct {
     u16 left, right;
 } Node;
 typedef struct {
+    u32 input[0x18000 / 4];
     u32 last[8192];
     u16 previous[0x18000], tokens[0x18000];
     Node nodes[4096];
@@ -16,16 +17,20 @@ typedef struct {
 } StreamWork;
 typedef struct {
     u8 *dst;
-    u32 pos;
+    u32 pos, bits;
 } Writer;
 
-static void putbits(Writer *w, u32 value, int width)
+// Keep the last 32 bits in a register and emit each complete word only once.
+// 暂存最近 32 位，凑齐一个字后只写入一次。
+static inline void putbits(Writer *w, u32 value, unsigned width)
 {
-    while (width--) {
-        u32 i = w->pos++;
-        if (i < 0x20000 * 8 && (value >> width & 1))
-            w->dst[i >> 3] |= 128 >> (i & 7);
+    u32 pos = w->pos, used = pos & 31;
+    if (used + width >= 32 && pos < 0x20000 * 8) {
+        u32 word = (w->bits << (32 - used)) | (value >> (used + width - 32));
+        ((u32 *)w->dst)[pos >> 5] = __builtin_bswap32(word);
     }
+    w->bits = (w->bits << width) | value;
+    w->pos = pos + width;
 }
 
 static void sink(StreamWork *w, int count, int i)
@@ -45,6 +50,10 @@ static void sink(StreamWork *w, int count, int i)
 
 static void paths(StreamWork *w, Writer *bits, int id, int width, u32 path, int depth)
 {
+    if (depth >= 32) {
+        bits->pos = 0x20000 * 8 + 1;
+        return;
+    }
     if (id < (1 << width)) {
         putbits(bits, id, width + 1);
         w->code[id] = path;
@@ -75,10 +84,15 @@ static int longest(StreamWork *w, const u8 *data, int pos, int size, int *distan
     return best;
 }
 
-static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u32 size)
+static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *input, u32 size)
 {
-    if (!size || size > 0x18000 || start > 0x1fff0)
+    if (!size || size > sizeof(w->input) || ((size | start) & 3) || start > 0x1fff0)
         return 0;
+    // The source is uncached on ARM9. Keep the match window in cached scratch.
+    // 原数据所在区域不使用数据缓存。先复制到工作区，再反复查找匹配。
+    for (u32 i = 0; i < size / 4; i++)
+        w->input[i] = ((const u32 *)input)[i];
+    const u8 *data = (const u8 *)w->input;
     for (int i = 0; i < 8192; i++)
         w->last[i] = 0;
     for (u32 i = 0; i < size; i++) {
@@ -110,7 +124,7 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u3
             i += n;
         }
     }
-    Writer bits = {block, (start + 12) * 8};
+    Writer bits = {block, (start + 12) * 8, 0};
     u32 distanceStart = 0;
     for (int stream = 0; stream < 2; stream++) {
         int width = stream ? 11 : 9, limit = 1 << width, base = stream ? 512 : 0;
@@ -142,12 +156,14 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u3
             sink(w, n, 1);
         }
         paths(w, &bits, w->heap[1], width, 0, 0);
+        if (bits.pos > 0x20000 * 8)
+            return 0;
         for (int i = 0; i < count; i++) {
             unsigned sym = w->tokens[i] - base;
             if (sym < (unsigned)limit)
                 putbits(&bits, w->code[sym], w->width[sym]);
         }
-        bits.pos = (bits.pos + 31) & ~31u;
+        putbits(&bits, 0, (0u - bits.pos) & 31);
         if (!stream)
             distanceStart = bits.pos / 8 - start;
     }
@@ -155,8 +171,7 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u3
         return 0;
     u32 length = bits.pos / 8 - start;
     *(u32 *)(block + start) = 0x80000000 | (length * 4);
-    Writer head = {block, (start + 4) * 8};
-    putbits(&head, 0x80000000 | size, 32);
-    putbits(&head, distanceStart, 32);
+    *(u32 *)(block + start + 4) = __builtin_bswap32(0x80000000 | size);
+    *(u32 *)(block + start + 8) = __builtin_bswap32(distanceStart);
     return (bits.pos / 8 + 7) & ~7u;
 }

@@ -26,7 +26,7 @@ static u32 fontcodec(u8 *buf, u8 *stream, u32 bytes, GlyphModel *model, int enco
         u32 history = ~0u;
         for (int j = 0; j < GLYPH_BITS; j++) {
             u32 near = (history >> 30) | ((history >> 18) & 28) | ((history >> 4) & 224);
-            u32 local = (history >> 31) | ((history >> 19) & 6);
+            u32 local = (near >> 1) & 7;
             int16_t *a = &model->neighbors[near], *b = &model->position[j][local];
             int p = 32 + *a + *b;
             p = p < 1 ? 1 : p > 63 ? 63 : p;
@@ -47,7 +47,7 @@ static u32 fontcodec(u8 *buf, u8 *stream, u32 bytes, GlyphModel *model, int enco
                 high = (high << 8) | 255;
             }
             // Rounded prediction error divided by 16. / 预测误差除以 16 并取整。
-            int delta = ((bit * 64 + 72 - p) >> 4) - 4;
+            int delta = bit * 4 - ((p + 7) >> 4);
             *a += delta;
             *b += delta;
             history = (history >> 1) | ((u32)bit << 31);
