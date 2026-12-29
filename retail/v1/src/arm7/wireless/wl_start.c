@@ -13,12 +13,18 @@ void StartWlActivity(void);
 
 /* V1/V2 reload the device pointer on each access.
  * V1/V2 每次访问都重新取设备指针。 */
-#define measureWork (&WL_DEVICE->management.measure)
-#define activeLink (&WL_DEVICE->link)
-#define config (&WL_DEVICE->settings)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define measureWork (&WL_DEVICE->management.measure)
+    #define activeLink (&WL_DEVICE->link)
+    #define config (&WL_DEVICE->settings)
+#endif
 
 int WlStartNetwork(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *activeLink = &WL_DEVICE->link;
+    struct WlSettings *config = &WL_DEVICE->settings;
+#endif
     struct DriverStartRequest *start = (struct DriverStartRequest *)request;
 
     reply->words = 1;
@@ -71,6 +77,9 @@ int WlStartNetwork(struct DriverMessage *request, struct DriverReply *reply)
 
 int WlBeginMeasure(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlMeasureWork *measureWork = &WL_DEVICE->management.measure;
+#endif
     struct DriverMeasureRequest *measure = (struct DriverMeasureRequest *)request;
     unsigned i;
 
@@ -89,8 +98,10 @@ int WlBeginMeasure(struct DriverMessage *request, struct DriverReply *reply)
         unsigned channel = ReadWlByte(&((struct DriverMeasureRequest *)request)->channels[i]);
         if (!channel)
             break;
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (channel & 0xf0)
             return 5;
+    #endif
         if (!WlChannelEnabled(channel))
             return 5;
     }
@@ -99,8 +110,13 @@ int WlBeginMeasure(struct DriverMessage *request, struct DriverReply *reply)
     measureWork->request = measure;
     measureWork->reply = (struct DriverMeasureReply *)reply;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     reply->result = 0x80;
     measureWork->state = WL_MEASURE_START;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    measureWork->state = WL_MEASURE_START;
+    reply->result = 0x80;
+#endif
 
     RunWlMeasure();
     return 0x80;

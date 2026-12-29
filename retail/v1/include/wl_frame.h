@@ -15,6 +15,11 @@ unsigned AppendWlVendor(u8 *dst);
  * 帧长包含 MAC 头和帧校验序列。 */
 enum { WL_MAC_OVERHEAD = 24 + 4 };
 
-enum { WL_POLL_MAX_DATA = 512 };
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    enum { WL_POLL_MAX_DATA = 512 };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void InitWlTxHeader(struct WlTxHeader *header, const u16 *address);
+    enum { WL_POLL_MAX_DATA = 516 };
+#endif
 
 #endif

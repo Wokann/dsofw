@@ -24,6 +24,9 @@ const u32 VibrationPatterns[] = { 0x00000303, 0x00000007, 0x0fff0fff, 0x000001c7
 
 void RefreshClock(void);
 void InitVibrationDriver(void);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void UpdateChatBufferProcessor(void);
+#endif
 int SetVibrationMotor(u16 enabled);
 void UpdateVibration(void);
 
@@ -120,5 +123,8 @@ void UpdateSystemFrame(void)
 {
     UpdateLidAndSleepState();
     UpdateVibration();
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    UpdateChatBufferProcessor();
+#endif
     GetFrameState()->frame++;
 }

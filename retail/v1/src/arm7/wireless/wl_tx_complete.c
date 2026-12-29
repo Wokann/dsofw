@@ -1,22 +1,41 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define RadioCallViaR2 __call_via_r2
+#endif
+
 #include "wl_device.h"
 #include "wl_registers.h"
 
 #define WL_TX_LOCATION(i) WL_REGISTER(0x0a0 + (i) * 4)
 #define WL_WEP_CNT WL_REGISTER(0x032)
 
-#define COUNT_TX(field) ((field)++)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define COUNT_TX(field) ((field)++)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define COUNT_TX(field) ((field) = (field) + 1)
+#endif
 
 void FinishWlTxSlots(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define TX_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define TX_LINK (*link)
+#endif
     struct WlTransmit *tx = &WL_DEVICE->tx;
     int i;
 
     /* Check slots in descending priority order, skipping those still owned by hardware.
      * 从 2 号槽向下检查，跳过硬件仍在使用的槽。 */
     for (i = 2; i >= 0; i--) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         struct WlTxSlot *slot = &WL_DEVICE->tx.slots[i];
         if ((WL_TX_LOCATION(i) & 0x8000) || !slot->active)
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        struct WlTxSlot *slot = &tx->slots[i];
+        volatile u16 *location = &WL_TX_LOCATION(i);
+        if ((WL_TX_LOCATION((unsigned)i) & 0x8000) || !slot->active)
+    #endif
             continue;
         if (slot->source) {
             volatile u16 *frame;
@@ -40,12 +59,20 @@ void FinishWlTxSlots(void)
                             RadioCallViaR2((u32)slot->source, WL_TX_EXPIRED_AFTER_RETRY_CHECK, slot->complete);
                         } else {
                             slot->source->header.retries = 0;
+                        #if FW_REGION == INTL && FW_INTL_VERSION < 3
                             WL_TX_LOCATION(i) |= 0x8000;
+                        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                            *location |= 0x8000;
+                        #endif
                         }
                         continue;
                     }
                 }
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 slot->source->header.retries += (u16)(frame[2] & 255);
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                slot->source->header.retries = slot->source->header.retries + (frame[2] & 255);
+            #endif
             } else {
                 slot->source->header.retries = frame[2] & 255;
             }

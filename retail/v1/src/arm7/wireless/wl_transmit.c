@@ -13,8 +13,17 @@ void WriteWlFrameWithGap(volatile u16 *dst, const u16 *header, const u16 *payloa
 
 void StartWlTx(int channel)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define TX_LINK (WL_DEVICE->link)
     #define TX_QUEUE (WL_DEVICE->buffers.queues[channel])
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+    struct WlTransmit *tx = &WL_DEVICE->tx;
+    struct WlTxSlot *slot = &tx->slots[channel];
+    struct WlQueue *queue = &WL_DEVICE->buffers.queues[channel];
+#define TX_LINK (*link)
+#define TX_QUEUE (*queue)
+#endif
     struct DriverMessage *message;
     struct DriverMessage *next;
     u32 saved;
@@ -26,11 +35,18 @@ void StartWlTx(int channel)
         return;
     saved = DisableWlIrqs(WL_QUEUE_IRQ);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     int slotOffset = channel * sizeof(struct WlTxSlot);
     if (WL_DEVICE->tx.slots[channel].active) {
         EnableWlIrqs(saved);
         return;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (slot->active) {
+        EnableWlIrqs(saved);
+        return;
+    }
+#endif
 
     next = TX_QUEUE.first;
     for (;;) {
@@ -45,13 +61,18 @@ void StartWlTx(int channel)
         frame = (struct WlTxFrame *)message->data;
         peer = frame->header.peer;
         if ((u16)(TX_LINK.maintenanceTicks - frame->header.queuedAt) > TX_LINK.lifetimeLimit) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             struct WlTxSlot *slot = &WL_DEVICE->tx.slots[channel];
             WL_DEVICE->tx.expiredFrames++;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            tx->expiredFrames++;
+        #endif
             frame->header.status = 2;
             slot->completions++;
             RadioCallViaR2((u32)frame, WL_TX_NO_RESUME, slot->complete);
             continue;
         }
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (channel == 0) {
             /* Skip sleeping peers without discarding their pending data.
              * 跳过休眠节点，为其保留排队数据。 */
@@ -64,10 +85,25 @@ void StartWlTx(int channel)
                 continue;
             }
         }
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (channel == 0 || (channel == 1 && GetWlPeerState(peer) == WL_ACTIVE)) {
+            /* Skip sleeping peers without discarding their pending data.
+             * 跳过休眠节点，为其保留排队数据。 */
+            if (!CanTransmitToWlPeer(peer))
+                continue;
+            if (GetWlPeerState(peer) != WL_ACTIVE) {
+                frame->header.status = 2;
+                FinishWlTx(queue, (struct DriverMessage *)frame - 1);
+                DecrementWlPeerQueue(frame);
+                continue;
+            }
+        }
+    #endif
 
         break;
     }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_TX_FIELD(u16, 0, slotOffset, active) = 1;
     WL_TX_FIELD(u16, 0, slotOffset, starts)++;
     WL_TX_FIELD(struct WlTxFrame *, 0, slotOffset, source) = frame;
@@ -76,15 +112,37 @@ void StartWlTx(int channel)
         SetWlPowerState(2);
     CopyWlTxFrame(dst, message);
     if (WL_DEVICE->link.mode == 1 && WL_DEVICE->settings.peers[peer].queued > 1)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    slot->active = 1;
+    slot->starts++;
+    slot->source = frame;
+    dst = slot->frame;
+    if (link->powerStateBit1 == 0)
+        SetWlPowerState(2);
+    CopyWlTxFrame(dst, message);
+    if (link->mode == 1 && GetWlPeerQueueLength(peer) > 1)
+#endif
         dst[6] |= 0x2000;
     /* Control frames and probe responses select different hardware options.
      * 控制帧和探测响应分别使用专门的硬件发送选项。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if ((frame->header.control & 12) == 4)
         WL_TX_LOCATION(channel) = 0xa000 | (u16)(((u32)dst & 0x3fff) >> 1);
     else if ((frame->header.control & 0xfc) == 0x50)
         WL_TX_LOCATION(channel) = 0x9000 | (u16)(((u32)dst & 0x3fff) >> 1);
     else
         WL_TX_LOCATION(channel) = 0x8000 | (u16)(((u32)dst & 0x3fff) >> 1);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned control = frame->header.control;
+    volatile u16 *location = &WL_TX_LOCATION(channel);
+    unsigned offset = ((u32)dst & 0x3fff) >> 1;
+    if ((control & 12) == 4)
+        *location = 0xa000 | (u16)offset;
+    else if ((control & 0xfc) == 0x50)
+        *location = 0x9000 | (u16)offset;
+    else
+        *location = 0x8000 | (u16)offset;
+#endif
 
     EnableWlIrqs(saved);
 }
@@ -93,8 +151,15 @@ void StartWlTx(int channel)
 
 void StartWlGroupTx(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define GROUP_SLOT (WL_DEVICE->tx.slots[2])
     #define GROUP_QUEUE (WL_DEVICE->buffers.queues[2])
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlTxSlot *slot = &WL_DEVICE->tx.slots[2];
+    struct WlQueue *queue = &WL_DEVICE->buffers.queues[2];
+#define GROUP_SLOT (*slot)
+#define GROUP_QUEUE (*queue)
+#endif
     volatile u16 *dst;
     u32 saved;
     struct DriverMessage *message;
@@ -156,6 +221,7 @@ void CopyWlTxFrame(volatile u16 *dst, const struct DriverMessage *message)
 
 void FinishWlDataTx(struct WlTxFrame *frame, int resume)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u32 *counters = WL_DEVICE->counters;
     struct DriverMessage *message = (struct DriverMessage *)frame - 1;
     unsigned peer;
@@ -163,11 +229,22 @@ void FinishWlDataTx(struct WlTxFrame *frame, int resume)
     DecrementWlPeerQueue(frame);
     if (!(frame->header.status & 2)) {
         counters[WL_TX_SUCCESS]++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlQueue *queue = &WL_DEVICE->buffers.queues[0];
+    struct WlLink *link = &WL_DEVICE->link;
+    volatile u32 *counters = WL_DEVICE->counters;
+    struct DriverMessage *message = (struct DriverMessage *)frame - 1;
+
+    DecrementWlPeerQueue(frame);
+    if (!(frame->header.status & 2)) {
+        counters[WL_TX_SUCCESS] = counters[WL_TX_SUCCESS] + 1;
+#endif
 
         /* With To DS set, address 3 carries the final destination.
          * To DS 置位时，第三个地址才是最终目的地址。 */
         if (((struct WlMacHeader *)&frame->header.control)->control.bits.toDs) {
             if (frame->header.addr3[0] & 1)
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 counters[WL_TX_GROUP_COUNT]++;
             else
                 counters[WL_TX_UNICAST_COUNT]++;
@@ -176,8 +253,19 @@ void FinishWlDataTx(struct WlTxFrame *frame, int resume)
                 counters[WL_TX_GROUP_COUNT]++;
             else
                 counters[WL_TX_UNICAST_COUNT]++;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                counters[WL_TX_GROUP_COUNT] = counters[WL_TX_GROUP_COUNT] + 1;
+            else
+                counters[WL_TX_UNICAST_COUNT] = counters[WL_TX_UNICAST_COUNT] + 1;
+        } else {
+            if (frame->header.destination[0] & 1)
+                counters[WL_TX_GROUP_COUNT] = counters[WL_TX_GROUP_COUNT] + 1;
+            else
+                counters[WL_TX_UNICAST_COUNT] = counters[WL_TX_UNICAST_COUNT] + 1;
+    #endif
         }
     } else {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
         counters[WL_TX_FAILURE]++;
     }
     if (((struct WlMacHeader *)&frame->header.control)->control.bits.protectedFrame)
@@ -190,12 +278,30 @@ void FinishWlDataTx(struct WlTxFrame *frame, int resume)
         WL_DEVICE->txAllowedPeers &= ~(1 << peer);
     if (resume) {
         if (WL_DEVICE->buffers.queues[0].count)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        counters[WL_TX_FAILURE] = counters[WL_TX_FAILURE] + 1;
+    }
+    if (((struct WlMacHeader *)&frame->header.control)->control.bits.protectedFrame)
+        counters[WL_TX_PROTECTED_COUNT] = counters[WL_TX_PROTECTED_COUNT] + 1;
+    FinishWlTx(queue, message);
+    WL_DEVICE->tx.slots[0].active = 0;
+    if (IsWlPeerPowerSaving(frame->header.peer) && !(frame->header.control & 0x2000))
+        SuspendWlPeerTx(frame->header.peer);
+    if (resume) {
+        if (queue->count)
+#endif
             StartWlTx(0);
         /* Modes 2 and 3 may return to power save when the parent queue drains.
          * 模式 2、3 下，父节点队列清空后可恢复省电。 */
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         else if ((u16)(WL_DEVICE->link.mode + 0xfffe) <= 1 && WL_DEVICE->link.state == WL_ACTIVE &&
                  WL_DEVICE->link.powerSave && !WL_DEVICE->settings.peers[WL_DEVICE->link.parentPeer].queued &&
                  !WL_DEVICE->link.pendingTraffic)
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        else if ((u16)(link->mode + 0xfffe) <= 1 && link->state == WL_ACTIVE &&
+                 link->powerSave && !GetWlPeerQueueLength(link->parentPeer) &&
+                 !link->pendingTraffic)
+    #endif
             SetWlPowerState(1);
     }
 }

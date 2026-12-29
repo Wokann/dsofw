@@ -89,10 +89,22 @@ void Arm9SetPxiReceiveCallback(u32 tag, ReceiveCallback callback)
 
     Arm9PxiReceiveCallbacks[tag] = callback;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (callback)
         AVAILABLE(0) |= 1UL << tag;
     else
         AVAILABLE(0) &= ~(1UL << tag);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (callback) {
+        u32 available = AVAILABLE(0);
+        available |= (1UL << tag);
+        AVAILABLE(0) = available;
+    } else {
+        u32 available = AVAILABLE(0);
+        available &= ~(1UL << tag);
+        AVAILABLE(0) = available;
+    }
+#endif
 
     Arm9RestoreIrqMask(mask);
 }

@@ -17,7 +17,12 @@ static inline struct Dtcm *GetDtcm(void)
 
 static inline void SetIrqFlags(unsigned long mask)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     GetDtcm()->irqFlags |= mask;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct Dtcm *dtcm = GetDtcm();
+    dtcm->irqFlags = dtcm->irqFlags | mask;
+#endif
 }
 
 #endif

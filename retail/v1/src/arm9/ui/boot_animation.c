@@ -163,7 +163,11 @@ void UpdateBootAnimation(struct BootAnimation *anim)
     if (anim->frame == 29)
         PlayBootChime();
     if (anim->fading) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         anim->fadeFrame++;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        anim->fadeFrame = (unsigned)anim->fadeFrame + 1;
+    #endif
         if (anim->fadeFrame <= 15) {
             int alpha = anim->fadeFrame * 16 / 15;
             MAIN_ALPHA = (16 - alpha) | (alpha << 8);

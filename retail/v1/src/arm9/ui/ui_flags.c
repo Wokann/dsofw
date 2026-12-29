@@ -97,7 +97,11 @@ void UpdateDialogChoices(void)
         struct Choice *choice = &UiFlags.choices[i];
         if (choice->changing) {
             if (choice->offset != 24) {
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 choice->offset += 2;
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                choice->offset = (int)(choice->offset + 2);
+            #endif
             } else {
                 if (UiFlags.flags & ChoiceMasks[i])
                     choice->visible = 1;
@@ -111,7 +115,11 @@ void UpdateDialogChoices(void)
                 choice->changing = 0;
             }
         } else if (choice->offset != 0) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             choice->offset -= 2;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            choice->offset = (int)(choice->offset - 2);
+        #endif
         }
     }
     UpdateTouchButtons(&UiFlags.controls, &ButtonLayouts.notices);
@@ -180,6 +188,13 @@ void HideSecondChoice(void)
         UiFlags.choices[1].changing = 1;
     }
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+int FirstChoiceReady(void)
+{
+    return (UiFlags.flags & 2) && !UiFlags.choices[0].offset;
+}
+#endif
 
 int UiTransitionReady(void)
 {

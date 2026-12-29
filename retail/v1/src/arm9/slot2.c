@@ -100,7 +100,13 @@ int IsSlot2Present(void)
         (fixed != 0x96 && cart->module.id != MODULE_ID) ||
         (cart->gameCode != GbaRom()->gameCode && cart->checkGameCode)) {
         /* Latch removal even if a matching cartridge is reinserted. / 拔卡标志置位后不再重新探测。 */
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         cart->removed = 1;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        enum { FLAGS = 5, REMOVED = 1 << 1 };
+        u8 *identity = (u8 *)BootCartridge();
+        identity[FLAGS] = identity[FLAGS] | REMOVED;
+    #endif
 
         present = 0;
     }

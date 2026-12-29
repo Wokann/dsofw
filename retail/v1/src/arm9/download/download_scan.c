@@ -9,6 +9,9 @@ static struct {
     unsigned char reserved[28];
 } ScanState;
 static struct ScanDescriptor Descriptor;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    static struct DownloadScan ScanSnapshot;
+#endif
 static struct DownloadScan Scan;
 
 static void SetScanSsid(struct ScanDescriptor *desc, u32 group);
@@ -25,13 +28,34 @@ static void CheckPlayerVersion(int slot);
 static void CheckHostVersion(int slot);
 static void CheckHostSession(const struct ScanDescriptor *desc, int slot);
 
-int GetScanIndex(void);
-const struct ScanDescriptor *GetScanResult(int index);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    int GetScanIndex(void);
+    const struct ScanDescriptor *GetScanResult(int index);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    const struct ScanDescriptor *GetCurrentScanResult(void);
+#endif
 u16 ScanChecksum(const u16 *data, int bytes);
 static int ValidScanDescriptor(const struct ScanDescriptor *desc);
 static int FindDownloadHost(const struct ScanDescriptor *desc, ScanNotification notify);
 static void AnnounceDownloadHost(int slot, ScanNotification notify);
 static void ApplyScanDescriptor(const struct ScanDescriptor *desc, int slot, u16 signal);
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+/* The UI reads a stable copy. Only the scan state refreshes it.
+ * 界面读取快照，只在扫描状态下刷新。 */
+const struct DownloadScan *GetDownloadScan(void)
+{
+    if (GetDownloadState() == 1) {
+        volatile u16 *ime = &REG_IME;
+        u16 previous = *ime;
+        *ime = 0;
+        MIi_CpuCopyFast(&Scan, &ScanSnapshot, sizeof(Scan));
+        (void)*ime;
+        *ime = previous;
+    }
+    return &ScanSnapshot;
+}
+#endif
 
 const struct DownloadScan *GetLiveDownloadScan(void)
 {
@@ -42,12 +66,31 @@ void InitDownloadScan(void)
 {
     volatile u32 zero = 0;
     MIi_CpuClearFast(zero, &Scan, sizeof(Scan));
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    {
+        volatile u32 clear = 0;
+        MIi_CpuClearFast(clear, &ScanSnapshot, sizeof(ScanSnapshot));
+    }
+#endif
     Scan.step = 1;
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void SetDownloadSelectionFlag(int selected)
+{
+    Scan.selected = selected;
+}
+#endif
+
 int UpdateDownloadScan(ScanNotification notify, u16 signal)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     const struct ScanDescriptor *desc = GetScanResult(GetScanIndex());
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    const struct ScanDescriptor *desc = GetCurrentScanResult();
+    if (Scan.selected)
+        return 0;
+#endif
 
     int slot;
 
@@ -139,10 +182,20 @@ void ExpireDownloadHosts(ScanNotification notify, int event)
     int i;
     int resume = 0;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     for (i = 0; i < HOSTS; i++) {
         u16 bit = 1 << i;
         if (Scan.occupied & bit) {
             Scan.hosts[i].lifetime -= Scan.step;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (Scan.selected)
+        return;
+
+    for (i = 0; i < HOSTS; i++) {
+        u16 bit = 1 << i;
+        if (Scan.occupied & bit) {
+            Scan.hosts[i].lifetime = Scan.hosts[i].lifetime - Scan.step;
+#endif
 
             if (Scan.hosts[i].lifetime < 0) {
                 Scan.hosts[i].lifetime = 0;
@@ -178,6 +231,11 @@ static void ApplyScanDescriptor(const struct ScanDescriptor *desc, int slot, u16
     CheckHostVersion(slot);
     CheckPlayerVersion(slot);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Count repeated beacons only during a focused scan.
+     * 只对正在定向扫描的主机统计重复广播。 */
+    if (Scan.focused & (1 << slot))
+#endif
     {
         if (ScanState.current->sequence == Scan.hosts[slot].sequence) {
             if (++Scan.hosts[slot].repeats > 3) {
@@ -262,7 +320,15 @@ static void CopyHostInfo(int slot)
     MIi_CpuCopy16(ScanState.current->data.info.bytes, dst, ScanState.current->data.info.size);
     host->type = ScanState.current->type;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     host->fragments |= 1 << ScanState.current->data.info.index;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    {
+        u32 bits = host->fragments;
+        bits |= 1 << ScanState.current->data.info.index;
+        host->fragments = bits;
+    }
+#endif
     host->expectedFragments = (1 << ScanState.current->data.info.count) - 1;
 }
 
@@ -282,7 +348,11 @@ static void CopyHostPlayers(int slot)
                     MIi_CpuClear16(zero, &host->members[j], sizeof(struct ScanPlayer));
                 }
             }
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             host->receivedMask &= ~ScanState.current->data.players.changed;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            host->receivedMask = host->receivedMask & ~ScanState.current->data.players.changed;
+        #endif
             Scan.complete &= ~(1 << slot);
         } else {
             volatile u16 zero = 0;
@@ -297,14 +367,22 @@ static void CopyHostPlayers(int slot)
     host->players = ScanState.current->data.players.count;
     host->playerMask = ScanState.current->data.players.mask;
     host->changedMask = ScanState.current->data.players.changed;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     host->receivedMask |= 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    host->receivedMask = host->receivedMask | 1;
+#endif
     for (i = 0; i < 4; i++) {
         const struct ScanPlayer *player = &ScanState.current->data.players.entries[i];
         int id = player->id;
         if (!id)
             continue;
         MIi_CpuCopy16(player, &host->members[id - 1], sizeof(*player));
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         host->receivedMask |= 1 << id;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        host->receivedMask = host->receivedMask | (1 << id);
+    #endif
     }
 }
 

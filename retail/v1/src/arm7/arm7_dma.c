@@ -36,9 +36,16 @@ void Arm7DmaFill16(u32 channel, void *dst, u32 value, u32 size)
         WaitDma(control);
         /* Each channel reads its fill value from a fixed word in ARM7 WRAM.
          * 每个通道在 ARM7 WRAM 中各有一个固定的填充值槽。 */
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         fill = &DMA_FILL[channel];
         *fill = value;
         mask = Arm7DisableIrq();
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        /* V3 also protects the fill slot write. / V3 将填充值写入也纳入中断保护。 */
+        mask = Arm7DisableIrq();
+        fill = &DMA_FILL[channel];
+        *fill = value;
+    #endif
 
         StartDma(channel, fill, dst, DMA_ENABLE | DMA_FIXED | (size >> 1));
         Arm7RestoreIrq(mask);

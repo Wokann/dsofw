@@ -15,10 +15,20 @@ struct BeaconBody {
     u8 elements[];
 };
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+/* Read the length before the cursor. / 先读长度，再读当前位置。 */
+static inline int HasBeaconByte(const volatile u16 *length, const volatile unsigned *index)
+{
+    unsigned limit = *length;
+    return *index < limit;
+}
+#endif
+
 void BuildWlBeacon(void)
 {
     volatile u16 *frame = WL_DEVICE->tx.slots[6].frame;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct BeaconBody *body;
     u8 *p;
     unsigned i;
@@ -26,6 +36,22 @@ void BuildWlBeacon(void)
     u8 *src;
 #define BEACON_LINK (WL_DEVICE->link)
 #define BEACON_SETTINGS (WL_DEVICE->settings)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlSettings *settings = &WL_DEVICE->settings;
+    struct WlLink *link = &WL_DEVICE->link;
+    struct BeaconBody *body;
+    u8 *p;
+    volatile struct {
+        u8 *src;
+        unsigned ssidIndex;
+        unsigned time;
+        unsigned shiftIndex;
+        unsigned gameIndex;
+        u8 *last;
+    } work;
+#define BEACON_LINK (*link)
+#define BEACON_SETTINGS (*settings)
+#endif
 
     frame[0] = 0;
     frame[1] = 0;
@@ -47,11 +73,21 @@ void BuildWlBeacon(void)
         WriteWlByte(p++, 0);
         WriteWlByte(p++, BEACON_LINK.ssidLength);
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         for (i = 0; i < WL_DEVICE->link.ssidLength; i++) {
             WriteWlByte(p, ReadWlByte(WL_DEVICE->link.ssid + i));
             p++;
         }
         WriteWlByte(p + (-1 - i), i);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        for (work.ssidIndex = 0; HasBeaconByte(&link->ssidLength, &work.ssidIndex); work.ssidIndex++) {
+            WriteWlByte(p, ReadWlByte(link->ssid + work.ssidIndex));
+            p++;
+        }
+        int offset = -1;
+        offset -= (int)work.ssidIndex;
+        WriteWlByte(p + offset, work.ssidIndex);
+    #endif
     } else {
         BEACON_LINK.ssidOffset = 0;
     }
@@ -85,6 +121,7 @@ void BuildWlBeacon(void)
         WriteWlByte(p++, 0xff);
         WriteWlByte(p++, 0xff);
     }
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     time = WL_TIME;
     WriteWlByte(p++, time);
     WriteWlByte(p++, time >> 8);
@@ -102,6 +139,24 @@ void BuildWlBeacon(void)
         for (j = 0; j < WL_DEVICE->link.gameInfoSize; j++, last--)
             WriteWlByte(last + 1, ReadWlByte(last));
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    work.time = WL_TIME;
+    WriteWlByte(p++, work.time);
+    WriteWlByte(p++, work.time >> 8);
+    work.src = link->gameInfo;
+    for (work.gameIndex = 0; work.gameIndex < link->gameInfoSize; work.gameIndex++) {
+        WriteWlByte(p, ReadWlByte(work.src));
+        p++;
+        work.src++;
+    }
+    /* Shift backward from the end so the next copy can start on a halfword.
+     * 从末尾向前复制，将缓存右移一字节，以便下次按半字写入。 */
+    if (link->gameInfoFlags) {
+        work.last = link->gameInfo + link->gameInfoSize - 1;
+        for (work.shiftIndex = 0; HasBeaconByte(&link->gameInfoSize, &work.shiftIndex); work.shiftIndex++, work.last--)
+            WriteWlByte(work.last + 1, ReadWlByte(work.last));
+    }
+#endif
 
     if (WL_DEVICE->rxOptions & 4) {
         volatile u16 *guard = (volatile u16 *)(((u32)p + 3) & ~3);
@@ -115,9 +170,18 @@ void BuildWlBeacon(void)
 #undef BEACON_LINK
 #undef BEACON_SETTINGS
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 void UpdateWlBeaconGameInfo(void)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void RefreshWlBeaconGameInfo(void)
+#endif
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define GAME_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define GAME_LINK (*link)
+#endif
     u8 *vendor = (u8 *)(WL_DEVICE->tx.slots[6].frame + 18) + GAME_LINK.vendorOffset;
     unsigned length;
 

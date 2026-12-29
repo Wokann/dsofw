@@ -8,7 +8,12 @@ void CopyWlEventData(const u8 *src, u8 *dst, unsigned size);
 
 int ReportWlBeacon(struct WlRxFrame *frame)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define BEACON_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define BEACON_LINK (*link)
+#endif
     struct DriverBeaconEvent *event = (void *)AllocWlMessage(&WL_DEVICE->buffers.events,
                                                              WL_DEVICE->link.gameInfoSize + sizeof(*event) + 2);
 

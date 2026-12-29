@@ -5,11 +5,13 @@
 #include "dma.h"
 #include "radio.h"
 
-struct ScanResult {
-    struct ScanDescriptor host;
-    struct ScanResponse response;
-    unsigned char reserved[8];
-};
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    struct ScanResult {
+        struct ScanDescriptor host;
+        struct ScanResponse response;
+        unsigned char reserved[8];
+    };
+#endif
 
 struct DownloadSession {
     unsigned char radio[0x1300];
@@ -21,8 +23,13 @@ struct DownloadSession {
     unsigned char sending, started;
     unsigned char reserved1412[6];
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned char status[0x930];
     unsigned char reserved1D48[0xd0];
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned char status[0x934];
+    unsigned char reserved1D4C[0xcc];
+#endif
 
     u16 sendSize, receiveSize;
     DownloadNotification event;
@@ -37,16 +44,26 @@ struct DownloadSession {
     } info;
     unsigned char unknown1E58[0x1ee0 - 0x1e58];
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u16 hostCount;
     u16 playerId;
     int scanning, changeChannel, scanIndex;
     unsigned char reserved1EF0[16];
     struct ScanResult scanResults[HOSTS];
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int scanning, changeChannel;
+    u16 playerId;
+    unsigned char reserved1EEA[0x1f00 - 0x1eea];
+#endif
 };
 
 extern u16 RadioDma;
 static struct DownloadSession *Session;
-static struct ScanParameters ScanParameters __attribute__((aligned(16)));
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    static struct ScanParameters ScanParameters __attribute__((aligned(16)));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    static struct ScanParameters ScanParameters __attribute__((aligned(32)));
+#endif
 const u16 AllHosts[3] = { 0xffff, 0xffff, 0xffff };
 
 void SetScanPeriod(u16 duration);
@@ -116,6 +133,7 @@ static void NotifyDownloadState(void *arg)
     }
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static inline void CacheScanResult(struct DownloadSession *session, struct ScanResponse *reply)
 {
     struct ScanResult *results;
@@ -146,6 +164,7 @@ static inline void CacheScanResult(struct DownloadSession *session, struct ScanR
         session->scanIndex = i;
     }
 }
+#endif
 
 static void ProcessDownloadResponse(void *arg)
 {
@@ -164,6 +183,9 @@ static void ProcessDownloadResponse(void *arg)
             if (reply->result == 0) {
                 session->started = 0;
                 DownloadTransfer->initialized = 0;
+            #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                session->stopping = 0;
+            #endif
                 session->event(17, arg);
             } else {
                 session->stopping = 0;
@@ -205,7 +227,13 @@ static void ProcessDownloadResponse(void *arg)
             case 3:
                 break;
             case 5: {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 CacheScanResult(session, reply);
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                /* V3 consumes the current scan instead of caching one reply per host.
+                 * V3 直接读取本次扫描结果，不再为每台主机另存一份应答。 */
+                InvalidateDataCacheRange(&session->scan, sizeof(session->scan));
+        #endif
                 session->event(4, arg);
                 if (session->scanning) {
                     if (session->changeChannel && !NextScanChannel(&ScanParameters))
@@ -260,7 +288,9 @@ static void ProcessDownloadResponse(void *arg)
                 break;
             }
         } else {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             session->hostCount = 0;
+        #endif
             session->event(11, arg);
         }
         break;
@@ -410,7 +440,9 @@ int StartDownloadSession(void)
     Session->callback = ProcessDownloadResponse;
     Session->scanning = 0;
     Session->changeChannel = 1;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     Session->scanIndex = -1;
+#endif
     InitDownloadScan();
     result = BeginDownloadSession();
     Arm9RestoreIrqMask(mask);
@@ -421,16 +453,30 @@ int FinishDownloadSession(void)
 {
     int result;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!Session->stopping) {
         Session->scanning = 0;
         Session->stopping = 1;
         result = StopRadio(Session->callback);
         return result == 2 ? 0 : result;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (DownloadTransfer && DownloadTransfer->initialized && !Session->stopping) {
+        Session->scanning = 0;
+        Session->stopping = 1;
+        result = StopRadio(Session->callback);
+        if (result == 2)
+            result = 0;
+        if (result)
+            Session->stopping = 0;
+        return result;
+    }
+#endif
 
     return 1;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 void StopDownloadSession(void)
 {
     u32 mask = Arm9DisableIrqReturnPriorMask();
@@ -447,6 +493,28 @@ const struct ScanDescriptor *GetScanResult(int index)
 {
     return &Session->scanResults[index].host;
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+int IsDownloadSessionInactive(void)
+{
+    int inactive = 1;
+    if (DownloadTransfer && DownloadTransfer->initialized)
+        inactive = 0;
+    return inactive ? 1 : 0;
+}
+
+int StopDownloadSession(void)
+{
+    u32 mask = Arm9DisableIrqReturnPriorMask();
+    int result = FinishDownloadSession();
+    Arm9RestoreIrqMask(mask);
+    return result;
+}
+
+const struct ScanDescriptor *GetCurrentScanResult(void)
+{
+    return &Session->scan;
+}
+#endif
 
 void EnableChannelScan(int enabled)
 {

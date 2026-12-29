@@ -8,6 +8,7 @@ void ChangeWlPeerState(unsigned peer, unsigned state);
 
 void AgeWlPeers(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define PEER_DEVICE WL_DEVICE
         struct WlPeer *peer = WL_DEVICE->settings.peers + 1;
         unsigned count = WL_DEVICE->peerCount;
@@ -16,6 +17,14 @@ void AgeWlPeers(void)
 
         if (count <= 1)
             return;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        struct WlDevice *dev = WL_DEVICE;
+    #define PEER_DEVICE dev
+        struct WlPeer *peer = PEER_DEVICE->settings.peers + 1;
+        unsigned seen;
+        unsigned i;
+        unsigned count = PEER_DEVICE->peerCount;
+#endif
 
     seen = 0;
     for (i = 1; i < PEER_DEVICE->settings.peerLimit; i++, peer++) {

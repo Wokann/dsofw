@@ -21,7 +21,11 @@ static void StartList(struct LinkedList *list, void *item)
     node->prev = 0;
     list->head = item;
     list->tail = item;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     list->count++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    list->count = list->count + 1;
+#endif
 }
 
 void AppendListItem(struct LinkedList *list, void *item)
@@ -36,7 +40,11 @@ void AppendListItem(struct LinkedList *list, void *item)
     node->next = 0;
     Node(list, list->tail)->next = item;
     list->tail = item;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     list->count++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    list->count = list->count + 1;
+#endif
 }
 
 void PrependListItem(struct LinkedList *list, void *item)
@@ -51,7 +59,11 @@ void PrependListItem(struct LinkedList *list, void *item)
     node->next = list->head;
     Node(list, list->head)->prev = item;
     list->head = item;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     list->count++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    list->count = list->count + 1;
+#endif
 }
 
 void InsertListItem(struct LinkedList *list, void *before, void *item)
@@ -71,7 +83,11 @@ void InsertListItem(struct LinkedList *list, void *before, void *item)
     node->next = before;
     prev->next = item;
     Node(list, before)->prev = item;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     list->count++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    list->count = list->count + 1;
+#endif
 }
 
 void RemoveListItem(struct LinkedList *list, void *item)
@@ -87,7 +103,11 @@ void RemoveListItem(struct LinkedList *list, void *item)
         Node(list, node->next)->prev = node->prev;
     node->prev = 0;
     node->next = 0;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     list->count--;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    list->count = list->count - 1;
+#endif
 }
 
 void *NextListItem(struct LinkedList *list, void *item)

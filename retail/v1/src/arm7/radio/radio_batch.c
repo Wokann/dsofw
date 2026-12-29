@@ -9,7 +9,11 @@ extern struct DropRequest ParentDrop;
 extern struct ParentSendRequest ParentSend;
 u32 DisableRadioBatchIrq(void);
 void RestoreRadioBatchIrq(u32 mask);
-static u16 UpdateRadioSignalLevel(struct DriverMessage *message, u16 failed, u16 useSendMask);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    static u16 UpdateRadioSignalLevel(struct DriverMessage *message, u16 failed, u16 useSendMask);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    static void RecordBatchSignal(struct DriverMessage *message, u16 failed, u16 useSendMask);
+#endif
 
 void HandleRadioEvent184(struct DriverMessage *message)
 {
@@ -25,16 +29,42 @@ void HandleRadioEvent184(struct DriverMessage *message)
     if (!status->transferring)
         return;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     batch = (void *)status->receive[status->receiveIndex];
     CopyRadioPayload(GetWirelessService()->dma, message->data, batch, status->receiveBytes);
     status->signal = UpdateRadioSignalLevel(message, batch->failed, status->useSendMask);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* V3 reuses the drop request buffer for parent retries.
+     * V3 复用断开请求缓冲区来请求父机重发。 */
+    if (message->data[1]) {
+        ParentDrop.command = 39;
+        ParentDrop.mask = status->lastParentMask;
+        if (!RadioSendMessage(&GetWirelessService()->commands, &ParentDrop, 0)) {
+            struct RadioReply *error = BeginRadioReply();
+            error->command = 0x80;
+            error->result = 8;
+            error->operation = 22;
+            error->error = 39;
+            SendRadioReply(error);
+        }
+        return;
+    }
+    batch = (void *)status->receive[status->receiveIndex];
+    CopyRadioPayload(GetWirelessService()->dma, message->data, batch, status->receiveBytes);
+    RecordBatchSignal(message, batch->failed, status->useSendMask);
+    status->signal = AverageRadioSignalLevel();
+#endif
 
     /* Slots have a fixed stride, independent of payload length. / 槽位间距不随有效载荷长度改变。 */
     frame = (void *)batch->frames;
     for (i = 0; i < batch->count; i++, frame = (void *)((u8 *)frame + batch->stride)) {
         if (frame->size >= 2 && frame->size != 0xffff) {
             frame->size -= 2;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             status->sendMask |= 1 << frame->player;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            status->sendMask = status->sendMask | (1 << frame->player);
+        #endif
             if (frame->size)
                 ReceiveRadioFrame(frame->player, frame->header, frame->payload, frame->size, batch);
         }
@@ -50,6 +80,7 @@ void HandleRadioEvent184(struct DriverMessage *message)
     SendRadioReply(reply);
     WaitForRadioReply();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (message->data[1] && !status->option4) {
         ParentDrop.command = 36;
         ParentDrop.mask = message->data[1];
@@ -66,6 +97,12 @@ void HandleRadioEvent184(struct DriverMessage *message)
     mask = DisableRadioBatchIrq();
     if (!retry)
         status->roundsLeft--;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    status->receiveIndex = status->receiveIndex ^ 1;
+    mask = DisableRadioBatchIrq();
+    if (!retry)
+        status->roundsLeft = status->roundsLeft - 1;
+#endif
 
     more = status->roundsLeft ? 1 : 0;
     RestoreRadioBatchIrq(mask);
@@ -86,6 +123,7 @@ void HandleRadioEvent184(struct DriverMessage *message)
     }
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static u16 UpdateRadioSignalLevel(struct DriverMessage *message, u16 failed, u16 useSendMask)
 {
     int i;
@@ -114,3 +152,28 @@ static u16 UpdateRadioSignalLevel(struct DriverMessage *message, u16 failed, u16
     service->signalIndex = (service->signalIndex + 1) & 15;
     return RadioSignalLevel(service->signalHistory, 16);
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+static void RecordBatchSignal(struct DriverMessage *message, u16 failed, u16 useSendMask)
+{
+    int i;
+    u32 weakest;
+
+    GetWirelessService();
+    weakest = 255;
+    if (failed) {
+        weakest = 4;
+    } else if (message->data[2] < 1) {
+        return;
+    } else {
+        i = 0;
+        u8 *frames = (u8 *)&message->data[5];
+        for (; i < message->data[2]; i++) {
+            struct ChildFrame *frame = (void *)(frames + message->data[3] * i);
+            u8 level = DecodeRadioSignal(frame->quality.bytes.signal);
+            if (level < weakest)
+                weakest = level;
+        }
+    }
+    PushRadioSignal(weakest);
+}
+#endif

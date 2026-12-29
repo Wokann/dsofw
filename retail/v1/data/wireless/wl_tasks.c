@@ -22,6 +22,10 @@ void AgeWlBeacons(void);
 void FlushWlReplies(void);
 void ResumeWlTx(void);
 void ReportWlErrors(void);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void ShutDownWlRadio(void);
+    void ExitWlTaskThread(void);
+#endif
 
 WlTask *const WlTasks[] = {
     RunWlScan,
@@ -46,4 +50,8 @@ WlTask *const WlTasks[] = {
     FlushWlReplies,
     ResumeWlTx,
     ReportWlErrors,
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ShutDownWlRadio,
+    ExitWlTaskThread,
+#endif
 };

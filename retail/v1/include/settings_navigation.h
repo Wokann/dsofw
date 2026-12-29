@@ -13,9 +13,15 @@ enum {
     CALIBRATING, CONFIRM_QUIT, POWER_DOWN
 };
 
-#define ADVANCE(value) ((value)++)
-#define SHIFT_ICON(value, op) ((value) op##= 8)
-#define SHIFT_CURSOR(value, op) SHIFT_ICON(value, op)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define ADVANCE(value) ((value)++)
+    #define SHIFT_ICON(value, op) ((value) op##= 8)
+    #define SHIFT_CURSOR(value, op) SHIFT_ICON(value, op)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define ADVANCE(value) ((value) = (unsigned)(value) + 1)
+    #define SHIFT_ICON(value, op) ((value) = *(volatile short *)&(value) op 8)
+    #define SHIFT_CURSOR(value, op) ((value) = (value) op 8)
+#endif
 
 struct Point {
     short x, y;

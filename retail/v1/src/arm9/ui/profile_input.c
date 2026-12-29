@@ -116,13 +116,21 @@ static void AppendCharacter(u16 ch, struct ProfileInput *input)
     if (input->length == input->capacity)
         DeleteCharacter(input);
     input->text[input->length] = ch;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     input->length++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    input->length = (unsigned)input->length + 1;
+#endif
 }
 
 static void DeleteCharacter(struct ProfileInput *input)
 {
     if (input->length > 0)
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         input->length--;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        input->length = (unsigned)input->length - 1;
+    #endif
     else
         PlayUiSound(SFX_INVALID);
 }

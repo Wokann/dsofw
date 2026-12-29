@@ -1,16 +1,27 @@
 #include "room_network.h"
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 enum { QUEUE_SIZE = 32 };
 #define QueueCapacity(q) QUEUE_SIZE
 
 void InitRoomQueue(struct RoomQueue *queue, u32 stride)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+#define QueueCapacity(q) ((q)->capacity)
+
+void InitRoomQueue(struct RoomQueue *queue, u32 stride, u16 capacity)
+#endif
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     const u16 capacity = QUEUE_SIZE;
+#endif
     if (RoomAlloc)
         queue->data = RoomAlloc(capacity * stride, 4);
     queue->read = 0;
     queue->write = 0;
     queue->stride = stride;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    queue->capacity = capacity;
+#endif
 }
 
 void FreeRoomQueue(struct RoomQueue *queue)
@@ -31,6 +42,9 @@ int PushRoomQueue(struct RoomQueue *queue, const void *src, u32 size)
         return 0;
     }
     MI_CpuCopy8(src, queue->data + queue->stride * queue->write, size);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    CleanDataCacheRange(queue->data + queue->stride * queue->write, size);
+#endif
     queue->write = next;
     Arm9RestoreIrqMask(mask);
     return 1;

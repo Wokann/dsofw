@@ -54,6 +54,7 @@ int SetWlSsidMask(const u16 *mask)
 
 int SetWlShortPreamble(u16 enabled)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (enabled > 1)
         return 5;
     WL_DEVICE->settings.shortPreamble = enabled;
@@ -65,6 +66,21 @@ int SetWlShortPreamble(u16 enabled)
      * 信标能力字段位于 36 字节头部和 10 字节时间字段之后。 */
     if (WL_DEVICE->link.state == WL_ACTIVE && WL_DEVICE->settings.configuredMode == 1)
         WL_DEVICE->tx.slots[6].frame[23] = WL_DEVICE->link.capability;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+
+    if (enabled > 1)
+        return 5;
+    WL_DEVICE->settings.shortPreamble = enabled;
+    if (!enabled)
+        link->capability = link->capability & ~0x20;
+    else
+        link->capability = link->capability | 0x20;
+    /* The beacon capability field follows 36 bytes of headers and the 10-byte timing fields.
+     * 信标能力字段位于 36 字节头部和 10 字节时间字段之后。 */
+    if (link->state == WL_ACTIVE && WL_DEVICE->settings.configuredMode == 1)
+        WL_DEVICE->tx.slots[6].frame[23] = link->capability;
+#endif
 
     if (!enabled)
         WL_PREAMBLE &= ~6;

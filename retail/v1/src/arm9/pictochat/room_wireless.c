@@ -15,15 +15,23 @@ ROOM_STATE volatile int RoomStopTarget;
 ROOM_STATE int RoomStopRequest;
 ROOM_STATE void *(*RoomAlloc)(int, int);
 ROOM_STATE int RoomStopping;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ROOM_STATE struct ChatAddress RoomStationAddress;
+#endif
 
 static void OnRoomStopped(void *arg);
 static void OnRoomEnded(void *arg);
 static void OnRoomStarted(void *arg);
 static int StartRoomRadio(void);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static int StopRoomRadio(void);
 #define ReadRoomState() RoomNetworkState
 #define SetRoomStateIfHealthy(state) (RoomNetworkState = (state))
 #define BeginRoomStop() StopRoomRadio()
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define ReadRoomState GetRoomNetworkState
+    #define BeginRoomStop() StopRoomRadio(OnRoomStopped, 1)
+#endif
 static void ResetRoomRadio(void);
 static void FreeRoomWireless(void);
 static void SuspendRoomRadio(void);
@@ -99,8 +107,10 @@ int ServiceRoomStop(void)
         handled = 1;
         break;
     }
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (handled)
         RoomStopping = 1;
+#endif
     return handled;
 }
 
@@ -149,7 +159,12 @@ void WaitForRoomReady(int allowOff)
         /* Convert ticks to milliseconds before testing the two-second timeout.
          * 先把计时器读数换算为毫秒，超过两秒才请求重置。 */
         if (((GetTick() - start) << 6) / 33514 > 2000 || ReadRoomState() >= ROOM_ERROR) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             RequestRoomReset();
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            RoomStopping = 0;
+            ResetRoomRadio();
+        #endif
             SetRoomStateIfHealthy(ROOM_RESETTING);
             start = GetTick();
         }
@@ -163,21 +178,36 @@ int GetRoomNetworkState(void)
 
 struct RadioStatus *GetRoomRadioStatus(void)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    InvalidateDataCacheRange(RoomWork->status, 0x934);
+#endif
     return RoomWork->status;
 }
 
 const struct ChatAddress *GetStationAddress(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomNetworkState == ROOM_OFF)
         return 0;
     return (const struct ChatAddress *)GetRoomRadioStatus()->localAddress;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_OFF)
+        return 0;
+    return &RoomStationAddress;
+#endif
 }
 
 int GetChatSignalLevel(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!RoomNetworkState || RoomNetworkState >= ROOM_ERROR)
         return 5;
     if ((unsigned)(RoomNetworkState - ROOM_CLIENT) <= ROOM_HOST - ROOM_CLIENT) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!GetRoomNetworkState() || GetRoomNetworkState() >= ROOM_ERROR)
+        return 5;
+    if (GetRoomNetworkState() == ROOM_HOST || GetRoomNetworkState() == ROOM_CLIENT) {
+#endif
         switch (GetConnectionSignal()) {
         case 0: return 0;
         case 1: return 1;
@@ -233,6 +263,11 @@ static void OnRoomStarted(void *arg)
 
     if (!reply->result) {
         SetRoomStateIfHealthy(ROOM_READY);
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        RoomStationAddress.words[0] = GetRoomRadioStatus()->localAddress[0];
+        RoomStationAddress.words[1] = GetRoomRadioStatus()->localAddress[1];
+        RoomStationAddress.words[2] = GetRoomRadioStatus()->localAddress[2];
+    #endif
     } else
         SetRoomStateIfHealthy(ROOM_OFF);
 }
@@ -263,6 +298,7 @@ static void OnRoomEnded(void *arg)
     }
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static int StopRoomRadio(void)
 {
     if (StopRadio(OnRoomStopped) != RADIO_PENDING) {
@@ -271,6 +307,24 @@ static int StopRoomRadio(void)
     }
     return 1;
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void StopRoomRadio(RadioCallback callback, int reset)
+{
+    int result;
+    if (RoomStopping)
+        return;
+    if (reset)
+        SetRoomStateUnlessFailed(ROOM_RESETTING);
+    else if (GetRoomNetworkState() >= ROOM_ERROR)
+        return;
+    result = StopRadio(callback);
+    RoomStopping = 1;
+    if (result != RADIO_PENDING) {
+        SetRoomStateIfHealthy(ROOM_ERROR);
+        RoomStopping = 0;
+    }
+}
+#endif
 
 static void OnRoomStopped(void *arg)
 {
@@ -278,9 +332,15 @@ static void OnRoomStopped(void *arg)
 
     RoomStopRequest = STOP_NONE;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!reply->result) {
         RoomStopRetries = 0;
         RoomStopping = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ClearRoomStopping();
+    if (!reply->result) {
+        RoomStopRetries = 0;
+#endif
 
         SetRoomStateIfHealthy(ROOM_READY);
         if (RoomStopTarget == ROOM_OFF || RoomStopTarget == ROOM_SUSPENDED)
@@ -293,3 +353,27 @@ static void OnRoomStopped(void *arg)
             BeginRoomStop();
     }
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void ClearRoomStopping(void)
+{
+    RoomStopping = 0;
+}
+
+void SetRoomStateIfHealthy(int state)
+{
+    if (RoomNetworkState < ROOM_ERROR)
+        RoomNetworkState = state;
+}
+
+void SetRoomStateUnlessFailed(int state)
+{
+    if (RoomNetworkState != ROOM_FAILED)
+        RoomNetworkState = state;
+}
+
+int HasRoomError(void)
+{
+    return RoomNetworkState >= ROOM_ERROR;
+}
+#endif

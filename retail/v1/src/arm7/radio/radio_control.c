@@ -185,11 +185,17 @@ void HandleRadioReset(struct RadioPacket *packet)
         if (role == 2 || role == 3) {
             SwapRadioAddress(address, state->status->parentAddress);
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             response = DisconnectStation(work, address, 3);
             if (response->result) {
                 ReportResetError(5, response->result);
                 return;
             }
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            /* Continue reset even if the station has already disconnected.
+             * 即使断开请求失败，仍继续执行复位。 */
+            DisconnectStation(work, address, 3);
+        #endif
         }
         /* fall through */
     case 0x20:

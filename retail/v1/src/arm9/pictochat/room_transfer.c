@@ -16,6 +16,12 @@ extern u8 *RequestBuffer;
 extern struct Control *ControlBuffer;
 extern int RoomSendState;
 extern int ControlBusy;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    extern u32 RequestNonce;
+    extern int ControlInFlight;
+    void HaltUntilReset(void);
+    enum { WAIT_CONTROL = 3 };
+#endif
 extern int LastOffset;
 extern int Relaying;
 extern const u8 *RoomSource;
@@ -32,8 +38,16 @@ static void ReceiveFragment(struct PortEvent *event);
 
 static void HandleFinish(struct PortEvent *event, struct Control *msg)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     ControlBusy = 0;
     LastOffset = -1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (ControlInFlight)
+        ControlBusy = WAIT_CONTROL;
+    else
+        ControlBusy = 0;
+    LastOffset = -1;
+#endif
 
     if (ReceiveRoomData && msg->accepted)
         ReceiveRoomData(RoomSender, ReceiveBuffer, ReceiveLength);
@@ -48,9 +62,22 @@ void OnControlPort(void *arg)
 {
     struct PortEvent *event = arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct Control msg;
 
     if (!event->result && event->size) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* V3 copies the control frame twice and dispatches the second copy.
+     * V3 连续读取两次控制帧，按第二份副本分派。 */
+    struct Control first;
+    struct Control msg;
+
+    if (ServiceRoomStop())
+        return;
+    if (!event->result && event->size && event->state == RADIO_RECEIVED)
+        MI_CpuCopy8(event->data, &first, sizeof(first));
+    if (!event->result && event->size && event->state == RADIO_RECEIVED) {
+#endif
         MI_CpuCopy8(event->data, &msg, sizeof(msg));
         switch (msg.command) {
         case REQUEST:
@@ -82,7 +109,14 @@ static void ReceiveFragment(struct PortEvent *event)
                     MI_CpuCopy8(event->data, FragmentBuffer, event->size);
                     QueueRoomSend(DATA_PORT, FragmentBuffer, event->size, TO_ROOM, OnPacketSent);
                 } else {
+                #if FW_REGION == INTL && FW_INTL_VERSION < 3
                     PushRoomQueue(&RelayQueue, event->data, event->size);
+                #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                    if (!PushRoomQueue(&RelayQueue, event->data, event->size)) {
+                        EndRoomHostTransfer();
+                        SetRoomStateIfHealthy(ROOM_ERROR);
+                    }
+                #endif
                 }
             }
         } else {
@@ -107,8 +141,18 @@ static void OnSenderDisconnect(struct PortEvent *event)
     if (RoomSender == event->player) {
         RoomSender = NO_SENDER;
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         ControlBusy = 0;
         LastOffset = -1;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (ControlBusy) {
+            if (ControlInFlight)
+                ControlBusy = WAIT_CONTROL;
+            else
+                ControlBusy = 0;
+        }
+        LastOffset = -1;
+    #endif
 
         ResetRoomQueue(&RelayQueue);
         ProcessRequests();
@@ -119,6 +163,10 @@ void OnDataPort(void *arg)
 {
     struct PortEvent *event = arg;
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (ServiceRoomStop())
+        return;
+#endif
     if (!event->result) {
         switch (event->state) {
         case RADIO_PEER_CONNECTED:
@@ -144,6 +192,7 @@ void RequestTransfer(void)
     msg.length = SendLength;
     msg.nonce = NextRoomRandom();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (GetLocalRoomId()) {
         MI_CpuCopy8(&msg, RequestBuffer, sizeof(msg));
         MI_CpuCopy8(&msg, RequestBuffer + MIRROR_OFFSET, sizeof(msg));
@@ -153,20 +202,51 @@ void RequestTransfer(void)
         if (!ControlBusy)
             ProcessRequests();
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RequestNonce = msg.nonce;
+    if (GetLocalRoomId()) {
+        MI_CpuCopy8(&msg, RequestBuffer, sizeof(msg));
+        QueueRoomSend(CONTROL_PORT, RequestBuffer, sizeof(msg), TO_HOST, OnPacketSent);
+    } else {
+        if (!PushRoomQueue(&RequestQueue, &msg, sizeof(msg))) {
+            EndRoomHostTransfer();
+            SetRoomStateIfHealthy(ROOM_ERROR);
+            return;
+        }
+        if (!ControlBusy)
+            ProcessRequests();
+    }
+#endif
 }
 
 void ProcessRequests(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!RoomQueueEmpty(&RequestQueue)) {
         ControlBusy = 2;
         LastOffset = -1;
         PopRoomQueue(&RequestQueue, ControlBuffer, sizeof(*ControlBuffer));
         MI_CpuCopy8(ControlBuffer, (u8 *)ControlBuffer + MIRROR_OFFSET, sizeof(*ControlBuffer));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u32 mask = Arm9DisableIrqReturnPriorMask();
+
+    if (!RoomQueueEmpty(&RequestQueue) && !ControlBusy) {
+        ControlBusy = 2;
+        LastOffset = -1;
+        if (ControlInFlight)
+            HaltUntilReset();
+        /* Keep the grant buffer until the control port reports completion.
+         * 控制端口回调前不能复用授予帧的缓冲区。 */
+        ControlInFlight = 1;
+        PopRoomQueue(&RequestQueue, ControlBuffer, sizeof(*ControlBuffer));
+        Arm9RestoreIrqMask(mask);
+#endif
 
         ControlBuffer->command = GRANT;
         if (ControlBuffer->sender) {
             u16 bit = 1 << ControlBuffer->sender;
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             if (bit == (GetRoomRadioStatus()->connectedMask & bit)) {
                 RoomSender = ControlBuffer->sender;
                 ReceiveLength = ControlBuffer->length;
@@ -177,6 +257,22 @@ void ProcessRequests(void)
                 ControlBusy = 0;
                 LastOffset = -1;
             }
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (bit == (GetRoomRadioStatus()->sendMask & bit)) {
+                RoomSender = ControlBuffer->sender;
+                ReceiveLength = ControlBuffer->length;
+                QueueRoomSend(CONTROL_PORT, ControlBuffer, sizeof(*ControlBuffer), TO_ROOM, OnPacketSent);
+            } else {
+                ControlInFlight = 0;
+                if (!RoomQueueEmpty(&RequestQueue)) {
+                    ControlBusy = 0;
+                    ProcessRequests();
+                } else {
+                    ControlBusy = 0;
+                    LastOffset = -1;
+                }
+            }
+        #endif
         } else {
             QueueRoomSend(CONTROL_PORT, ControlBuffer, sizeof(*ControlBuffer), TO_ROOM, OnPacketSent);
             if (RoomSendState == REQUESTED) {
@@ -185,6 +281,10 @@ void ProcessRequests(void)
                 SendNextFragment();
             }
         }
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    } else {
+        Arm9RestoreIrqMask(mask);
+#endif
     }
 }
 
@@ -222,7 +322,9 @@ void SendNextFragment(void)
         header.offset = SendOffset;
         MI_CpuCopy8(&header, FragmentBuffer, sizeof(header));
         MI_CpuCopy8(RoomSource + SendOffset, FragmentBuffer + sizeof(header), count);
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         MI_CpuCopy8(FragmentBuffer, FragmentBuffer + MIRROR_OFFSET, count + sizeof(header));
+    #endif
         if (!GetLocalRoomId())
             QueueRoomSend(DATA_PORT, FragmentBuffer, count + sizeof(header), TO_ROOM, OnPacketSent);
         else
@@ -243,7 +345,9 @@ static void OnPacketSent(void *arg)
             if (!RoomQueueEmpty(&RelayQueue)) {
                 Relaying = 1;
                 PopRoomQueue(&RelayQueue, FragmentBuffer, sizeof(header) + FRAGMENT_SIZE);
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 MI_CpuCopy8(FragmentBuffer, FragmentBuffer + MIRROR_OFFSET, sizeof(header) + FRAGMENT_SIZE);
+            #endif
                 MI_CpuCopy8(FragmentBuffer, &header, sizeof(header));
                 QueueRoomSend(DATA_PORT, FragmentBuffer, sizeof(header) + FRAGMENT_SIZE, TO_ROOM, OnPacketSent);
             }
@@ -251,8 +355,16 @@ static void OnPacketSent(void *arg)
             if (ReceiveRoomData)
                 ReceiveRoomData(0, RoomSource, SendLength);
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             ControlBusy = 0;
             RoomSendState = IDLE;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (ControlInFlight)
+                ControlBusy = WAIT_CONTROL;
+            else
+                ControlBusy = 0;
+            RoomSendState = IDLE;
+        #endif
 
             SendLength = 0;
             SendOffset = 0;
@@ -265,5 +377,13 @@ static void OnPacketSent(void *arg)
             }
             SendNextFragment();
         }
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    } else if (event->port == CONTROL_PORT && event->data == ControlBuffer) {
+        ControlInFlight = 0;
+        if (ControlBusy == WAIT_CONTROL && !GetLocalRoomId()) {
+            ControlBusy = 0;
+            ProcessRequests();
+        }
+#endif
     }
 }

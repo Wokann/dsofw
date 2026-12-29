@@ -85,6 +85,9 @@ void InitEditorControls(void)
     LoadSubObjPalette(Palette2, 0, Palette2_End - Palette2);
     LoadSenderPalette(GetUserTheme());
     LoadSubBgPalette(Palette1, 0, Palette1_End - Palette1);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    LoadSubBgPalette(&ChatBackdrop, 0, sizeof(ChatBackdrop));
+#endif
     LoadSubBgPalette(KeyboardThemePalettes[GetUserTheme()], 10 * sizeof(KeyboardThemePalettes[0]),
                      sizeof(KeyboardThemePalettes[0]));
     SUB_BG0 = (SUB_BG0 & 0x43) | 4;
@@ -117,6 +120,9 @@ void InitChatEditor(void)
     LoadSubBg3Tiles(BgTiles1, 0, (unsigned long)AsciiTiles - (unsigned long)BgTiles1);
     FillEditorBackground(ResolveSubBg3TilemapAddress());
     LoadSubBgPalette(Palette1, 0, Palette1_End - Palette1);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    LoadSubBgPalette(&ChatBackdrop, 0, sizeof(ChatBackdrop));
+#endif
 }
 
 void SendChatMessage(struct ChatCanvas *canvas)
@@ -160,25 +166,41 @@ void EraseChatMessage(struct ChatCanvas *canvas)
 
 void SelectPen(struct ChatCanvas *canvas)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     canvas->tool = 2;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    canvas->flags = (canvas->flags & ~0x00F0) | (2 << 4);
+#endif
     PlayUiSound(SFX_SELECT_PEN);
 }
 
 void SelectEraser(struct ChatCanvas *canvas)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     canvas->tool = 3;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    canvas->flags = (canvas->flags & ~0x00F0) | (3 << 4);
+#endif
     PlayUiSound(SFX_SELECT_ERASER);
 }
 
 void UseFinePoint(struct ChatCanvas *canvas)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     canvas->shape = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    canvas->flags = canvas->flags & ~0x000F;
+#endif
     PlayUiSound(SFX_FINE_POINT);
 }
 
 void UseWidePoint(struct ChatCanvas *canvas)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     canvas->shape = 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    canvas->flags = (canvas->flags & ~0x000F) | 1;
+#endif
     PlayUiSound(SFX_WIDE_POINT);
 }
 

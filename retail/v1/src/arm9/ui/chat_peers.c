@@ -394,6 +394,12 @@ void ReplyToNewPeers(void)
 void CheckDepartedPeers(void)
 {
     int i, j;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Keep the peer list while the room is in states 8 through 10.
+     * 房间处于状态 8 至 10 时，暂不按地址表清退成员。 */
+    if ((unsigned)GetRoomNetworkState() - ROOM_SYNCING <= ROOM_SUSPENDED - ROOM_SYNCING - 1)
+        return;
+#endif
     /* Only the address snapshot needs the interrupt lock.
      * 只在复制地址表期间禁用中断。 */
     u32 mask = Arm9DisableIrqReturnPriorMask();

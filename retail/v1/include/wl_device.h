@@ -14,7 +14,11 @@ struct WlQueue {
 };
 
 enum {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_TASK_COUNT = 22,
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    WL_TASK_COUNT = 24,
+#endif
     WL_NO_TASK = 0xffff,
     WL_TASK_IRQ = 0x01000010,
     WL_QUEUE_IRQ = 0x01000000,
@@ -224,6 +228,7 @@ struct WlLink {
     u8 unknown308[8];
     u16 state, field312, mode;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u16 powerSave : 1;
     u16 powerStateBit1 : 1;
     u16 busy : 1;
@@ -232,6 +237,10 @@ struct WlLink {
     u16 repeatTest : 1;
     u16 syncBeacon : 1;
     u16 otherFlags : 9;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u16 powerSave, powerStateBit1, busy, powerOption;
+    u16 testRate, repeatTest, syncBeacon;
+#endif
 
     u16 field318, ssidLength;
     u8 ssid[32], ssidMask[32];
@@ -301,6 +310,14 @@ struct WlRxState {
     u16 deferredResets, rxEnd, pollFlags;
 };
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlPeerState {
+        u16 peerCount;
+        u16 powerSavePeers, txAllowedPeers, inactivePeers;
+        u16 associationCount, associationMask;
+    };
+#endif
+
 struct WlDevice {
     struct WlScheduler scheduler;
     struct WlBuffers buffers;
@@ -323,9 +340,20 @@ struct WlDevice {
     struct WlRxState rx;
     struct WlReassembly fragments[3];
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u16 peerCount;
     u16 powerSavePeers, txAllowedPeers, inactivePeers;
     u16 associationCount, associationMask;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    union {
+        struct WlPeerState peerState;
+        struct {
+            u16 peerCount;
+            u16 powerSavePeers, txAllowedPeers, inactivePeers;
+            u16 associationCount, associationMask;
+        };
+    };
+#endif
 
     /* Same order as the 0x307 reply. / 顺序与 0x307 回复一致。 */
     u32 counters[45];
@@ -336,8 +364,10 @@ struct WlDevice {
     struct TimerAlarm timeout;
     u32 field618;
     u16 rxOptions, flashChannels;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u8 unknown620[0x64c - 0x620];
     struct WlTxHeader txTemplate;
+#endif
 };
 
 #define WL_DEVICE (*(struct WlDevice **)0x0380fff4)
@@ -379,7 +409,12 @@ struct DriverMessage *AllocWlMessage(struct WlQueue *queue, u32 size);
 void SendWlReply(struct WlQueue *queue, struct DriverMessage *message);
 void FlagWlError(u16 flags);
 
-#define WlChannelEnabled(ch) ((1 << (ch)) & WL_DEVICE->settings.enabledChannels)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define WlChannelEnabled(ch) ((1 << (ch)) & WL_DEVICE->settings.enabledChannels)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned WlChannelEnabled(unsigned channel);
+    int WlAddressesEqual(const u16 *a, const u16 *b);
+#endif
 
 unsigned FindWlPeer(const u16 *address);
 unsigned GetOrCreateWlPeer(const u16 *address);

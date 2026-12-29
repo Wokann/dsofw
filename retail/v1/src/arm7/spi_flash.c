@@ -114,6 +114,39 @@ void EraseFlashPage(u32 offset)
     WaitSpi();
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void EraseFlashChip(void)
+{
+    WaitSpi();
+    SPI_CONTROL = FLASH_SELECT;
+    SPI_DATA = 0xc7;
+    WaitSpi();
+}
+
+void ReadFlashId(u8 *id)
+{
+    WaitSpi();
+    SPI_CONTROL = FLASH_HOLD;
+    SPI_DATA = 0x9f;
+    WaitSpi();
+    SPI_DATA = 0;
+    WaitSpi();
+    id[0] = ReadSpiByte();
+    SPI_CONTROL = FLASH_SELECT;
+    SPI_DATA = 0;
+    WaitSpi();
+    id[1] = ReadSpiByte();
+}
+
+void SendFlashFF(void)
+{
+    WaitSpi();
+    SPI_CONTROL = FLASH_SELECT;
+    SPI_DATA = 0xff;
+    WaitSpi();
+}
+#endif
+
 void InitFlashService(void)
 {
     int i;

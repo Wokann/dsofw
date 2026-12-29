@@ -5,6 +5,11 @@
 
 #define CELLS &MenuCells, &CellLayouts.messageEditor
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct TabOffsets { int values[3]; };
+    struct TabOffsets MessageTabOffsets = { { 16, 16, -32 } };
+#endif
+
 static int MessageFirstTile, MessageFrame;
 static struct TouchButtons MessageButtons;
 static struct MessageBox MessageCancelLabel, MessageSaveLabel;
@@ -44,8 +49,15 @@ int UpdateMessageEditor(void)
     if (MessageSavePressed()) {
         BOOT_SHARED->settingsInvalid = 0;
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         MIi_CpuCopy16(GetProfileInputText(), USER_SETTINGS->profile.message.text,
                   sizeof(USER_SETTINGS->profile.message.text));
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        volatile u16 blank = 0;
+        MIi_CpuClear16(blank, USER_SETTINGS->profile.message.text, sizeof(USER_SETTINGS->profile.message.text));
+        unsigned bytes = GetProfileInputLength() * sizeof(u16);
+        MIi_CpuCopy16(GetProfileInputText(), USER_SETTINGS->profile.message.text, bytes);
+    #endif
 
         USER_SETTINGS->profile.message.length = GetProfileInputLength();
         SaveUserSettings(USER_SETTINGS);
@@ -131,11 +143,19 @@ static void MessageDrawEditor(int y)
 
     /* Japanese moves the kana tab above the two Latin tabs.
      * 日文界面把假名页移到两种拉丁字母页之前。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     int japanese[3] = { 16, 16, -32 };
     int other[3];
     int *offsets;
     ZeroBytes(other, sizeof(other));
     offsets = SYSTEM_LANGUAGE == JAPANESE ? japanese : other;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct TabOffsets japanese = MessageTabOffsets;
+    int other[3];
+    int *offsets;
+    ZeroBytes(other, sizeof(other));
+    offsets = SYSTEM_LANGUAGE == JAPANESE ? japanese.values : other;
+#endif
 
     palette = GetChatKeyboardPage() == 0 ? 15 : 2;
     DrawCellPaletteMode(list, CELLS, 33, 0, offsets[0] + y, palette, 1);

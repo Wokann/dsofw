@@ -8,6 +8,7 @@ int DivideWlRxAddress(int address, int unit);
 
 void InitWlRxRing(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     volatile u32 zero = 0;
     ClearWlRxState(zero, &WL_DEVICE->rx.lastPollSequence, sizeof(WL_DEVICE->fragments) + 8);
     WL_RX_CNT = 0x8000;
@@ -41,4 +42,38 @@ void InitWlRxRing(void)
     WL_RX_GAP = 0x5f5e;
     WL_RX_CNT = 0x8001;
     WL_DEVICE->rx.lastPollSequence = 0xffff;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+    struct WlRxState *rx = &WL_DEVICE->rx;
+    u16 start;
+    volatile u32 zero = 0;
+
+    ClearWlRxState(zero, rx, sizeof(*rx) + sizeof(WL_DEVICE->fragments));
+    WL_RX_CNT = 0x8000;
+    /* The start offset is in bytes, both cursors in halfwords. The switch covers modes 0–3.
+     * 起点按字节计，两个游标按半字计。这里按模式 0–3 设置起点。 */
+    switch (WL_DEVICE->link.mode) {
+    case 0:
+        start = 0x794;
+        break;
+    case 1:
+        start = 0x10c4;
+        break;
+    case 2:
+        start = 0xbfc;
+        break;
+    case 3:
+        start = 0x794;
+        break;
+    }
+    WL_RX_BEGIN = WL_RAM_BASE + start;
+    WL_RX_WRITE_ADDR = start >> 1;
+    WL_RX_END = 0x5f60;
+    WL_RX_READ = start >> 1;
+    rx->rxEnd = start >> 1;
+    rx->lastPollSequence = 0xffff;
+    link->rxRingBytes = 0x1f60 - start;
+    WL_RX_GAP = 0x5f5e;
+    WL_RX_CNT = 0x8001;
+#endif
 }

@@ -2,12 +2,20 @@
 #include "arm9/cache.h"
 #include "room_network.h"
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 typedef int ScanResult;
 typedef void JoinResult;
 #define PEER_WAIT_MS 800
 #define CanSelectChannel() ((unsigned)RoomNetworkState <= ROOM_READY)
 #define ScanRoomState() RoomNetworkState
 #define SetRoomStateIfHealthy(state) (RoomNetworkState = (state))
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+typedef void ScanResult;
+typedef int JoinResult;
+#define PEER_WAIT_MS 500
+#define CanSelectChannel() (GetRoomNetworkState() == ROOM_OFF || GetRoomNetworkState() == ROOM_READY)
+#define ScanRoomState GetRoomNetworkState
+#endif
 
 enum { ROOM_SLOTS = 8, SCAN_EMPTY = 4, SCAN_FOUND = 5 };
 
@@ -29,11 +37,13 @@ ROOM_STATE int ScanTimeout;
 ROOM_STATE struct TimerAlarm ScanAlarm;
 ROOM_STATE struct TimerAlarm PeerWaitAlarm;
 
-const struct RadioConfig RoomDefaults = {
-    0, 0, 0, 0, 0,
-    1, 15, 0, 0, 0, 200,
-    { 0 }, 8, 192, 192, { 0 }
-};
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    const struct RadioConfig RoomDefaults = {
+        0, 0, 0, 0, 0,
+        1, 15, 0, 0, 0, 200,
+        { 0 }, 8, 192, 192, { 0 }
+    };
+#endif
 
 static void OnScanEnded(void *arg);
 static ScanResult EndRoomScan(void);
@@ -45,7 +55,9 @@ static void SelectScannedRoom(void);
 static void OnPeerWait(void *arg);
 static void ReadRoomAdvert(struct ScanResponse *response);
 static void PrepareRoomScan(void);
-static int FinishRoomScan(void);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    static int FinishRoomScan(void);
+#endif
 static int AdvanceRoomScan(void);
 static void OnScanTimeout(void *arg);
 static void SetScanChannel(u16 channel);
@@ -161,9 +173,16 @@ int RequestRoomScan(int index, int connect, int host, int timeout)
         FirstScan = 1;
         ScanTimeout = timeout;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
         return StartRoomScan();
     }
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        StartRoomScan();
+    }
+    /* V3 reports failures through the room state. / V3 通过房间状态报告错误。 */
+    return 1;
+#endif
 }
 
 static void OnScanTimeout(void *arg)
@@ -177,16 +196,28 @@ static void OnScanTimeout(void *arg)
 static int AdvanceRoomScan(void)
 {
     if (!FinishScan) {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
         return StartRoomScan();
     }
     if (FinishScan == 1) {
         CancelRoomExpiry(&RoomTables[ScannedRoom]);
         return EndRoomScan();
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        StartRoomScan();
+        return 1;
+    }
+    if (FinishScan == 1) {
+        CancelRoomExpiry(&RoomTables[ScannedRoom]);
+        EndRoomScan();
+        return 1;
+#endif
     }
     return 0;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static
+#endif
 int FinishRoomScan(void)
 {
     FinishScan = 1;
@@ -204,7 +235,11 @@ static void PrepareRoomScan(void)
 #endif
     RoomScanParams->result = RoomScanResult;
     RoomScanParams->channel = ScanChannel;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     RoomScanParams->period = 30;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RoomScanParams->period = 20;
+#endif
     RoomScanParams->bssid[0] = 0xffff;
     RoomScanParams->bssid[1] = 0xffff;
     RoomScanParams->bssid[2] = 0xffff;
@@ -283,13 +318,23 @@ static JoinResult JoinScannedRoom(void)
     if (best) {
         ConnectToRoom(best, 1);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        return 1;
+    }
+    return 0;
+#endif
 }
 
 static int AcceptRoom(struct ScanResponse *response, const struct RoomAdvert *advert)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomScanResult->game.groupLow == RoomDefaults.groupLow &&
         RoomScanResult->game.groupHigh == RoomDefaults.groupHigh &&
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!RoomScanResult->game.groupLow && !RoomScanResult->game.groupHigh &&
+#endif
         advert->room == GetScannedRoom() && advert->version == ROOM_VERSION) {
         if (FilterRoom)
             return FilterRoom(response);
@@ -318,12 +363,20 @@ struct RoomInfo *FindRoomInfo(int index)
 
 static ScanResult StartRoomScan(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     PrepareRoomScan();
     if (RequestScan(OnRoomScan, RoomScanParams) != RADIO_PENDING) {
         SetRoomStateIfHealthy(ROOM_ERROR);
         return 0;
     }
     return 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    PrepareRoomScan();
+    if (RequestScan(OnRoomScan, RoomScanParams) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnRoomScan(void *arg)
@@ -353,9 +406,14 @@ static void OnRoomScan(void *arg)
 
 static ScanResult EndRoomScan(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (EndRadioScan(OnScanEnded) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!HasRoomError() && EndRadioScan(OnScanEnded) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnScanEnded(void *arg)
@@ -365,11 +423,20 @@ static void OnScanEnded(void *arg)
     if (ServiceRoomStop())
         return;
     if (!reply->result) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         SetRoomStateIfHealthy(ROOM_READY);
         if (JoinWhenDone && CountRoomRecords(&RoomTables[ScannedRoom]) > 0)
             JoinScannedRoom();
         else if (HostIfEmpty && CountRoomRecords(&RoomTables[ScannedRoom]) == 0)
             HostRoom(1);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        int joined = 0;
+        SetRoomStateIfHealthy(ROOM_READY);
+        if (JoinWhenDone && CountRoomRecords(&RoomTables[ScannedRoom]) > 0)
+            joined = JoinScannedRoom();
+        if (HostIfEmpty && !joined)
+            HostRoom(1);
+    #endif
     } else {
         SetRoomStateIfHealthy(ROOM_ERROR);
     }

@@ -307,7 +307,12 @@ static void UpdatePreviews(void)
      * 每一列升到指定高度后，才显示该项已确认的内容。 */
     for (i = 0; i < ARRAY_COUNT(Previews); i++) {
         if (Previews[i].active && !PreviewReady(&Previews[i])) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             Previews[i].height += 4;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            struct StepPreview *preview = &Previews[i];
+            preview->height = preview->height + 4;
+        #endif
         }
         if (PreviewReady(&Previews[i])) {
             switch (i + STEP_NAME) {

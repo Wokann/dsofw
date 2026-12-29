@@ -43,6 +43,13 @@ extern volatile int RoomNetworkState;
 void FreeRoomScan(void);
 void InitRoomScan(int rooms, int capacity);
 int ServiceRoomStop(void);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int HasRoomError(void);
+    void SetRoomStateIfHealthy(int state);
+    void SetRoomStateUnlessFailed(int state);
+    void ClearRoomStopping(void);
+    void StopRoomRadio(RadioCallback callback, int reset);
+#endif
 void WaitForRoomReady(int allowOff);
 
 void FreeRoomTable(struct RoomTable *table);
@@ -59,6 +66,9 @@ struct RoomQueue {
     u8 *data;
     u32 stride;
     volatile u16 read, write;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u16 capacity;
+#endif
 };
 
 void ResetRoomQueue(struct RoomQueue *queue);
@@ -66,13 +76,22 @@ int RoomQueueEmpty(struct RoomQueue *queue);
 int PopRoomQueue(struct RoomQueue *queue, void *dst, u32 size);
 int PushRoomQueue(struct RoomQueue *queue, const void *src, u32 size);
 void FreeRoomQueue(struct RoomQueue *queue);
-void InitRoomQueue(struct RoomQueue *queue, u32 stride);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void InitRoomQueue(struct RoomQueue *queue, u32 stride);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void InitRoomQueue(struct RoomQueue *queue, u32 stride, u16 capacity);
+    void EndRoomHostTransfer(void);
+#endif
 
 typedef int (*RoomFilter)(struct ScanResponse *);
 /* From V3, four PictoChat state objects preserve the original BSS order.
  * V3 起按无线、扫描、主机和收发分组定义状态，保持原有 BSS 顺序。 */
-#define ROOM_STATE
-extern const struct RadioConfig RoomDefaults;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define ROOM_STATE
+    extern const struct RadioConfig RoomDefaults;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define ROOM_STATE extern
+#endif
 
 void SetRoomFilter(RoomFilter filter);
 int GetScannedRoom(void);
@@ -84,7 +103,11 @@ void InitRoomConnection(void);
 void FreeRoomConnection(void);
 /* V3 reports asynchronous request errors through the room state.
  * V3 通过房间状态报告异步请求错误。 */
-typedef int RoomRequest;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    typedef int RoomRequest;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    typedef void RoomRequest;
+#endif
 RoomRequest ConnectToRoom(struct RoomInfo *room, int retry);
 RoomRequest HostRoom(int rescan);
 void SetHostChannel(u16 channel);

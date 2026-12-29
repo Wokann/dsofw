@@ -1,3 +1,11 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define EnableWlTxPower EnableWlTxPowerFromState
+    #define PowerDownWlRadio PowerDownWlRadioFromState
+    #define PowerUpWlRadio PowerUpWlRadioFromState
+    #define SetWlPowerForce SetWlPowerForceFromState
+    #define StartWlMaintenance StartWlMaintenanceFromState
+#endif
+
 #include "wl_driver_calls.h"
 #include "wl_alarm.h"
 #include "wl_registers.h"
@@ -12,7 +20,12 @@ void ClearWlAssociationId(void);
 
 void ChangeWlState(u16 state)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define ACTIVE_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define ACTIVE_LINK (*link)
+#endif
 
     if (ACTIVE_LINK.state == state)
         return;
@@ -23,6 +36,9 @@ void ChangeWlState(u16 state)
         PowerDownWlRadio();
         break;
     case WL_IDLE:
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        SetWlPowerForce(0);
+    #endif
         StopWlActivity();
         PowerUpWlRadio();
         break;

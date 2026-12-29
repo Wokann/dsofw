@@ -4,6 +4,9 @@ enum {
     WRITE_ENABLE = 0x20, WRITE_DISABLE, READ_STATUS, READ_DATA,
     WRITE_PAGE = 0x25, ERASE_PAGE = 0x27
 };
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    enum { ERASE_CHIP = 0x2b, READ_ID, SEND_FF };
+#endif
 
 enum { WRITE_IN_PROGRESS = 1, WRITE_ENABLED = 2 };
 
@@ -37,6 +40,9 @@ void ReceiveFlashWord(u32 word)
     command = (FlashWords[0] & 0xff00) >> 8;
 
     switch (command) {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    case READ_ID:
+#endif
     case READ_STATUS:
         buffer = ((FlashWords[0] & 0xffUL) << 24) | (FlashWords[1] << 8) |
                  ((FlashWords[2] & 0xff00UL) >> 8);
@@ -118,6 +124,22 @@ void ExecuteFlashTask(struct SpiTask *task)
         }
         EraseFlashPage(task->args[0]);
         break;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    case ERASE_CHIP:
+        if (!FlashWritable()) {
+            ReplySpi(task->command, BAD_STATE);
+            ReleaseSpi(FLASH_DEVICE);
+            return;
+        }
+        EraseFlashChip();
+        break;
+    case READ_ID:
+        ReadFlashId((u8 *)task->args[2]);
+        break;
+    case SEND_FF:
+        SendFlashFF();
+        break;
+#endif
     default:
         ReleaseSpi(FLASH_DEVICE);
         ReplySpi(task->command, UNKNOWN_COMMAND);

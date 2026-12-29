@@ -20,10 +20,18 @@ static inline struct DriverReply *ExchangeRequest(struct DriverMessage *request,
 {
     /* The reply follows the request payload, measured in halfwords.
      * 回复紧跟请求参数，长度以半字为单位。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct DriverReply *reply = (struct DriverReply *)((u8 *)request
                                 + request->words * sizeof(u16) + sizeof(*request));
 
     reply->operation = request->operation;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    enum { HEADER_WORDS = sizeof(*request) / sizeof(u16) };
+    u16 *base = (u16 *)request + request->words;
+    struct DriverReply *reply = (struct DriverReply *)(base + HEADER_WORDS);
+
+    base[HEADER_WORDS] = request->operation;
+#endif
 
     reply->words = words;
     ExchangeDriverMessage(request);

@@ -1,0 +1,32 @@
+#include "room_network.h"
+
+volatile u16 RoomPlayers __attribute__((aligned(4)));
+u16 AdvertSize __attribute__((aligned(4)));
+volatile u16 RoomSequence __attribute__((aligned(4)));
+volatile u16 LocalRoomId __attribute__((aligned(4)));
+volatile u16 RoomSendSize __attribute__((aligned(4)));
+u16 HostChannel __attribute__((aligned(4)));
+volatile u16 RoomReceiveSize __attribute__((aligned(4)));
+int HostTimeout;
+u8 *RosterBuffer;
+int EndHostRequested;
+int RosterPending;
+int RosterSending;
+void *RoomReceiveBuffer;
+void *RoomSendBuffer;
+u32 RoomSeed;
+int HostAlarmActive;
+struct RadioConfig *HostConfig;
+int LeavingRoom;
+struct RoomAdvert *RoomBroadcast;
+int RetryJoin;
+int RescanAfterHost;
+int RefreshAdvert;
+int Rejoining;
+int StartAfterAdvert;
+int TransferActive;
+u64 HostStart;
+struct TimerAlarm RejoinAlarm;
+struct TimerAlarm HostAlarm;
+struct ChatAddress Roster[16];
+struct ChatAddress Rejoined[16];

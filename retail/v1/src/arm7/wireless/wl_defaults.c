@@ -41,7 +41,9 @@ void InitWlDefaults(void)
     SetWlSsidMask(WlDefaultSsidMask);
     SetWlShortPreamble(1);
     SetWlAuthenticationMode(0);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     SetWlChannel(10, 0);
+#endif
     SetWlRates(WlDefaultRateMasks);
     SetWlClearChannelAssessment(0, 31);
     SetWlLifetime(5);

@@ -1,3 +1,7 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define SetWlTimeoutUs SetWlSlot3Timeout
+#endif
+
 #include "wl_irq.h"
 
 void OnWlSlot3End(int fromIrq)
@@ -24,7 +28,11 @@ void OnWlSlot3End(int fromIrq)
                 mask >>= 1;
             }
             SetWlTimeoutUs((u16)(frame[5] * 4 + (count * (frame[18] + 10) + 192)), WlSlot3Timeout);
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             WL_DEVICE->link.slot3Timeouts++;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            WL_DEVICE->link.slot3Timeouts = 1 + WL_DEVICE->link.slot3Timeouts;
+        #endif
             return;
         }
     }

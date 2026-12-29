@@ -16,11 +16,19 @@
 
 volatile u32 PendingBootState;
 void (*EnterAgbMode)(void);
-u8 EmptyAlarm[4] __attribute__((aligned(4)));
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    u8 EmptyAlarm[4] __attribute__((aligned(4)));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u32 BootSpiLockId;
+    int GetArm7LockId(void);
+#endif
 void (*CardIrqHandler)(void);
 int (*StartCard)(void);
 struct FlashRequest BootRead;
 struct TransferWork Transfer;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u8 EmptyAlarm[4] __attribute__((aligned(4)));
+#endif
 static u8 TransferStack[STACK_SIZE] __attribute__((aligned(4)));
 
 void SetPmicControlBits(u8 mask);
@@ -47,6 +55,9 @@ void RunBootTransferStateMachine(void)
     u32 zero = 0;
 
     Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    NITRO2_REGCNT = 0xffff;
+#endif
     SIOCNT = 0x1000;
     SIODATA32 = 0;
     SIOCNT32 = 0;
@@ -64,6 +75,9 @@ void RunBootTransferStateMachine(void)
     InitSpi(2);
     InitSoundService(3);
     InitRtcService(8);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    BootSpiLockId = GetArm7LockId();
+#endif
     Arm7SetPxiReceiveCallback(2, ReceiveBootRequest);
     Arm7CreateThread(&Transfer.thread, RunTransferRequestServiceLoop, 0,
                      TransferStack + STACK_SIZE, STACK_SIZE, 14);

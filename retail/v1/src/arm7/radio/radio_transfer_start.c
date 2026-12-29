@@ -9,6 +9,11 @@ static void ReportDisconnectError(u16 operation, u16 error);
 /* Command 29 reports a driver error under ID 7.
  * 命令 29 的驱动错误沿用命令号 7 上报。 */
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u32 DisableTransferIrq(void);
+    void RestoreTransferIrq(u32 mask);
+#endif
+
 void HandleRadioStartTransfer(struct RadioPacket *packet)
 {
     struct RadioStatus *status = GetWirelessService()->state->status;
@@ -16,7 +21,13 @@ void HandleRadioStartTransfer(struct RadioPacket *packet)
     u16 length = packet->arguments[1];
     struct RadioReply *reply;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     status->transferring = 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u32 mask;
+
+    status->transferring = 0;
+#endif
 
     status->field0C = 0;
     status->awaitingAck = 0;
@@ -44,6 +55,10 @@ void HandleRadioStartTransfer(struct RadioPacket *packet)
     status->singlePacket = packet->arguments[7] ? 1 : 0;
     status->option3 = packet->arguments[8] ? 1 : 0;
     status->roundsLeft = 0;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    status->lastParentMask = 0;
+    status->lastParentHeader = 0;
+#endif
     status->option4 = packet->arguments[9] ? 1 : 0;
     InitSendQueue();
     ScheduleRadioTransfer();
@@ -51,11 +66,19 @@ void HandleRadioStartTransfer(struct RadioPacket *packet)
         status->state = RADIO_CHILD_TRANSFER;
     else if (status->state == RADIO_PARENT)
         status->state = RADIO_PARENT_TRANSFER;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Publish the active state and reply together. / 在同一临界区内启用传输并应答。 */
+    mask = DisableTransferIrq();
+    status->transferring = 1;
+#endif
     reply = BeginRadioReply();
     reply->command = 14;
     reply->result = RADIO_SUCCESS;
     reply->operation = 10;
     SendRadioReply(reply);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RestoreTransferIrq(mask);
+#endif
 }
 
 void HandleRadioDisconnect(struct RadioPacket *packet)

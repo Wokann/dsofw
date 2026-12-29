@@ -77,7 +77,11 @@ int WlSetPeerLimit(struct DriverMessage *request, struct DriverReply *reply)
     if ((unsigned)WL_DEVICE->link.state > WL_READY)
         return 1;
     /* Include the local slot. / 计入本机使用的槽位。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     request->data[0]++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    request->data[0] = request->data[0] + 1;
+#endif
     if (request->data[0] > WL_DEVICE->settings.peerCapacity)
         return 5;
     WL_DEVICE->settings.peerLimit = request->data[0];

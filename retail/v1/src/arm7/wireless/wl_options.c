@@ -62,6 +62,7 @@ int SetWlRateMode(unsigned mode)
 
 int SetWlPrivacyMode(unsigned mode)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (mode > 3)
         return 5;
     WL_DEVICE->settings.privacyMode = mode;
@@ -74,6 +75,22 @@ int SetWlPrivacyMode(unsigned mode)
     }
     if (WL_DEVICE->link.state == WL_ACTIVE && WL_DEVICE->settings.configuredMode == 1)
         WL_DEVICE->tx.slots[6].frame[23] = WL_DEVICE->link.capability;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+
+    if (mode > 3)
+        return 5;
+    WL_DEVICE->settings.privacyMode = mode;
+    if (mode == 0) {
+        link->capability = link->capability & ~0x10;
+        link->frameControl = link->frameControl & ~0x4000;
+    } else {
+        link->capability = link->capability | 0x10;
+        link->frameControl = link->frameControl | 0x4000;
+    }
+    if (link->state == WL_ACTIVE && mode == 1)
+        WL_DEVICE->tx.slots[6].frame[23] = link->capability;
+#endif
 
     /* Software mode 0 still programs 1 in the hardware field.
      * 软件模式为 0 时，寄存器对应字段仍写入 1。 */

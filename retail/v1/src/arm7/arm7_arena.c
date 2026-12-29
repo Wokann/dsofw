@@ -14,7 +14,11 @@ void Arm7SetArenaHigh(unsigned id, u8 *address);
 u8 *Arm7GetInitialArenaLow(unsigned id);
 u8 *Arm7GetInitialArenaHigh(unsigned id);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static inline
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+static
+#endif
 void InitArena(unsigned id)
 {
     Arm7SetArenaHigh(id, Arm7GetInitialArenaHigh(id));

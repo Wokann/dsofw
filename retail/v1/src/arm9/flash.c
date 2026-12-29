@@ -2,13 +2,21 @@
 #include "arm9/cache.h"
 #include "settings_flash.h"
 
-enum {
-    DONE, SEND_READ, WAIT_READ, SEND_ENABLE, WAIT_ENABLE,
-    SEND_PROGRAM, WAIT_PROGRAM, SEND_STATUS, WAIT_STATUS,
-    CHECK_STATUS, SEND_DISABLE, WAIT_DISABLE
-};
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    enum {
+        DONE, SEND_READ, WAIT_READ, SEND_ENABLE, WAIT_ENABLE,
+        SEND_PROGRAM, WAIT_PROGRAM, SEND_STATUS, WAIT_STATUS,
+        CHECK_STATUS, SEND_DISABLE, WAIT_DISABLE
+    };
 
-static volatile int flashState;
+    static volatile int flashState;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #include "timer.h"
+
+        static volatile u16 flashResult;
+    extern volatile int flashReplyReady;
+
+#endif
 
 enum {
     FLASH_TAG = 4,
@@ -69,6 +77,7 @@ static inline int SendStatus(u32 dst)
     return 1;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 void ReadFlash(u32 offset, u32 size, void *dst)
 {
     flashState = SEND_READ;
@@ -145,3 +154,83 @@ void ReceiveFlashReply(u32 tag, u32 data, int error)
         break;
     }
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+int TransferSettings(int operation, u32 offset, u32 size, void *buffer)
+{
+    enum { PROGRAM_PAGE = 3, CHECK_ENABLE, CHECK_PROGRAM, SEND_FF };
+    enum { BUSY = 1, WRITE_ENABLED = 2, PROGRAM_ERROR = 0x20 };
+    u64 start;
+    int sent = 0;
+    /* Send one request, then advance only after the ARM7 reply.
+     * 发出请求后等待 ARM7 应答，再推进当前操作。 */
+    for (;;) {
+        if (!sent) {
+            flashReplyReady = 0;
+            switch (operation) {
+            case FLASH_READ:
+                sent = SendRead(offset, size, (u32)buffer);
+                break;
+            case FLASH_WRITE:
+                sent = SendPxiWord(FLASH_TAG, FIRST(ENABLE) | LAST(0), 0) >= 0;
+                break;
+            case PROGRAM_PAGE:
+                sent = SendProgram(offset, size, (u32)buffer);
+                start = GetTick();
+                break;
+            case CHECK_ENABLE:
+            case CHECK_PROGRAM:
+                sent = SendStatus((u32)STATUS_BYTE);
+                break;
+            case SEND_FF:
+                sent = SendPxiWord(FLASH_TAG, FIRST(0x2d) | LAST(0), 0) >= 0;
+                break;
+            }
+        } else if (flashReplyReady == 1) {
+            sent = 0;
+            if (flashResult == 0) {
+                switch (operation) {
+                case FLASH_READ:
+                    return 1;
+                case FLASH_WRITE:
+                    operation = CHECK_ENABLE;
+                    break;
+                case PROGRAM_PAGE:
+                    operation = CHECK_PROGRAM;
+                    break;
+                case CHECK_ENABLE:
+                case CHECK_PROGRAM:
+                    InvalidateDataCacheRange(STATUS_BYTE, 1);
+                    if (operation == CHECK_ENABLE) {
+                        if (*STATUS_BYTE & WRITE_ENABLED)
+                            operation = PROGRAM_PAGE;
+                        else
+                            return 0;
+                    } else if (*STATUS_BYTE & BUSY) {
+                        if ((*STATUS_BYTE & PROGRAM_ERROR) ||
+                            (GetTick() - start) * 64 / 33514 > 4000)
+                            operation = SEND_FF;
+                        else
+                            Arm9SwiWaitByLoop(0x4000);
+                    } else {
+                        return 1;
+                    }
+                    break;
+                case SEND_FF:
+                    return 0;
+                }
+            } else {
+                return 0;
+            }
+        }
+    }
+}
+
+void ReceiveFlashReply(u32 tag, u32 data, int error)
+{
+    flashResult = data & 0xff;
+    flashReplyReady = 1;
+    if (error)
+        flashResult = 0xff;
+    (void)flashResult;
+}
+#endif

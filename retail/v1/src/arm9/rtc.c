@@ -34,10 +34,17 @@ struct RtcRequest {
 };
 
 void SetRtcResult(int result, void *arg);
-int EncodeRtcTime(const struct Time *time, u32 *out);
-int EncodeRtcDate(const struct Date *date, u32 *out);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    int EncodeRtcTime(const struct Time *time, u32 *out);
+    int EncodeRtcDate(const struct Date *date, u32 *out);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void EncodeRtcTime(const struct Time *time, u32 *out);
+    void EncodeRtcDate(const struct Date *date, u32 *out);
+#endif
 union AlarmWord EncodeRtcAlarm(const volatile struct Alarm *alarm);
-int IsValidRtcAlarm(const volatile struct Alarm *alarm);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    int IsValidRtcAlarm(const volatile struct Alarm *alarm);
+#endif
 u32 EncodeBcd(u32 value);
 u32 DecodeBcd(u32 value);
 
@@ -179,10 +186,15 @@ int WriteRtcDateTimeAsync(const struct Date *date, const struct Time *time, RtcC
 {
     u32 mask;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!EncodeRtcDate(date, (u32 *)RTC_BUFFER))
         return RTC_INVALID;
     if (!EncodeRtcTime(time, (u32 *)(RTC_BUFFER + 4)))
         return RTC_INVALID;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    EncodeRtcDate(date, (u32 *)RTC_BUFFER);
+    EncodeRtcTime(time, (u32 *)(RTC_BUFFER + 4));
+#endif
 
     mask = Arm9DisableIrqReturnPriorMask();
     if (RtcRequest.busy) {
@@ -246,10 +258,12 @@ int SetRtcAlarmEnabledAsync(int channel, int *enabled, RtcCallback callback, voi
 {
     u32 mask;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (channel >= 2)
         return RTC_INVALID;
     if (*enabled > 1)
         return RTC_INVALID;
+#endif
     mask = Arm9DisableIrqReturnPriorMask();
     if (RtcRequest.busy) {
         Arm9RestoreIrqMask(mask);
@@ -257,6 +271,7 @@ int SetRtcAlarmEnabledAsync(int channel, int *enabled, RtcCallback callback, voi
     }
     RtcRequest.busy = 1;
     Arm9RestoreIrqMask(mask);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     switch (channel) {
     case 0:
         RtcRequest.operation = RTC_SET_ALARM1;
@@ -265,6 +280,13 @@ int SetRtcAlarmEnabledAsync(int channel, int *enabled, RtcCallback callback, voi
         RtcRequest.operation = RTC_SET_ALARM2;
         break;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (channel == 0) {
+        RtcRequest.operation = RTC_SET_ALARM1;
+    } else {
+        RtcRequest.operation = RTC_SET_ALARM2;
+    }
+#endif
     RtcRequest.step = 0;
     RtcRequest.first = enabled;
     RtcRequest.callback = callback;
@@ -287,10 +309,12 @@ int WriteRtcAlarmAsync(int channel, const volatile struct Alarm *alarm, RtcCallb
     u32 mask;
     int sent = 0;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (channel >= 2)
         return RTC_INVALID;
     if (!IsValidRtcAlarm(alarm))
         return RTC_INVALID;
+#endif
     mask = Arm9DisableIrqReturnPriorMask();
     if (RtcRequest.busy) {
         Arm9RestoreIrqMask(mask);
@@ -302,6 +326,7 @@ int WriteRtcAlarmAsync(int channel, const volatile struct Alarm *alarm, RtcCallb
     RtcRequest.callback = callback;
     RtcRequest.arg = arg;
     *(union AlarmWord *)(RTC_BUFFER + 4) = EncodeRtcAlarm(alarm);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     switch (channel) {
     case 0:
         RtcRequest.operation = RTC_WRITE_ALARM1;
@@ -312,6 +337,15 @@ int WriteRtcAlarmAsync(int channel, const volatile struct Alarm *alarm, RtcCallb
         sent = RequestAlarm2Write();
         break;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (channel == 0) {
+        RtcRequest.operation = RTC_WRITE_ALARM1;
+        sent = RequestAlarm1Write();
+    } else {
+        RtcRequest.operation = RTC_WRITE_ALARM2;
+        sent = RequestAlarm2Write();
+    }
+#endif
     if (sent)
         return RTC_OK;
     return RTC_SEND_FAILED;
@@ -403,19 +437,32 @@ void ReceiveRtcReply(u32 tag, u32 data, int error)
             break;
         }
         case RTC_READ_ALARM: {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             struct Alarm *alarm = RtcRequest.first;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            volatile struct Alarm *alarm = RtcRequest.first;
+        #endif
 
             alarm->weekday = RTC_ALARM->fields.weekday;
             alarm->hour = DecodeBcd(RTC_ALARM->fields.hour);
             alarm->minute = DecodeBcd(RTC_ALARM->fields.minute);
             alarm->enabled = 0;
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             if (RTC_ALARM->fields.matchDay)
                 alarm->enabled += 1;
             if (RTC_ALARM->fields.matchHour)
                 alarm->enabled += 2;
             if (RTC_ALARM->fields.matchMinute)
                 alarm->enabled += 4;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (RTC_ALARM->fields.matchDay)
+                alarm->enabled = alarm->enabled + 1;
+            if (RTC_ALARM->fields.matchHour)
+                alarm->enabled = alarm->enabled + 2;
+            if (RTC_ALARM->fields.matchMinute)
+                alarm->enabled = alarm->enabled + 4;
+        #endif
 
             break;
         }
@@ -518,6 +565,7 @@ u32 EncodeBcd(u32 value)
     return result;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 int IsValidRtcAlarm(const volatile struct Alarm *alarm)
 {
     if (alarm->weekday >= 7)
@@ -528,14 +576,17 @@ int IsValidRtcAlarm(const volatile struct Alarm *alarm)
         return 0;
     return !(alarm->enabled & ~7UL);
 }
+#endif
 
 union AlarmWord EncodeRtcAlarm(const volatile struct Alarm *alarm)
 {
     union AlarmWord out;
 
     out.raw = 0;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!IsValidRtcAlarm(alarm))
         return out;
+#endif
     out.fields.weekday = alarm->weekday;
     if (alarm->hour >= 12)
         out.fields.pm = 1;
@@ -550,8 +601,13 @@ union AlarmWord EncodeRtcAlarm(const volatile struct Alarm *alarm)
     return out;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 int EncodeRtcDate(const struct Date *date, u32 *out)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void EncodeRtcDate(const struct Date *date, u32 *out)
+#endif
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (date->year >= 100)
         return 0;
     if (date->month < 1 || date->month > 12)
@@ -560,22 +616,31 @@ int EncodeRtcDate(const struct Date *date, u32 *out)
         return 0;
     if (date->weekday >= 7)
         return 0;
+#endif
 
     *out = EncodeBcd(date->year);
     *out = (*out & ~(31UL << 8)) | ((EncodeBcd(date->month) & 31) << 8);
     *out = (*out & ~(63UL << 16)) | ((EncodeBcd(date->day) & 63) << 16);
     *out = (*out & ~(7UL << 24)) | ((date->weekday & 7UL) << 24);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     return 1;
+#endif
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 int EncodeRtcTime(const struct Time *time, u32 *out)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void EncodeRtcTime(const struct Time *time, u32 *out)
+#endif
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (time->hour >= 24)
         return 0;
     if (time->minute >= 60)
         return 0;
     if (time->second >= 60)
         return 0;
+#endif
 
     if (time->hour >= 12)
         *out |= 0x40;
@@ -584,7 +649,9 @@ int EncodeRtcTime(const struct Time *time, u32 *out)
     *out = (*out & ~63UL) | (EncodeBcd(time->hour) & 63);
     *out = (*out & ~(127UL << 8)) | ((EncodeBcd(time->minute) & 127) << 8);
     *out = (*out & ~(127UL << 16)) | ((EncodeBcd(time->second) & 127) << 16);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     return 1;
+#endif
 }
 
 void SetRtcResult(int result, void *arg)

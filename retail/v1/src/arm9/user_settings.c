@@ -8,13 +8,23 @@
 #define NO_COPY 0xff
 
 static u16 activeCopy = NO_COPY;
-static u16 nextSequence;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    static u16 nextSequence;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        static u16 nextSequence __attribute__((aligned(4)));
+    volatile int flashReplyReady;
+    void Arm9SwiWaitByLoop(u32 count);
+#endif
 
 void CleanAndInvalidateDataCacheRange(const void *addr, u32 size);
 void Arm9SwiCpuSet(const void *src, void *dst, u32 mode);
 u32 Arm9SwiGetCrc16(u32 seed, const void *src, u32 size);
 int SelectValidUserSettingsCopy(const struct SettingsRecord *copies);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static void SanitizeUserSettings(struct UserSettings *settings);
+#elif FW_REGION == INTL && FW_INTL_VERSION >= 3
+static int ValidSettingsFields(const struct UserSettings *settings);
+#endif
 
 static inline u8 NextSequence(u16 sequence)
 {
@@ -26,10 +36,17 @@ int LoadAndSelectUserSettings(struct UserSettings *settings)
     int failed = 0;
     struct SettingsRecord *copies = SettingsBuffer;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     Arm9SetPxiReceiveCallback(4, ReceiveFlashReply);
     ReadFlash(SETTINGS_OFFSET, sizeof(*copies), copies);
     ReadFlash(SETTINGS_OFFSET + PAGE_SIZE, sizeof(*copies), &SettingsBuffer[1]);
     InvalidateDataCacheRange(copies, sizeof(SettingsBuffer));
+#elif FW_REGION == INTL && FW_INTL_VERSION >= 3
+    Arm9SetPxiReceiveCallback(4, ReceiveFlashReply);
+    while (!TransferSettings(FLASH_READ, SETTINGS_OFFSET, sizeof(*copies), copies)) {}
+    while (!TransferSettings(FLASH_READ, SETTINGS_OFFSET + PAGE_SIZE, sizeof(*copies), &copies[1])) {}
+    InvalidateDataCacheRange(copies, sizeof(SettingsBuffer));
+#endif
 
     if (SelectValidUserSettingsCopy(copies)) {
         failed = 1;
@@ -39,12 +56,15 @@ int LoadAndSelectUserSettings(struct UserSettings *settings)
         nextSequence = NextSequence(copy->sequence);
         if (settings) {
             Arm9SwiCpuSet(copy, settings, sizeof(*settings) / 2);
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             SanitizeUserSettings(settings);
+        #endif
         }
     }
     return failed;
 }
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
 static void SanitizeUserSettings(struct UserSettings *settings)
 {
     if (settings->profile.birthday.month > 12 || settings->profile.birthday.day > 31) {
@@ -62,12 +82,35 @@ static void SanitizeUserSettings(struct UserSettings *settings)
     if (settings->language >= (unsigned)LANGUAGE_COUNT)
         settings->language = ENGLISH;
 }
+    #elif FW_INTL_VERSION >= 3
+/* Reject the record before comparing sequence numbers.
+ * 比较更新计数前，先排除字段异常的副本。 */
+static int ValidSettingsFields(const struct UserSettings *settings)
+{
+    if (settings->option13 && settings->language >= (unsigned)LANGUAGE_COUNT)
+        return 0;
+    if (settings->option10 &&
+        (settings->profile.birthday.month > 12 || settings->profile.birthday.day > 31))
+        return 0;
+    if (settings->option15 && settings->profile.name.length > 10)
+        return 0;
+    if (settings->profile.message.length > 26)
+        return 0;
+    if (settings->alarm.hour > 23 || settings->alarm.minute > 59)
+        return 0;
+    return 1;
+}
+    #endif
 
 void SaveUserSettings(struct UserSettings *settings)
 {
     struct SettingsRecord *copy = SettingsBuffer;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u32 offset;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int attempts;
+#endif
 
     if (activeCopy == NO_COPY && LoadAndSelectUserSettings(0))
         activeCopy = 0;
@@ -79,10 +122,21 @@ void SaveUserSettings(struct UserSettings *settings)
     copy->sequence = nextSequence;
     nextSequence = NextSequence(nextSequence);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     activeCopy ^= 1;
     offset = SETTINGS_OFFSET + activeCopy * PAGE_SIZE;
     CleanAndInvalidateDataCacheRange(copy, sizeof(*copy));
     WriteFlash(offset, sizeof(*copy), copy);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    CleanAndInvalidateDataCacheRange(copy, sizeof(*copy));
+    attempts = 8;
+    while (attempts--) {
+        activeCopy ^= 1;
+        if (TransferSettings(FLASH_WRITE, SETTINGS_OFFSET + activeCopy * PAGE_SIZE, sizeof(*copy), copy))
+            break;
+        Arm9SwiWaitByLoop(0x4000);
+    }
+#endif
 }
 
 int SelectValidUserSettingsCopy(const struct SettingsRecord *copies)
@@ -95,6 +149,10 @@ int SelectValidUserSettingsCopy(const struct SettingsRecord *copies)
         u32 crc = Arm9SwiGetCrc16(0xffff, copy, sizeof(copy->settings));
         if (crc == copy->crc &&
             copy->sequence < 128 && copy->settings.version == SETTINGS_VERSION) {
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (!ValidSettingsFields(&copy->settings))
+                continue;
+        #endif
             valid |= 1 << i;
         }
     }

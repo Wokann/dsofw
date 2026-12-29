@@ -4,7 +4,12 @@ void CopyInitialWlGameInfo(const u16 *src, void *dst, u32 size);
 
 int InitWlGameInfo(u16 size, const u16 *info)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define GAME_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define GAME_LINK (*link)
+#endif
     if (size > 128)
         return 4;
     /* The halfword copier rounds size + 1 up to an even count.

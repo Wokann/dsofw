@@ -20,11 +20,19 @@ int WlCommand102(struct DriverMessage *request, struct DriverReply *reply)
 {
     struct WlPollRequest *poll = (struct WlPollRequest *)request;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlTransmit *tx = &WL_DEVICE->tx;
 #define pollLink (&WL_DEVICE->link)
 #define pollConfig (&WL_DEVICE->settings)
 #define pollBuffers (&WL_DEVICE->buffers)
 #define pollOptions (WL_DEVICE->rxOptions)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *pollLink = &WL_DEVICE->link;
+    struct WlSettings *pollConfig = &WL_DEVICE->settings;
+    struct WlBuffers *pollBuffers = &WL_DEVICE->buffers;
+    struct WlTransmit *tx = &WL_DEVICE->tx;
+    unsigned pollOptions = WL_DEVICE->rxOptions;
+#endif
     volatile u16 *frame;
     unsigned stride, sequence, count;
     unsigned copy = 1;
@@ -64,6 +72,7 @@ int WlCommand102(struct DriverMessage *request, struct DriverReply *reply)
     tx->pollReplyTime = poll->replyTime;
     /* Bit 15 selects a time interval instead of a reply size in bytes.
      * 最高位置位时，参数给出应答时间，否则给出应答字节数。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     stride = poll->replyTime;
     if (stride & 0x8000) {
         poll->replyTime &= 0x7fff;
@@ -85,6 +94,29 @@ int WlCommand102(struct DriverMessage *request, struct DriverReply *reply)
             frame[7] = 234;
         }
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (poll->replyTime & 0x8000) {
+        poll->replyTime = poll->replyTime & 0x7fff;
+        stride = ((unsigned)poll->replyTime - 208) / 4;
+        frame[7] = 234;
+        if (stride > 0x10000)
+            return 5;
+    } else {
+        unsigned extraBytes, extraTime, extraDuration;
+        if (pollOptions & 2) {
+            extraBytes = 1;
+            extraTime = 2;
+            extraDuration = 6;
+        } else {
+            extraDuration = extraTime = extraBytes = 0;
+        }
+        stride = poll->replyTime + extraBytes;
+        if (stride > WL_POLL_MAX_DATA + 2 + extraBytes)
+            return 5;
+        poll->replyTime = stride * 4 + 208 + extraTime;
+        frame[7] = 234 + extraDuration;
+    }
+#endif
 
     /* Round the record header and payload up to an even byte count.
      * 记录头加正文，向上对齐到半字。 */
@@ -96,7 +128,11 @@ int WlCommand102(struct DriverMessage *request, struct DriverReply *reply)
     if (!tx->reply)
         return 8;
     tx->slots[3].active = 1;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     tx->slots[3].starts++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    tx->slots[3].starts = tx->slots[3].starts + 1;
+#endif
     tx->pollDeadline = poll->deadline;
     tx->replyMask = poll->peers;
     tx->receivedMask = 0;
@@ -108,7 +144,11 @@ int WlCommand102(struct DriverMessage *request, struct DriverReply *reply)
     frame[4] = 20;
     frame[5] = poll->length + 34;
     frame[6] = 0x228;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     frame[7] += (poll->replyTime + 10) * count;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    frame[7] = frame[7] + (poll->replyTime + 10) * count;
+#endif
     CopyWlAddressTriple((u16 *)(frame + 8), WlMulticastAddress00, pollLink->bssid, pollConfig->address);
     if ((poll->flags & 0x8000) && frame[17] != 0xffff)
         sequence = 0x4000;
@@ -168,7 +208,11 @@ int WlCommand102(struct DriverMessage *request, struct DriverReply *reply)
             UnlockWlLateCommand(prior);
             FreeWlMessage(&pollBuffers->events, &tx->reply->message);
             tx->slots[3].active = 0;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             tx->slots[3].starts--;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            tx->slots[3].starts = tx->slots[3].starts - 1;
+        #endif
             return 5;
         }
     }

@@ -17,11 +17,18 @@ void InitWlPeer(unsigned index, const u16 *address)
     ClearWlPeer(zero, peer, sizeof(*peer) - sizeof(u16));
     SetWlPeerPowerSave((u16)index, 0);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->txAllowedPeers |= 1u << index;
     CopyWlAddress(peer->address, address);
     peer->lastSequence = 0xffff;
     peer->supportedRates = WL_DEVICE->link.rates.supported;
     peer->txRate = WL_DEVICE->link.defaultTxRate;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ResumeWlPeerTx(index);
+    CopyWlAddress(peer->address, address);
+    peer->lastSequence = 0xffff;
+    peer->supportedRates = WL_DEVICE->link.rates.supported;
+#endif
 
     peer->lifetime = peer->lifetimeLimit;
     ChangeWlPeerState((u16)(unsigned)index, WL_READY);

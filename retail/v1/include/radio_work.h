@@ -34,6 +34,11 @@ struct RadioStatus {
     u16 wirelessId, rfType, basebandReg0, configCrc;
     u16 lastRound, childSendPending, frequency, roundsLeft;
     u16 field40;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Command 39 uses the mask and header saved by SendParentRadioData.
+     * 命令 39 复用父机发送时保存的接收掩码和帧头。 */
+    u16 lastParentMask, lastParentHeader;
+#endif
     u16 receiveIndex, field44, receiveBytes;
     unsigned char *receive[2];
     void *send;
@@ -78,7 +83,11 @@ struct RadioStatus {
     int sending;
 };
 
-enum { RADIO_CALLBACK_COUNT = 37 };
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    enum { RADIO_CALLBACK_COUNT = 37 };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    enum { RADIO_CALLBACK_COUNT = 38 };
+#endif
 
 struct RadioWork {
     unsigned char *system;

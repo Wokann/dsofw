@@ -4,6 +4,7 @@ void InitWlPeer(unsigned peer, const u16 *address);
 
 unsigned FindWlPeer(const u16 *address)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u16 first;
     struct WlPeer *peer;
     unsigned i;
@@ -30,12 +31,33 @@ unsigned FindWlPeer(const u16 *address)
             }
         }
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlPeer *peer;
+    unsigned i;
+
+    if (address[0] & 1)
+        return 0;
+    i = 1;
+    if (WL_DEVICE->peerCount > 1) {
+        peer = WL_DEVICE->settings.peers + 1;
+        unsigned seen = 0;
+        for (; i < WL_DEVICE->settings.peerLimit; i++, peer++) {
+            if (peer->state) {
+                if (WlAddressesEqual(peer->address, address))
+                    return i;
+                if (++seen >= WL_DEVICE->peerCount)
+                    break;
+            }
+        }
+    }
+#endif
 
     return 0xff;
 }
 
 unsigned GetOrCreateWlPeer(const u16 *address)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlPeer *peer;
     unsigned i;
     unsigned freeSlot;
@@ -88,6 +110,50 @@ unsigned GetOrCreateWlPeer(const u16 *address)
         if (!i)
             return 0xff;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlSettings *settings = &WL_DEVICE->settings;
+    struct WlPeer *peer;
+    unsigned i, freeSlot, seen, shortest;
+
+    if (address[0] & 1)
+        return 0;
+    i = 1;
+    if (WL_DEVICE->peerCount > 1) {
+        peer = settings->peers + 1;
+        freeSlot = 0;
+        seen = 0;
+        for (; i < settings->peerLimit; i++, peer++) {
+            if (peer->state) {
+                if (WlAddressesEqual(peer->address, address))
+                    return i;
+                if (++seen >= WL_DEVICE->peerCount)
+                    break;
+            } else if (!freeSlot) {
+                freeSlot = i;
+            }
+        }
+        if (freeSlot)
+            i = freeSlot;
+    }
+    /* Replace the eligible peer with the shortest lifetime. / 优先替换剩余寿命最短的空闲对端。 */
+    if (i >= WL_DEVICE->settings.peerLimit) {
+        unsigned capacity;
+
+        peer = settings->peers;
+        shortest = 0x10000;
+        seen = 1;
+        i = 0;
+        capacity = settings->peerLimit;
+        for (; seen < capacity; seen++) {
+            if (peer[seen].state < 0x30 && !peer[seen].queued && shortest > peer[seen].lifetime) {
+                shortest = peer[seen].lifetime;
+                i = seen;
+            }
+        }
+        if (!i)
+            return 0xff;
+    }
+#endif
 
     InitWlPeer(i, address);
     return i;

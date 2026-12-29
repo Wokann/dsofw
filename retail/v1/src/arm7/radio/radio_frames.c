@@ -53,6 +53,10 @@ int FinishRadioSend(int failed, u16 failedMask)
                     event->result = RADIO_SUCCESS;
                     entry->receivers = 0;
                 } else if (failed || (failedMask & entry->receivers)) {
+                #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                    if (!failed)
+                        entry->receivers &= failedMask & (u16)connected;
+                #endif
                     event->result = 15;
                 } else {
                     event->result = RADIO_SUCCESS;
@@ -98,22 +102,36 @@ void ReceiveRadioFrame(u16 player, u16 firstHeader, unsigned char *data, int rem
     unsigned char *payload;
     u16 port;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u16 *sequences;
 
     if (!remaining || (u32)remaining > status->receiveSize || player == status->playerId)
         return;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!remaining || (u32)remaining > status->receiveSize || player == status->playerId)
+        return;
+    if (player >= 16)
+        return;
+#endif
 
     first = 1;
     if (remaining & 1)
         return;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     sequences = status->sequences[player];
     while (remaining > 0) {
         u16 sequence = 0xffff;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    while (remaining > 0) {
+#endif
         u16 *header;
         u16 flags;
         int size, directed, sequenced, total;
         unsigned char *extra;
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        u16 sequence = 0xffff;
+    #endif
 
         /* Only the first header is passed separately. / 只有首个包头由驱动单独传入。 */
         if (first == 1) {
@@ -137,15 +155,29 @@ void ReceiveRadioFrame(u16 player, u16 firstHeader, unsigned char *data, int rem
         extra = data + size;
         data += total;
         if (sequenced == 1) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             u16 *last = &sequences[port & 7];
             sequence = *(u16 *)extra;
             extra += 2;
             /* Bit zero marks an uninitialised sequence. / 最低位为 1 表示尚未记录序号。 */
             if (*last & 1) {
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            u16 *last = &status->sequences[player][port & 7];
+            int previous = *last;
+            sequence = *(u16 *)extra;
+            extra += 2;
+            /* Bit zero marks an uninitialised sequence. / 最低位为 1 表示尚未记录序号。 */
+            if (previous & 1) {
+        #endif
                 *last = sequence << 1;
             } else {
                 sequence <<= 1;
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 if (*last == sequence)
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                /* Ignore duplicates and recent older frames. / 略过重复帧和近期旧帧。 */
+                if ((u16)(previous - sequence) < 128)
+            #endif
                     continue;
                 *last = sequence;
             }

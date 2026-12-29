@@ -5,7 +5,11 @@ struct FrameHeap *InitFrameHeap(struct FrameHeap *heap, void *end, u16 flags)
     struct FrameState *state = &heap->state;
 
     RegisterHeap(&heap->header, FRAME_SIGNATURE, state + 1, end, flags);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     state->head = heap->header.start;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    heap->state.head = heap->header.start;
+#endif
     state->tail = heap->header.end;
     state->mark = 0;
     return heap;

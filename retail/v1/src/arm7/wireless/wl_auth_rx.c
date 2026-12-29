@@ -6,6 +6,7 @@
 void CopyWlAuthBody(const void *src, void *dst, u32 bytes);
 u8 ReadWlByte(const u8 *address);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 #define AUTH_MLME WL_DEVICE->management.mlme
 #define AUTH_MODE WL_DEVICE->link.mode
 #define GetWlPeerState(i) WL_DEVICE->settings.peers[i].state
@@ -13,6 +14,10 @@ u8 ReadWlByte(const u8 *address);
 #define SetWlPeerChallenge(i, value) (WL_DEVICE->settings.peers[i].challengeSeed = (value))
 #define WlAddressesEqual(a, b) \
     ((a)[2] == (b)[2] && (a)[1] == (b)[1] && (a)[0] == (b)[0])
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define AUTH_MLME (*mlme)
+    #define AUTH_MODE link->mode
+#endif
 
 static inline void FinishWlAuthentication(const struct WlAuthBody *auth, struct WlMlmeWork *mlme)
 {
@@ -31,7 +36,12 @@ static inline void FinishWlAuthentication(const struct WlAuthBody *auth, struct 
 
 void ReceiveWlAuthentication(struct WlRxFrame *frame)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlMlmeWork *mlme = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+    struct WlMlmeWork *mlme = &WL_DEVICE->management.mlme;
+#endif
     struct WlAuthBody *auth = (struct WlAuthBody *)frame->rx.data;
     int respond;
     u16 sequence;
@@ -122,8 +132,13 @@ void ReceiveWlAuthentication(struct WlRxFrame *frame)
                         respond = 1;
                         SetWlPeerChallenge(peer, 0);
                     } else {
+                    #if FW_REGION == INTL && FW_INTL_VERSION < 3
                         status = 0;
                         SetWlPeerChallenge(peer, 0);
+                    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                        SetWlPeerChallenge(peer, 0);
+                        status = 0;
+                    #endif
 
                         respond = 1;
                     }

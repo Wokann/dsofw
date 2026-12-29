@@ -17,6 +17,7 @@ static inline void WaitDma(volatile u32 *control)
     }
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 void DmaFill32(u32 channel, void *dst, u32 value, u32 size)
 {
     if (size) {
@@ -30,6 +31,7 @@ void DmaFill32(u32 channel, void *dst, u32 value, u32 size)
         WaitDma(control);
     }
 }
+#endif
 
 void DmaCopy32(u32 channel, const void *src, void *dst, u32 size)
 {
@@ -57,6 +59,7 @@ void StopDma(u32 channel)
 {
     u32 mask = Arm9DisableIrqReturnPriorMask();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     volatile unsigned short *high = (volatile unsigned short *)DMA_BASE + (channel * 6 + 5);
 
     /* Clear timing and repeat before disabling the channel. / 先清除触发时机和重复位，再停用通道。 */
@@ -64,6 +67,13 @@ void StopDma(u32 channel)
     *high &= ~0x8000;
     (void)*high;
     (void)*high;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u32 offset = (channel * 6 + 5) * sizeof(unsigned short);
+    DMA_HIGH(offset) = DMA_HIGH(offset) & ~0x3a00;
+    DMA_HIGH(offset) = DMA_HIGH(offset) & ~0x8000;
+    (void)DMA_HIGH(offset);
+    (void)DMA_HIGH(offset);
+#endif
 
     Arm9RestoreIrqMask(mask);
 }

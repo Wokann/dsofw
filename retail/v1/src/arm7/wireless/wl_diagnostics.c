@@ -14,6 +14,14 @@ void ReadWlRxData(u16 *dst, const volatile u16 *src, u32 bytes);
 void SetWlIrqHandler(u32 mask, void (*handler)(void));
 int TestWlDmaBuffer(u16 *buffer, u32 bytes);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void UninstallWlIrq(void)
+{
+    DisableWlIrqs(WL_QUEUE_IRQ);
+    SetWlIrqHandler(WL_QUEUE_IRQ, 0);
+}
+#endif
+
 static inline void CheckRegisterPattern(u32 *errors, u16 *value)
 {
     u32 i;
@@ -32,9 +40,15 @@ static inline void CheckRegisterPattern(u32 *errors, u16 *value)
 
 void TestWlRegisters(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u32 errors = 0;
     u16 value;
     u32 i;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u16 value;
+    u32 i;
+    u32 errors = 0;
+#endif
 
     for (i = 0, value = 0x1234; i < 5; i++) {
         WL_REGISTER(WlTestRegisters[i].offset) = WlTestRegisters[i].mask & value;

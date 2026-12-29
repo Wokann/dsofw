@@ -17,14 +17,24 @@ void HandleRadioEvent182(struct DriverMessage *message)
     int delay;
     int finish, check;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     status->signal = RecordRadioSignal(message);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    frame = (void *)message->data;
+    PushRadioSignal(DecodeRadioSignal(frame->quality.bytes.signal));
+    status->signal = AverageRadioSignalLevel();
+#endif
 
     if (!status->transferring)
         return;
     if (status->childSendPending == 1)
         status->childSendPending = 0;
     pending = status->finishSend;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     status->receiveIndex ^= 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    status->receiveIndex = status->receiveIndex ^ 1;
+#endif
     frame = (void *)status->receive[status->receiveIndex];
     CopyRadioPayload(GetWirelessService()->dma, message->data, frame, status->receiveBytes);
 
@@ -69,7 +79,11 @@ void HandleRadioEvent182(struct DriverMessage *message)
     SwapRadioAddress(frame->destination, &message->data[12]);
     SwapRadioAddress(frame->destination, &message->data[15]);
     if (frame->size >= 2) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         frame->size -= 2;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        frame->size = frame->size - 2;
+    #endif
         status->lastRound = (frame->header & 0x8000) ? 1 : 0;
         reply = BeginRadioReply();
         reply->command = 14;

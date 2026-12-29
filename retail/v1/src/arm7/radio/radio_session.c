@@ -16,7 +16,9 @@ void HandleRadioScan(struct RadioPacket *packet)
     u8 channels[16];
     u16 bssid[3];
     volatile u16 wildcard;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u8 sample;
+#endif
     struct ScanRequest *request = (struct ScanRequest *)packet;
     struct WirelessService *service = GetWirelessService();
     struct WirelessState *state = service->state;
@@ -100,8 +102,12 @@ void HandleRadioScan(struct RadioPacket *packet)
         reply->result = RADIO_SUCCESS;
         reply->state = 5;
         reply->channel = scan->header.channel;
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         sample = DecodeRadioSignal(scan->header.signal);
         reply->signal = RadioSignalLevel(&sample, 1);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        reply->signal = ClassifyRadioSignal(DecodeRadioSignal(scan->header.signal));
+    #endif
         reply->ssidLength = scan->header.ssidLength;
         SwapRadioAddress(reply->bssid, scan->header.bssid);
         CopyRadioPayload(service->dma, scan->header.ssid, reply->ssid, sizeof(reply->ssid));
@@ -147,8 +153,13 @@ void HandleRadioEndParent(struct RadioPacket *packet)
             /* Clear both masks even if the peer is gone. / 断开失败时也要清除两个掩码。 */
             DisconnectStation(work, address, 3);
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             state->status->connectedMask &= ~(1 << i);
             state->status->sendMask &= ~(1 << i);
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            state->status->connectedMask = state->status->connectedMask & ~(1 << i);
+            state->status->sendMask = state->status->sendMask & ~(1 << i);
+        #endif
         }
     }
     response = DriverCommand00(work, 1);

@@ -10,7 +10,11 @@ int RemoveWlMessage(struct WlQueue *queue, struct DriverMessage *message)
     if (message->header.link.queue != queue->id)
         return 2;
     mask = DisableWlIrqs(WL_QUEUE_IRQ);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     queue->count--;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    queue->count = queue->count - 1;
+#endif
     if (!queue->count) {
         queue->first = NO_MESSAGE;
         queue->last = NO_MESSAGE;

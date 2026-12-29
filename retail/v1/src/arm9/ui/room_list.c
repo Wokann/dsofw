@@ -124,7 +124,9 @@ void InitRoomList(void)
     ResetTouchButtons(&RoomMenu.buttons);
     ClearRoomCursor(&RoomMenu.cursor);
     RoomMenu.dialog = ROOM_LIST;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     UpdateChatHistory();
+#endif
 }
 
 void PromptRoomReturn(void)
@@ -192,6 +194,9 @@ int UpdateRoomList(void)
     if (RoomMenu.confirmed && GetRoomNetworkState() >= ROOM_READY) {
         PlayUiSound(SFX_CONFIRM);
         *GetRoomSelection() = RoomMenu.selection;
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        FinishRoomScan();
+    #endif
         BeginRoomConnection(RoomMenu.selection, 0);
         RoomMenu.frame = 0;
         return 2;
@@ -227,8 +232,14 @@ void UpdateRoomCounts(void)
     int i;
     u16 text[8];
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (GetRoomNetworkState() != ROOM_READY || ++RoomMenu.timer != 200)
         return;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() != ROOM_READY)
+        return;
+    RoomMenu.timer++;
+#endif
 
     /* Poll one room at a time, then refresh the counts for all four.
      * 每次轮询一个房间，随后刷新四行人数。 */
@@ -398,6 +409,9 @@ void HandleRoomDialog(void)
             RoomMenu.dialog = ROOM_LIST;
             CloseDialog();
             ShowRoomChoices();
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            DisconnectRoom();
+        #endif
         }
         break;
     case POWER_NOTICE:

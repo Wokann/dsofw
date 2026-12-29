@@ -11,7 +11,11 @@ void SendWlPsPoll(void)
 
     /* An active poll only needs its retry field reset.
      * 已有轮询帧在发送时只重置重试字段。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->tx.slots[2].starts++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    slot->starts++;
+#endif
     if (slot->active) {
         slot->frame[2] = 0;
     } else {
@@ -33,8 +37,15 @@ void StartWlBeaconTx(void)
 
 void StopWlBeaconTx(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlTxSlot *slot = &WL_DEVICE->tx.slots[6];
 
     WL_TX_BEACON = 0;
     slot->active = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlDevice *device = WL_DEVICE;
+
+    WL_TX_BEACON = 0;
+    device->tx.slots[6].active = 0;
+#endif
 }

@@ -6,7 +6,12 @@ u8 ReadWlByte(const u8 *address);
  * 调用方预置筛选标志，保存的元素指针包含编号和长度。 */
 void ParseWlElements(struct WlElements *elements)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define ELEMENT_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define ELEMENT_LINK (*link)
+#endif
     const u8 *p = elements->start;
     int remaining;
     unsigned id, length;

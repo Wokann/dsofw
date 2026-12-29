@@ -3,12 +3,21 @@
 #include "bg_control.h"
 #include "graphics_load.h"
 
-extern unsigned char SpriteVramBase[], SubSpriteVramBase[];
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    extern unsigned char SpriteVramBase[], SubSpriteVramBase[];
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define SpriteVramBase ((unsigned char *)0x06400000)
+    #define SubSpriteVramBase ((unsigned char *)0x06600000)
+#endif
 extern u32 GraphicsDmaChannel;
 
 /* V3 always uses DMA. Earlier revisions can fall back to CPU copies.
  * V3 固定使用 DMA，早期版本允许改用 CPU 复制。 */
-#define USE_DMA (GraphicsDmaChannel != ~0UL)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define USE_DMA (GraphicsDmaChannel != ~0UL)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define USE_DMA 1
+#endif
 
 static inline void Copy16(const void *src, unsigned char *dst, u32 offset, u32 size)
 {

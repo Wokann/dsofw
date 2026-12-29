@@ -15,6 +15,7 @@ void ReceiveWlProbeResponse(struct WlRxFrame *frame, struct WlElements *elements
     u16 length;
     struct ScanHeader *entry;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned i;
     const u16 *known;
     unsigned count;
@@ -23,12 +24,24 @@ void ReceiveWlProbeResponse(struct WlRxFrame *frame, struct WlElements *elements
     if (scan->state != WL_SCAN_WAIT)
         return;
     reply = WL_DEVICE->management.scan.reply;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned i;
+    unsigned gameByte;
+    const u16 *known;
+    unsigned record;
+    struct WlElements parsed;
+
+    if (scan->state != WL_SCAN_WAIT)
+        return;
+    reply = scan->reply;
+#endif
 
     body = (const struct WlBeaconInfo *)frame->rx.data;
     /* Known BSSIDs set a bit in the reply instead of adding a record.
      * 已知 BSSID 只在回复位图中置位，不追加记录。 */
     known = scan->request->params.knownBssid[0];
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     for (i = 0, count = scan->request->params.knownCount; i < count; i++) {
         if (known[2] == frame->rx.mac.addr3[2] && known[1] == frame->rx.mac.addr3[1]
             && known[0] == frame->rx.mac.addr3[0]) {
@@ -44,6 +57,21 @@ void ReceiveWlProbeResponse(struct WlRxFrame *frame, struct WlElements *elements
             return;
         entry = (struct ScanHeader *)((u16 *)entry + entry->length);
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    for (i = 0; i < scan->request->params.knownCount; i++) {
+        if (WlAddressesEqual(known, frame->rx.mac.addr3)) {
+            reply->knownMask |= 1 << i;
+            return;
+        }
+        known += 3;
+    }
+    entry = &reply->header;
+    for (record = 0; record < reply->count; record++) {
+        if (WlAddressesEqual(frame->rx.mac.addr3, entry->bssid))
+            return;
+        entry = (struct ScanHeader *)((u16 *)entry + entry->length);
+    }
+#endif
     {
         volatile u16 zero = 0;
         ClearWlScanHeader(zero, entry, sizeof(*entry) + 4);
@@ -76,8 +104,13 @@ void ReceiveWlProbeResponse(struct WlRxFrame *frame, struct WlElements *elements
         entry->beaconInterval = body->interval;
         entry->signal = frame->rx.signal & 0xff;
         if (elements->vendor) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             for (i = 0; i < entry->gameInfoSize; i++)
                 WriteWlByte((u8 *)(entry + 1) + i, ReadWlByte(elements->vendor + 10 + i));
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            for (gameByte = 0; gameByte < entry->gameInfoSize; gameByte++)
+                WriteWlByte((u8 *)(entry + 1) + gameByte, ReadWlByte(elements->vendor + 10 + gameByte));
+        #endif
         }
         if (elements->ssid) {
             entry->ssidLength = ReadWlByte(elements->ssid + 1);
@@ -99,12 +132,21 @@ void ReceiveWlProbeResponse(struct WlRxFrame *frame, struct WlElements *elements
         reply->words += entry->length;
         reply->count++;
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         WL_DEVICE->management.scan.remainingWords -= entry->length;
         if (WL_DEVICE->management.scan.remainingWords < sizeof(*entry) / 2) {
             CancelWlTimeout();
             WL_DEVICE->management.scan.state = WL_SCAN_FINISH;
             ScheduleWlTask(2, 0);
         }
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        scan->remainingWords -= entry->length;
+        if (scan->remainingWords < sizeof(*entry) / 2) {
+            CancelWlTimeout();
+            scan->state = WL_SCAN_FINISH;
+            ScheduleWlTask(2, 0);
+        }
+    #endif
     } else {
         CopyWlAddress(entry->bssid, WlNullAddress);
     }

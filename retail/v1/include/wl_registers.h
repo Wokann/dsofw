@@ -41,7 +41,11 @@ struct WlRegister {
     u16 offset, value;
 };
 
-#define WL_INIT_REGISTER_COUNT 22
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define WL_INIT_REGISTER_COUNT 22
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define WL_INIT_REGISTER_COUNT 25
+#endif
 extern const struct WlRegister WlInitRegisters[WL_INIT_REGISTER_COUNT];
 extern const u16 WlRfOffsets[16];
 extern const u16 WlDefaultKeys[4][10];

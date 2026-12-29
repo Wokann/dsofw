@@ -124,7 +124,11 @@ void HandleRadioEvent180(struct DriverMessage *message)
     if (MatchesLocalAddress(frame->source) == 1)
         return;
     /* Alternate buffers only for remote frames. / 收到其他站点的帧后才切换缓冲区。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     status->frameIndex ^= 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    status->frameIndex = status->frameIndex ^ 1;
+#endif
     copy = status->frames[status->frameIndex];
     CopyRadioPayload(GetWirelessService()->dma, frame, copy, (frame->size + 45) & ~1);
     SwapRadioAddress(copy->destination, frame->destination);

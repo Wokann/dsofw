@@ -5,7 +5,11 @@
 #define WL_POWER_FORCE (*(volatile u16 *)0x04808040)
 #define WL_RF_PINS (*(volatile u16 *)0x0480819c)
 
-#define ScheduleWlTaskVeneer ScheduleWlTask
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define ScheduleWlTaskVeneer ScheduleWlTask
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void ScheduleWlTaskVeneer(int priority, u16 task);
+#endif
 
 int SetWlClearChannelAssessment(u16 mode, u16 threshold);
 int SetWlChannel(unsigned channel, int change);
@@ -21,8 +25,14 @@ static void OnWlMeasureTimeout(void *arg);
 
 void RunWlMeasure(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define MEASURE_LINK (WL_DEVICE->link)
     #define MEASURE_WORK (WL_DEVICE->management.measure)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define MEASURE_LINK (*link)
+#define MEASURE_WORK (*work)
+#endif
     struct WlMeasureWork *work = &WL_DEVICE->management.measure;
     unsigned channel, fraction, i;
 
@@ -69,6 +79,7 @@ void RunWlMeasure(void)
     case WL_MEASURE_REPORT:
         channel = ReadWlByte(&work->request->channels[work->channelIndex]);
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (work->samples) {
             if (work->busy) {
                 fraction = DivideWlSamples(work->busy, work->samples) + 1;
@@ -83,6 +94,15 @@ void RunWlMeasure(void)
         } else {
             work->reply->channels[work->channelIndex] = channel;
         }
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        fraction = 0;
+        if (work->samples && work->busy) {
+            fraction = DivideWlSamples(work->busy, work->samples) + 1;
+            if (fraction > 100)
+                fraction = 100;
+        }
+        work->reply->channels[work->channelIndex] = channel | (fraction << 8);
+    #endif
 
         work->channelIndex++;
         work->state = WL_MEASURE_NEXT;

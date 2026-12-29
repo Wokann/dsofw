@@ -13,9 +13,15 @@ void ResetUserProfile(void)
     settings->profile.birthday.month = 1;
     settings->profile.birthday.day = 1;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     settings->option10 = 0;
     settings->option11 = 0;
     settings->option15 = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    settings->options = settings->options & ~(1u << 10);
+    settings->options = settings->options & ~(1u << 11);
+    settings->options = settings->options & ~(1u << 15);
+#endif
 }
 
 long long SetClockAndComputeOffset(const struct Date *date, const struct Time *time)

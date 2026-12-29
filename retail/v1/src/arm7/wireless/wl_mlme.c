@@ -1,7 +1,11 @@
 #include "wl_service_calls.h"
 #include "wl_alarm.h"
 
-#define ScheduleWlTaskVeneer ScheduleWlTask
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define ScheduleWlTaskVeneer ScheduleWlTask
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void ScheduleWlTaskVeneer(int priority, u16 task);
+#endif
 
 int WlScanDivide(int value, int divisor);
 void ChangeWlState(u16 state);
@@ -20,7 +24,12 @@ static void OnWlScanTimeout(void *arg);
 void RunWlScan(void)
 {
     struct WlScanWork *scan = &WL_DEVICE->management.scan;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define SCAN_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define SCAN_LINK (*link)
+#endif
     unsigned again = 0;
     unsigned channel;
     struct WlTxFrame *probe;
@@ -56,7 +65,11 @@ void RunWlScan(void)
         scan->elapsed = 0;
         if (CheckWlConfig(0)) {
             scan->reply->result = 14;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             WL_DEVICE->management.scan.state = WL_SCAN_FINISH;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            scan->state = WL_SCAN_FINISH;
+        #endif
             again = 1;
             break;
         }
@@ -64,7 +77,11 @@ void RunWlScan(void)
             SetWlChannel(channel, 0);
             StartWlActivity();
         } else {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             SetWlChannel(channel, 1);
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            SetWlChannel(channel, 0);
+        #endif
         }
         scan->state = WL_SCAN_LISTEN;
         /* fall through */
@@ -124,8 +141,10 @@ void RunWlJoin(void)
         work->state = 0x21;
         SetWlTimeoutMs(work->request->data[0], OnWlJoinTimeout);
         break;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     case 0x21:
         break;
+#endif
     case 0x25:
         work->reply->result = work->result;
         work->reply->data[0] = work->status;
@@ -141,8 +160,14 @@ static void OnWlJoinTimeout(void *arg)
 {
     (void)arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->management.mlme.result = 7;
     WL_DEVICE->management.mlme.state = 0x25;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlMlmeWork *work = &WL_DEVICE->management.mlme;
+    work->result = 7;
+    work->state = 0x25;
+#endif
 
     ScheduleWlTask(2, 1);
 }
@@ -170,8 +195,10 @@ void RunWlAuthentication(void)
         QueueWlManagementFrame(frame);
         SetWlTimeoutMs(work->request->data[4], OnWlAuthenticationTimeout);
         break;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     case WL_AUTH_WAIT_SECOND:
         break;
+#endif
     case WL_AUTH_FINISH:
         ResetWlTxSlot(1);
         CompleteWlTxSlot(1);
@@ -186,8 +213,14 @@ static void OnWlAuthenticationTimeout(void *arg)
 {
     (void)arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->management.mlme.reply->result = 7;
     WL_DEVICE->management.mlme.state = WL_AUTH_FINISH;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlMlmeWork *work = &WL_DEVICE->management.mlme;
+    work->reply->result = 7;
+    work->state = WL_AUTH_FINISH;
+#endif
 
     ScheduleWlTask(2, 2);
 }
@@ -212,8 +245,10 @@ void RunWlAssociation(void)
         QueueWlManagementFrame(frame);
         SetWlTimeoutMs(work->request->data[4], OnWlAssociationTimeout);
         break;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     case 0x51:
         break;
+#endif
     case 0x53:
         ResetWlTxSlot(1);
         CompleteWlTxSlot(1);
@@ -228,8 +263,14 @@ static void OnWlAssociationTimeout(void *arg)
 {
     (void)arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->management.mlme.reply->result = 7;
     WL_DEVICE->management.mlme.state = 0x53;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlMlmeWork *work = &WL_DEVICE->management.mlme;
+    work->reply->result = 7;
+    work->state = 0x53;
+#endif
 
     ScheduleWlTask(2, 3);
 }

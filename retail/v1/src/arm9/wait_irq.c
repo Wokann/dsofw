@@ -11,7 +11,12 @@ void WaitForIrq(int clear, u32 mask)
     u32 prior = Arm9DisableIrqReturnPriorMask();
 
     if (clear) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         IRQ_FLAGS &= ~mask;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        struct Dtcm *dtcm = GetDtcm();
+        dtcm->irqFlags = dtcm->irqFlags & ~mask;
+    #endif
     }
     Arm9RestoreIrqMask(prior);
 

@@ -19,12 +19,20 @@ void Arm7LockMutex(struct Mutex *mutex)
     for (;;) {
         if (!mutex->owner) {
             mutex->owner = current;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             mutex->count++;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            mutex->count = (int)(mutex->count + 1);
+        #endif
             AppendMutex(current, mutex);
             break;
         }
         if (mutex->owner == current) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             mutex->count++;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            mutex->count = (int)(mutex->count + 1);
+        #endif
             break;
         }
         current->waitingFor = mutex;
@@ -40,7 +48,11 @@ void Arm7UnlockMutex(struct Mutex *mutex)
     struct Thread *current = Arm7Scheduler.current;
 
     if (mutex->owner == current) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         mutex->count--;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        mutex->count = (int)(mutex->count - 1);
+    #endif
         if (!mutex->count) {
             UnlinkMutex(current, mutex);
             mutex->owner = 0;

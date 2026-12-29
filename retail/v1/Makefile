@@ -1,6 +1,6 @@
 # --- Build targets / 构建目标 -------------------------------------------------
 
-FIRMWARES := v1 v2
+FIRMWARES := v1 v2 v3
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
 
@@ -117,7 +117,7 @@ FW_TARGET := -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -in
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
-MW_DIR := $(MW56_DIR)
+MW_DIR := $(if $(filter v1 v2,$(FIRMWARE)),$(MW56_DIR),$(MW72_DIR))
 MWCC := $(MW_DIR)/mwccarm.exe
 MWASM := $(MW_DIR)/mwasmarm-incbin.exe
 MWLD := $(MW_DIR)/mwldarm.exe
@@ -145,6 +145,17 @@ $(ASM_OBJECTS): include/firmware.inc
 ARM7_C := $(filter $(ARM7_OBJS),$(C_OBJECTS))
 $(ARM7_C): CPU := arm7tdmi
 $(ARM7_C): private FW_CFLAGS += -DARM7 -opt space
+
+# Later builds still use b56 for these files. / 后续版本中的这些文件仍用 b56。
+ifeq ($(filter v1 v2,$(FIRMWARE)),)
+MW56_OBJECTS := $(call arm9,ui/boot_animation ui/chat_history ui/chat_overlay font_render layout \
+    month_view sound/sound_alarm_slots ui/sprite_layout ui/text_render) $(call arm7,sound/sequence_player sound/sound_%)
+$(MW56_OBJECTS): private MWCC := $(MW56_DIR)/mwccarm.exe
+
+$(BUILD)/arm9/frame_reset_head.o $(BUILD)/arm7/radio/radio_calibration.o: private FW_CFLAGS += -opt level=1
+$(call arm7,wireless/wl_address_check wireless/wl_channel_check): private FW_CFLAGS += -opt level=1,space
+$(call arm7,radio/radio_queue radio/radio_deadline radio/radio_frames): private FW_CFLAGS += -opt speed
+endif
 
 # Only the startup table walker uses an ARMv5 Thumb BLX in the original ARM7 image.
 # 原 ARM7 镜像仅在遍历初始化表时使用 ARMv5 的 Thumb BLX。

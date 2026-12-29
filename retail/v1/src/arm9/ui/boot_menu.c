@@ -93,10 +93,20 @@ static int FadeOutIntro(void)
             BootMenu.showLogo = 0;
         }
     } else if (state->autoSlot1 || state->forceSlot1) {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
         result = START_SLOT1;
     } else if (state->allowShortcut) {
         result = OPEN_SETTINGS;
     } else {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        StartChatBufferProcessor();
+        result = START_SLOT1;
+    } else if (state->allowShortcut) {
+        StartChatBufferProcessor();
+        result = OPEN_SETTINGS;
+    } else {
+        StartChatBufferProcessor();
+#endif
         SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1200;
         SetAlphaBlend(SUB_BLEND, 2, 32, 0, 16);
         SetupMenuPanels();

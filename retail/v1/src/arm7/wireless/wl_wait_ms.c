@@ -1,5 +1,6 @@
 #include "wl_alarm.h"
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 int WlWaitDivideMs(int value, int divisor);
 
 void WaitWlMs(int ms)
@@ -11,3 +12,9 @@ void WaitWlMs(int ms)
     while (pending) {
     }
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void WaitWlMs(int ms)
+{
+    WaitWlUs(ms * 1000);
+}
+#endif

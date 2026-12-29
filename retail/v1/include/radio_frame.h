@@ -35,9 +35,15 @@ static inline u16 RecordRadioSignal(struct DriverMessage *message)
     struct WirelessService *service = GetWirelessService();
     struct RadioFrame *frame = (void *)message->data;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     service->signalHistory[service->signalIndex] = DecodeRadioSignal(frame->quality.bytes.signal);
     service->signalIndex = (service->signalIndex + 1) & 15;
     return RadioSignalLevel(service->signalHistory, 16);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    (void)service;
+    PushRadioSignal(DecodeRadioSignal(frame->quality.bytes.signal));
+    return AverageRadioSignalLevel();
+#endif
 }
 
 #endif

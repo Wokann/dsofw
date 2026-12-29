@@ -22,5 +22,8 @@ int SetWlDtimPeriod(u16 period)
         return 5;
     WL_DEVICE->link.dtimPeriod = period;
     WL_LISTEN_INTERVAL = period;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    WL_LISTEN_COUNT = 0;
+#endif
     return 0;
 }

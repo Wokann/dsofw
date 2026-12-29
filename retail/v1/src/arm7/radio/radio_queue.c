@@ -92,7 +92,23 @@ void SendParentRadioData(u16 receivers)
         targets = receivers & status->connectedMask;
     }
     SendParentFrame(work, 0, start, receiveSize, targets, deadline, timestamp, length, header, data);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    status->lastParentMask = targets;
+    status->lastParentHeader = header;
+#endif
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+/* Reuse the previous frame header without packing a new payload.
+ * 沿用上次的帧头，不再组装新的负载。 */
+void RetryParentFrame(u16 receivers)
+{
+    u32 work[128];
+    struct WirelessService *service = GetWirelessService();
+
+    SendParentFrame(work, 0x8004, 0, 0, receivers, 0, RADIO_TIMESTAMP, 0, service->state->status->lastParentHeader, 0);
+}
+#endif
 
 /* The driver carries the first header separately. Subsequent headers go in the payload.
  * 首个包头单独交给驱动，后续包头写在载荷中。 */
@@ -145,12 +161,22 @@ static int PackRadioFrame(u16 receivers, int space, u16 *header, u16 *data, u16 
             u16 portBit = 1 << entry->port;
             int sequenced, directed;
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 if ((u16)(blocked & portBit))
                     continue;
                 blocked |= portBit;
                 targets = entry->receivers & connected;
                 if (parent && (targets & ~(connected & receivers) & ~1))
                     continue;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            do {
+                if ((u16)(blocked & portBit))
+                    break;
+                blocked |= portBit;
+                targets = entry->receivers & connected;
+                if (parent && (targets & ~(connected & receivers) & ~1))
+                    break;
+        #endif
 
                 sequenced = (entry->port & 8) ? 1 : 0;
                 directed = parent && (entry->receivers | 1) != 0xffff ? 1 : 0;
@@ -164,8 +190,12 @@ static int PackRadioFrame(u16 receivers, int space, u16 *header, u16 *data, u16 
                         length += 2;
                         space -= 2;
                     }
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                     *header |= (entry->port << 8) & 0xf00;
                     *header |= (entry->size / 2u) & 0xff;
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                    *header |= ((entry->port << 8) & 0xf00) | ((entry->size / 2u) & 0xff);
+            #endif
                     CopyRadioPayload(service->dma, entry->data, data, entry->size);
                     data = (u16 *)((unsigned char *)data + (entry->size & ~1));
                     length += entry->size;
@@ -207,6 +237,9 @@ static int PackRadioFrame(u16 receivers, int space, u16 *header, u16 *data, u16 
                     if (status->singlePacket == 1)
                         goto done;
                 }
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            } while (0);
+        #endif
             if (index != NO_SEND)
                 link = &entries[index].next;
             else

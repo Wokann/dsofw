@@ -21,10 +21,15 @@ void HandleWlIrq(void)
         if (pending & 0x2000)
             OnWlPostBeacon();
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (pending & 0x20)
             OnWlRxIncrement();
         if (pending & 0x800)
             OnWlIrq11();
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (pending & 0x800)
+            CallWlIrq11();
+    #endif
 
         if (pending & 8)
             OnWlTxCount();
@@ -33,8 +38,13 @@ void HandleWlIrq(void)
         if (pending & 1)
             OnWlRxEnd();
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (pending & 0x10)
             OnWlRxOverflow();
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (pending & 0x30)
+            OnWlRxCounters();
+    #endif
 
         if (pending & 2)
             OnWlTxEnd();

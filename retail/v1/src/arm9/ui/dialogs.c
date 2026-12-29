@@ -172,7 +172,12 @@ int ReadDialogChoice(void)
     /* A confirms the highlighted label. B always selects No.
      * A 确认当前选项，B 始终选择“否”。 */
     int result = -1;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (DialogPanel.style == YES_NO) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Ignore input while the panel opens or closes. / 弹窗展开和收起时忽略输入。 */
+    if (DialogPanel.style == YES_NO && DialogPanel.phase == WAITING) {
+#endif
         int confirm = 0, cancel = 0;
         UpdateTouchButtons(&DialogPanel.buttons, &ButtonLayouts.dialog);
         if (CheckButtonRelease(&DialogPanel.buttons, 1)) {

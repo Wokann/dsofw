@@ -185,7 +185,15 @@ struct DriverReply *StartDriverNetwork(u16 *work, u16 length, const u16 *ssid, u
                                       u16 size, void *info);
 struct DriverReply *AssociateWithStation(u16 *work, const u16 *address, u16 listenInterval, u16 timeout);
 void ReportRadioError(int command, u16 operation, u16 error);
-u16 RadioSignalLevel(const u8 *samples, u32 count);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    u16 RadioSignalLevel(const u8 *samples, u32 count);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u8 DecodeRadioSignal(u8 sample);
+    u16 ClassifyRadioSignal(u32 sample);
+    void InitRadioSignalHistory(u8 sample);
+    void PushRadioSignal(u8 sample);
+    u16 AverageRadioSignalLevel(void);
+#endif
 struct DriverReply *DisconnectStation(u16 *work, const u16 *address, u16 reason);
 struct DriverReply *DriverCommand00(u16 *work, u16 value);
 struct DriverReply *SendParentFrame(u32 *work, u16 mode, u16 retryLimit, u16 receiveSize,
@@ -200,11 +208,19 @@ void LockRadioQueue(struct Mutex *lock);
 void UnlockRadioQueue(struct Mutex *lock);
 void ScheduleRadioTransfer(void);
 void OnRadioScanline(void *arg);
-void SetRadioScanline(struct ScanlineAlarm *alarm, int line, ScanlineHandler handler, void *arg);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void SetRadioScanline(struct ScanlineAlarm *alarm, int line, ScanlineHandler handler, void *arg);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void SetRadioScanline(struct ScanlineAlarm *alarm, int line, int delay, ScanlineHandler handler, void *arg);
+#endif
 
 static inline void ScheduleRadioLine(struct ScanlineAlarm *alarm, int line)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     SetRadioScanline(alarm, line, OnRadioScanline, (void *)line);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    SetRadioScanline(alarm, line, 10, OnRadioScanline, (void *)line);
+#endif
 }
 int QueueRadioSend(u16 priority, u16 port, u16 receivers, void *data, u16 size,
                    RadioCallback callback, void *arg);

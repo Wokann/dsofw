@@ -7,6 +7,7 @@ void DrainWlQueue(struct WlQueue *queue);
 void InitWlBuffers(const struct WlAllocator *allocator)
 {
     struct WlBuffers *buffers = &WL_DEVICE->buffers;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     buffers->allocator.mode = allocator->mode;
     buffers->allocator.source.words[0] = allocator->source.words[0];
     buffers->allocator.source.words[1] = allocator->source.words[1];
@@ -21,6 +22,13 @@ void InitWlBuffers(const struct WlAllocator *allocator)
     }
     WL_DEVICE->link.gameInfoSize = 0;
     WL_DEVICE->link.gameInfoChanged = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+
+    buffers->allocator.mode = allocator->mode;
+    buffers->allocator.source.words[0] = allocator->source.words[0];
+    buffers->allocator.source.words[1] = allocator->source.words[1];
+#endif
     InitWlQueue(&buffers->events, 2);
     InitWlQueue(&buffers->queues[0], 3);
     InitWlQueue(&buffers->queues[1], 4);
@@ -32,6 +40,12 @@ void InitWlBuffers(const struct WlAllocator *allocator)
     InitWlQueue(&buffers->queues[7], 10);
     InitWlQueue(&buffers->replies, 11);
     InitWlQueue(&buffers->requests, 12);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* The event queue owns the game info buffer. / 游戏信息缓冲区由事件队列管理。 */
+    link->gameInfo = (u8 *)&AllocWlMessage(&buffers->events, 129)->operation;
+    link->gameInfoSize = 0;
+    link->gameInfoChanged = 0;
+#endif
 }
 
 void ResetWlBuffers(void)

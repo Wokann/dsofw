@@ -11,7 +11,12 @@ void CopyWlGameInfo(const u16 *src, void *dst, u32 size);
 
 int SetWlGameInfo(unsigned length, const u16 *data)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define GAME_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define GAME_LINK (*link)
+#endif
     const u8 *src = (const u8 *)data;
     u8 *dst;
     u32 i;
@@ -47,6 +52,7 @@ void SetWlAssociationId(u16 id)
     WL_AID_LOW = id;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 void ClearWlAssociationId(void)
 {
     WL_DEVICE->link.associationId = 0;
@@ -61,3 +67,22 @@ void ClearWlAssociationId(void)
         WL_DEVICE->link.parentPeer = 0;
     }
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void WaitForWlRfIdle(void);
+
+void ClearWlAssociationId(void)
+{
+    struct WlLink *link = &WL_DEVICE->link;
+
+    link->associationId = 0;
+    WL_DEVICE->tx.associationMask = 0;
+    WaitForWlRfIdle();
+    WL_AID_LOW = 0;
+    WL_AID_FULL = 0;
+    if (link->parentPeer) {
+        CancelWlPeerTx(link->parentPeer);
+        ChangeWlPeerState(link->parentPeer, WL_READY);
+        link->parentPeer = 0;
+    }
+}
+#endif

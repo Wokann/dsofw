@@ -140,7 +140,11 @@ void UpdateChatStroke(struct ChatCanvas *canvas, int unused)
      * 只有在画布内落笔才开始一条笔迹。 */
     if (TouchPressed()) {
         if (GetTouchState() == 1 && TouchInCanvas(GetTouchX(), GetTouchY())) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             canvas->drawing = 1;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            canvas->flags = canvas->flags | (1 << 8);
+        #endif
             StartStrokeSound(canvas->tool == 2 ? SFX_PEN_STROKE : SFX_ERASER_STROKE);
             StampChatBrush(canvas, GetTouchX(), GetTouchY());
         } else if (canvas->drawing) {
@@ -154,7 +158,11 @@ void UpdateChatStroke(struct ChatCanvas *canvas, int unused)
         canvas->lastY = GetTouchY();
         canvas->pressed = TouchPressed();
     } else if (canvas->pressed) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         canvas->drawing = 0;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        canvas->flags = canvas->flags & ~(1 << 8);
+    #endif
         StopStrokeSound();
     }
 }
@@ -180,8 +188,13 @@ void InitChatCanvas(struct ChatCanvas *canvas)
     canvas->display = AllocUiMemory(CANVAS_BYTES);
     canvas->bytes = CANVAS_BYTES;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     canvas->shape = 1;
     canvas->tool = 2;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    canvas->flags = (canvas->flags & ~0x000F) | 1;
+    canvas->flags = (canvas->flags & ~0x00F0) | (2 << 4);
+#endif
 
     ClearChatCanvas(canvas);
 }
@@ -252,7 +265,11 @@ void EraseChatGlyph(struct ChatCanvas *canvas, int backspace)
     /* Replacing a kana stays on this line even when the last glyph is erased.
      * 变换假名时即使删空当前行，也要在原行写回。 */
     if (backspace && !canvas->lines[canvas->line].length && canvas->line)
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         canvas->line--;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        canvas->line = canvas->line - 1;
+    #endif
 }
 
 void ResetChatText(struct ChatCanvas *canvas, int x, int y)
@@ -271,7 +288,11 @@ int NewChatLine(struct ChatCanvas *canvas)
 {
     if (canvas->line == CHAT_LINES - 1)
         return 0;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     canvas->line++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    canvas->line = canvas->line + 1;
+#endif
     return 1;
 }
 
@@ -461,7 +482,12 @@ void CheckCanvasTouch(struct ChatCanvas *canvas)
     if (!canvas->drawing || TouchInCanvas(GetTouchX(), GetTouchY())) {
         canvas->outsideFrames = 0;
     } else if (canvas->outsideFrames < 60) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (++canvas->outsideFrames == 60)
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        canvas->outsideFrames = canvas->outsideFrames + 1;
+        if (canvas->outsideFrames == 60)
+    #endif
             InitInputState();
     }
 }

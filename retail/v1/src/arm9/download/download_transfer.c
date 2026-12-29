@@ -9,7 +9,12 @@
 
 /* The high nibble is the player ID. Preserve the profile color below it.
  * 高四位记录玩家编号，写入时保留低四位的个人颜色。 */
-#define SET_PLAYER_ID(profile, value) ((profile).id = (value))
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define SET_PLAYER_ID(profile, value) ((profile).id = (value))
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+#define SET_PLAYER_ID(profile, id) \
+    (*(unsigned char *)&(profile) = (*(unsigned char *)&(profile) & ~0xf0) | (((id) & 15) << 4))
+#endif
 
 u16 RadioDma;
 struct DownloadTransfer *DownloadTransfer;
@@ -92,7 +97,11 @@ int SendJoinRequest(unsigned char fileId, u32 group)
     /* Only the color, length and ten name characters come from the profile.
      * 只从个人资料复制颜色、名字长度和十个字符，末尾半字另填。 */
     MI_CpuCopy8(&DownloadTransfer->request, &request.player, sizeof(DownloadTransfer->request));
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     request.player.padding = 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    request.player.padding = 2;
+#endif
     request.fileId = fileId;
     packet.type = 7;
     packet.body.join.index = CopyRequestFragment(packet.body.join.payload, &request);
@@ -106,6 +115,15 @@ void SetDownloadCallback(DownloadNotification callback)
     DownloadTransfer->callback = callback;
     Arm9RestoreIrqMask(mask);
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+int GetDownloadState(void)
+{
+    if (DownloadTransfer)
+        return DownloadTransfer->state;
+    return 0;
+}
+#endif
 
 /* Accept a reply once. The next data packet advances state 7 to 8.
  * 只确认一次回复，由后续数据包触发状态 7 到 8 的转换。 */
@@ -155,7 +173,11 @@ void HandleDownloadEvent(int event, void *arg)
         RequestNextDownloadPacket();
         break;
     case 17:
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (DownloadTransfer->state == 10) {
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (DownloadTransfer->state == 10 && DownloadTransfer->finishRequested == 1) {
+    #endif
             MIi_CpuCopy16(&DownloadTransfer->reply, DOWNLOAD_REPLY, sizeof(DownloadTransfer->reply));
             MIi_CpuCopy16(&DownloadTransfer->scan, DOWNLOAD_INFO, sizeof(BOOT_PARAMETERS->scan));
             SetDownloadStateAndNotify(11, 0);
@@ -269,7 +291,11 @@ void ReceiveDownloadPacket(const struct ReceivedPacket *input)
                      * 重复包不会再次写入，也不增加计数。 */
                     if (!HasDownloadBlock(packet.block)) {
                         MI_CpuCopy8(payload, block.address, block.size);
+                    #if FW_REGION == INTL && FW_INTL_VERSION < 3
                         transfer->receivedBlocks++;
+                    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                        transfer->receivedBlocks = transfer->receivedBlocks + 1;
+                    #endif
                         MarkDownloadBlock(packet.block);
                     }
                 } else {
@@ -290,6 +316,11 @@ void ReceiveDownloadPacket(const struct ReceivedPacket *input)
         if (transfer->state == 9)
             SetDownloadStateAndNotify(10, 0);
         else if (transfer->state == 10) {
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            /* A second type-5 message authorizes the handoff after shutdown.
+             * 再次收到类型 5 的消息后，关闭通信时才交接下载数据。 */
+            transfer->finishRequested = 1;
+        #endif
             FinishDownloadSession();
         }
         break;
@@ -364,7 +395,11 @@ int HasDownloadBlock(int block)
 void MarkDownloadBlock(int block)
 {
     unsigned char *byte = (unsigned char *)DownloadTransfer + (block >> 3);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     byte[OFFSET(DownloadTransfer, received)] |= 1 << (block & 7);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    byte[OFFSET(DownloadTransfer, received)] = byte[OFFSET(DownloadTransfer, received)] | (1 << (block & 7));
+#endif
     DownloadTransfer->lastBlock = block;
 }
 
@@ -439,7 +474,15 @@ unsigned char *EncodeDownloadPacket(const struct RequestPacket *packet, unsigned
     case 9:
         *dst++ = packet->body.progress.block;
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         *dst++ = (packet->body.progress.block & 0xff00) >> 8;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        {
+            unsigned char *next = dst + 1;
+            *dst = (packet->body.progress.block & 0xff00) >> 8;
+            dst = next;
+        }
+    #endif
         MI_CpuCopy8(packet->body.progress.data, dst, DownloadTransfer->fragmentSize);
         dst += DownloadTransfer->fragmentSize;
         break;
@@ -460,9 +503,15 @@ const unsigned char *DecodeDownloadPacket(struct ResponsePacket *packet, const u
     case 4:
         packet->fileId = *src++;
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         packet->fileId |= *src++ << 8;
         packet->block = *src++;
         packet->block |= *src++ << 8;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        packet->fileId = packet->fileId | (*src++ << 8);
+        packet->block = *src++;
+        packet->block = packet->block | (*src++ << 8);
+    #endif
 
         break;
     case 1:

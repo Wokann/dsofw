@@ -31,6 +31,10 @@ void HandleRadioAutoDisconnect(struct RadioPacket *packet);
 void HandleRadioSendParent(struct RadioPacket *packet);
 void HandleRadioSendChild(struct RadioPacket *packet);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void HandleRadioRetryParent(struct RadioPacket *packet);
+#endif
+
 /* ARM7 command IDs are the indices. Unused commands share a return stub.
  * ARM7 以命令号为下标，未使用的项共用同一个返回入口。 */
 const RadioHandler RadioCommands[] = {
@@ -73,4 +77,7 @@ const RadioHandler RadioCommands[] = {
     HandleRadioAutoDisconnect,        /* 36 */
     HandleRadioSendParent,            /* 37 */
     HandleRadioSendChild,             /* 38 */
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    HandleRadioRetryParent,           /* 39 */
+#endif
 };

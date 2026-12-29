@@ -59,7 +59,11 @@ int CloseEditorGap(struct EditorSlide *slide)
     int done = 0;
 
     if (slide->gap)
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         slide->gap -= 4;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        slide->gap = (unsigned)slide->gap - 4;
+    #endif
     else
         done = 1;
     return done;

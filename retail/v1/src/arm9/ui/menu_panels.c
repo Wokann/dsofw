@@ -458,7 +458,13 @@ static void InitPanelGraphics(void)
         for (x = 0; x < 32; x++)
             map[y][x] = (x + y * 32) | 0x3000;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     DmaFill32(3, GetMainBg1CharacterBase(), 0, 0x8000);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void *tiles = GetMainBg1CharacterBase();
+    volatile u32 zero = 0;
+    MIi_CpuClear32(zero, tiles, 0x8000);
+#endif
 
     LoadMainBg2Tiles(BgTiles0, 0, (u32)BgTiles1 - (u32)BgTiles0);
     LoadMainBgPalette(Palette0, 0, (u32)Palette1 - (u32)Palette0);

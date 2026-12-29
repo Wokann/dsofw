@@ -63,7 +63,12 @@ static void RunRegisteredCallbacks(void)
 
     /* Mark VBlank before uploading sprites and running the current page callbacks.
      * 先记录 VBlank，再提交精灵并执行当前页面的回调。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     GetDtcm()->irqFlags |= 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct Dtcm *dtcm = GetDtcm();
+    dtcm->irqFlags = dtcm->irqFlags | 1;
+#endif
     UploadSpriteLists();
     ApplyMenuPanels();
     for (i = 0; i < Callbacks.count; i++)

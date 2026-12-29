@@ -39,8 +39,13 @@ void RegisterHeap(struct HeapHeader *heap, u32 signature, void *start, void *end
     heap->end = end;
     heap->attributes = 0;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     heap->attributes &= ~0xff;
     heap->attributes |= flags & 0xff;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    heap->attributes = (unsigned)heap->attributes & ~0xff;
+    heap->attributes = (unsigned)heap->attributes | (flags & 0xff);
+#endif
 
     InitLinkedList(&heap->children, sizeof(heap->signature));
     if (!HeapListInitialized) {

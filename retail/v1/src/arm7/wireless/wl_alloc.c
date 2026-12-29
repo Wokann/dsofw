@@ -1,3 +1,7 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define AllocateRadioEvent Arm7AllocFromHeap
+#endif
+
 #include "wl_device.h"
 
 void *AllocateRadioEvent(int arena, int heap, u32 size);
@@ -18,7 +22,11 @@ struct DriverMessage *AllocWlMessage(struct WlQueue *queue, u32 size)
         message = AllocateRadioEvent(allocator->source.system.arena, allocator->source.system.heap, total);
         break;
     case 1:
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         message = (void *)RadioCallViaR1(total, (RadioCallbackEntry)allocator->source.custom.alloc);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        message = allocator->source.custom.alloc(total);
+    #endif
         break;
     }
     if (message) {

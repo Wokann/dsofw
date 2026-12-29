@@ -9,7 +9,12 @@ u8 ReadWlByte(const u8 *address);
  * 掩码置位的比特不参与网络名称比较。 */
 int MatchWlSsid(u16 length, const u8 *ssid)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define SSID_LINK (WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#define SSID_LINK (*link)
+#endif
     unsigned i;
     const u8 *target, *mask;
 

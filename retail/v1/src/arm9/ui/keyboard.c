@@ -6,6 +6,13 @@
 #include "input.h"
 #include "pictochat.h"
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct AsciiPageList { const u16 *items[3]; };
+    struct AsciiPageList AsciiPages = {
+        { KeyboardChars.ascii[1], KeyboardChars.ascii[2], KeyboardChars.ascii[0] }
+    };
+#endif
+
 const u16 *KanaForms[4] = {
     KanaText.base, KanaText.voiced, KanaText.semiVoiced, KanaText.small
 };
@@ -206,8 +213,13 @@ void SwitchKanaPage(struct Keyboard *keyboard)
 
 void SwitchAsciiPage(struct Keyboard *keyboard)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     const u16 *pages[] = { KeyboardChars.ascii[1], KeyboardChars.ascii[2], KeyboardChars.ascii[0] };
     SelectAsciiPage(keyboard, pages);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct AsciiPageList pages = AsciiPages;
+    SelectAsciiPage(keyboard, pages.items);
+#endif
 }
 
 void KeepLatinPage(struct Keyboard *keyboard)

@@ -59,13 +59,19 @@ int WlConfigurePowerSave(struct DriverMessage *request, struct DriverReply *repl
 
 /* V1/V2 reload the device pointer on each access.
  * V1/V2 每次访问都重新取设备指针。 */
-#define wlDevice (WL_DEVICE)
-#define activeLink (&wlDevice->link)
-#define mlmeWork (&wlDevice->management.mlme)
-#define scanWork (&wlDevice->management.scan)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define wlDevice (WL_DEVICE)
+    #define activeLink (&wlDevice->link)
+    #define mlmeWork (&wlDevice->management.mlme)
+    #define scanWork (&wlDevice->management.scan)
+#endif
 
 int WlBeginScan(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlDevice *wlDevice = WL_DEVICE;
+    struct WlScanWork *scanWork = &wlDevice->management.scan;
+#endif
     struct DriverScanRequest *scan = (struct DriverScanRequest *)request;
     unsigned i;
 
@@ -91,8 +97,10 @@ int WlBeginScan(struct DriverMessage *request, struct DriverReply *reply)
         unsigned channel = ReadWlByte(&((struct DriverScanRequest *)request)->params.channels[i]);
         if (!channel)
             break;
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (channel & 0xf0)
             return 5;
+    #endif
         if (!WlChannelEnabled(channel))
             return 5;
     }
@@ -107,6 +115,11 @@ int WlBeginScan(struct DriverMessage *request, struct DriverReply *reply)
 
 int WlBeginJoin(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlDevice *wlDevice = WL_DEVICE;
+    struct WlLink *activeLink = &wlDevice->link;
+    struct WlMlmeWork *mlmeWork = &wlDevice->management.mlme;
+#endif
     struct DriverJoinRequest *join = (struct DriverJoinRequest *)request;
 
     reply->words = 5;
@@ -159,6 +172,11 @@ int WlBeginJoin(struct DriverMessage *request, struct DriverReply *reply)
 
 int WlBeginAuthentication(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlDevice *wlDevice = WL_DEVICE;
+    struct WlLink *activeLink = &wlDevice->link;
+    struct WlMlmeWork *mlmeWork = &wlDevice->management.mlme;
+#endif
     reply->words = 6;
     if (wlDevice->settings.configuredMode != 3 && wlDevice->settings.configuredMode != 2)
         return 11;
@@ -198,17 +216,36 @@ int WlBeginDisconnect(struct DriverMessage *request, struct DriverReply *reply)
     if (!frame)
         return 8;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     CancelWlTxByAddress(request->data);
     WL_DEVICE->management.mlme.request = request;
     WL_DEVICE->management.mlme.reply = reply;
     WL_DEVICE->management.mlme.state = 0x41;
     QueueWlManagementFrame(frame);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    WL_DEVICE->management.mlme.request = request;
+    WL_DEVICE->management.mlme.reply = reply;
+    WL_DEVICE->management.mlme.state = 0x41;
+    if (request->data[0] & 1) {
+        QueueWlGroupFrame(&WL_DEVICE->buffers.events, (struct DriverMessage *)frame - 1);
+        if (!(WL_DEVICE->powerSavePeers & ~WL_DEVICE->inactivePeers))
+            StartWlGroupTx();
+    } else {
+        CancelWlTxByAddress(request->data);
+        QueueWlManagementFrame(frame);
+    }
+#endif
 
     return 0x80;
 }
 
 int WlBeginAssociation(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlDevice *wlDevice = WL_DEVICE;
+    struct WlLink *activeLink = &wlDevice->link;
+    struct WlMlmeWork *mlmeWork = &wlDevice->management.mlme;
+#endif
     reply->words = 3;
     if (wlDevice->settings.configuredMode != 3 && wlDevice->settings.configuredMode != 2)
         return 11;

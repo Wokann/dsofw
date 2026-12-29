@@ -45,12 +45,19 @@ static void RestoreWlTxSlot(struct WlTxSlot *slot)
     if (slot->active) {
         StopWlMac();
         CopyWlTxFrame(slot->frame, (struct DriverMessage *)slot->source - 1);
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         WL_DEVICE->link.rebuiltFrames++;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        WL_DEVICE->link.rebuiltFrames = 1 + WL_DEVICE->link.rebuiltFrames;
+    #endif
     }
 }
 
 void CheckWlTxBuffers(void)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+#endif
     struct WlTxSlot *slots = WL_DEVICE->tx.slots;
 
     switch (WL_DEVICE->link.mode) {
@@ -68,8 +75,13 @@ void CheckWlTxBuffers(void)
             if (slots[2].active)
                 StopWlMac();
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             BuildWlPsPoll(WL_DEVICE->link.associationId);
             WL_DEVICE->link.rebuiltFrames++;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            BuildWlPsPoll(link->associationId);
+            link->rebuiltFrames = link->rebuiltFrames + 1;
+        #endif
         }
         break;
     case 3:

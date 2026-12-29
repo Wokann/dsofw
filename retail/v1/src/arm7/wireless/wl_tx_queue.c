@@ -11,7 +11,11 @@ void CancelWlPeerTx(unsigned peer)
 
     /* Skip management traffic and the frame currently on each TX slot.
      * 跳过管理帧队列及各发送槽正在处理的帧。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (WL_DEVICE->settings.peers[peer].queued) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetWlPeerQueueLength(peer)) {
+#endif
         for (channel = 0; channel < 3; channel += 2) {
             struct DriverMessage *next;
 
@@ -53,11 +57,22 @@ void CancelWlTxByAddress(const u16 *address)
 
 void CancelAllWlTx(void)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlTransmit *tx = &WL_DEVICE->tx;
+#endif
     switch (WL_DEVICE->link.mode) {
     case 1:
         CancelWlTxQueue(0, 1);
         CancelWlTxQueue(1, 0);
         CancelWlTxQueue(2, 1);
+
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (tx->slots[3].active) {
+            tx->slots[3].active = 0;
+            tx->slots[3].starts = tx->slots[3].starts - 1;
+            FreeWlMessage(&WL_DEVICE->buffers.events, (struct DriverMessage *)tx->reply);
+        }
+    #endif
 
         break;
     case 2:

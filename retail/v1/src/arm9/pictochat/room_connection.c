@@ -1,9 +1,15 @@
 #include "nitro/mi.h"
 #include "room_network.h"
 
-#define ReadConnectionState() RoomNetworkState
-#define WriteConnectionState(state) (RoomNetworkState = (state))
-enum { ROOM_RECV_BYTES = 0x2200, ROOM_SEND_BYTES = 0x120, ROSTER_BYTES = 512, ROOM_PACKET_BYTES = 0x10000 };
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define ReadConnectionState() RoomNetworkState
+    #define WriteConnectionState(state) (RoomNetworkState = (state))
+    enum { ROOM_RECV_BYTES = 0x2200, ROOM_SEND_BYTES = 0x120, ROSTER_BYTES = 512, ROOM_PACKET_BYTES = 0x10000 };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define ReadConnectionState GetRoomNetworkState
+    #define WriteConnectionState SetRoomStateIfHealthy
+    enum { ROOM_RECV_BYTES = 0x1840, ROOM_SEND_BYTES = 0xe0, ROSTER_BYTES = 192, ROOM_PACKET_BYTES = 0x4000 };
+#endif
 
 enum { ROSTER_PORT = 12, STATIONS = 16, INVALID_ID = 0xffff, KEEP_MARKER = 0xe34d };
 enum { ROSTER_UPDATE = 4, ROSTER_REPEAT = 5, ROSTER_REQUEST = 6 };
@@ -55,6 +61,13 @@ ROOM_STATE void *RoomReceiveBuffer;
 ROOM_STATE int RetryJoin;
 ROOM_STATE u64 HostStart;
 ROOM_STATE struct TimerAlarm RejoinAlarm;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ROOM_STATE int EndHostRequested;
+    ROOM_STATE int RosterSending;
+    ROOM_STATE int RosterPending;
+    ROOM_STATE int HostAlarmActive;
+    ROOM_STATE struct TimerAlarm HostAlarm;
+#endif
 ROOM_STATE struct ChatAddress Roster[16];
 ROOM_STATE struct ChatAddress Rejoined[16];
 
@@ -64,10 +77,15 @@ static inline u32 AdvanceRoomSeed(void)
     return RoomSeed;
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    static void CancelHostAlarm(void);
+#endif
 static void OnRetryReady(void *arg);
 static void OnRescanReady(void *arg);
 static int RejoinRank(void);
-static int StopBeforeScan(RadioCallback callback);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    static int StopBeforeScan(RadioCallback callback);
+#endif
 static void OnTransferEnded(void *arg);
 static RoomRequest EndTransfer(void);
 static void OnTransfer(void *arg);
@@ -118,11 +136,18 @@ static void ResetConnection(void)
     LocalRoomId = INVALID_ID;
     RefreshAdvert = 0;
     LeavingRoom = 0;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    EndHostRequested = 0;
+#endif
     RescanAfterHost = 0;
     RetryJoin = 0;
     Rejoining = 0;
     StartAfterAdvert = 0;
     TransferActive = 0;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RosterSending = 0;
+    RosterPending = 0;
+#endif
     HostChannel = 8;
     HostStart = 0;
     HostTimeout = 0;
@@ -151,6 +176,10 @@ void InitRoomConnection(void)
         InitRoomSends();
     }
     CreateAlarm(&RejoinAlarm);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    HostAlarmActive = 0;
+    CreateAlarm(&HostAlarm);
+#endif
     RoomSeed = GetTick();
     ResetConnection();
 }
@@ -175,6 +204,7 @@ int BeginRoomConnection(int index, struct RoomInfo *room)
     CancelAlarm(&RejoinAlarm);
     SetRoomFilter(0);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     LeavingRoom = 0;
     WaitForRoomReady(0);
     if (RoomNetworkState == ROOM_READY) {
@@ -189,6 +219,27 @@ int BeginRoomConnection(int index, struct RoomInfo *room)
             return RequestRoomScan(index, 1, 1, 1000 + AdvanceRoomSeed() % 5 * 700);
         return ConnectToRoom(room, 0);
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    HostAlarmActive = 0;
+    CancelAlarm(&HostAlarm);
+    LeavingRoom = 0;
+    EndHostRequested = 0;
+    WaitForRoomReady(0);
+    if (GetRoomNetworkState() == ROOM_READY) {
+        RoomSeed = GetTick();
+        SetPortCallback(ROSTER_PORT, OnRosterMessage, 0);
+        SelectRoomChannel(index);
+        ResetRoomPackets();
+        ResetRoomSends();
+        RosterSending = 0;
+        RosterPending = 0;
+        ClearRoster();
+        if (!room)
+            return RequestRoomScan(index, 1, 1, 500 + AdvanceRoomSeed() % 200 * 2);
+        ConnectToRoom(room, 0);
+        return 1;
+    }
+#endif
 
     return 0;
 }
@@ -197,6 +248,7 @@ void DisconnectRoom(void)
 {
     u32 mask;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     Rejoining = 0;
     CancelAlarm(&RejoinAlarm);
     SetRoomFilter(0);
@@ -211,9 +263,39 @@ void DisconnectRoom(void)
             RequestRoomReset();
         }
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    mask = Arm9DisableIrqReturnPriorMask();
+    Rejoining = 0;
+    CancelAlarm(&RejoinAlarm);
+    SetRoomFilter(0);
+    if (GetRoomNetworkState() == ROOM_HOST) {
+        LeavingRoom = 1;
+        RescanAfterHost = 0;
+    } else if (GetRoomNetworkState() != ROOM_OFF && GetRoomNetworkState() != ROOM_READY) {
+        RequestRoomReset();
+    }
+#endif
     Arm9RestoreIrqMask(mask);
     WaitForRoomReady(0);
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void EndRoomHostTransfer(void)
+{
+    if (GetRoomNetworkState() == ROOM_HOST) {
+        u32 mask = Arm9DisableIrqReturnPriorMask();
+
+        Rejoining = 0;
+        CancelAlarm(&RejoinAlarm);
+        SetRoomFilter(0);
+        LeavingRoom = 1;
+        RescanAfterHost = 0;
+        Arm9RestoreIrqMask(mask);
+        EndHostRequested = 1;
+        EndTransfer();
+    }
+}
+#endif
 
 u32 NextRoomRandom(void)
 {
@@ -232,7 +314,11 @@ const struct ChatAddress *GetRoomAddresses(void)
 
 void SetHostChannel(u16 channel)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if ((unsigned)RoomNetworkState <= ROOM_READY)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_OFF || GetRoomNetworkState() == ROOM_READY)
+#endif
         HostChannel = channel;
 }
 
@@ -257,7 +343,21 @@ static void PrepareHost(void)
     WriteAdvert(ROOM_NEW, RoomPlayers);
     AdvertSize = sizeof(struct RoomAdvert);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     MIi_CpuCopy32(&RoomDefaults, HostConfig, sizeof(*HostConfig));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    {
+        volatile u32 clear = 0;
+        MIi_CpuClearFast(clear, HostConfig, sizeof(*HostConfig));
+    }
+    HostConfig->groupLow = 0;
+    HostConfig->groupHigh = 0;
+    HostConfig->entry = 1;
+    HostConfig->capacity = 15;
+    HostConfig->beaconPeriod = NextRoomRandom() % 10 + 100;
+    HostConfig->parentSize = 192;
+    HostConfig->childSize = 192;
+#endif
     RoomSequence++;
     HostConfig->sequence = RoomSequence;
     HostConfig->channel = HostChannel;
@@ -267,6 +367,7 @@ static void PrepareHost(void)
 
 RoomRequest HostRoom(int rescan)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomNetworkState == ROOM_READY) {
         RoomNetworkState = ROOM_HOSTING;
         RescanAfterHost = rescan;
@@ -276,10 +377,20 @@ RoomRequest HostRoom(int rescan)
         RoomNetworkState = ROOM_ERROR;
     }
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_READY) {
+        CancelHostAlarm();
+        WriteConnectionState(ROOM_HOSTING);
+        RescanAfterHost = rescan;
+        PrepareHost();
+        ConfigureHost();
+    }
+#endif
 }
 
 RoomRequest ConnectToRoom(struct RoomInfo *room, int retry)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomNetworkState == ROOM_READY) {
         RoomNetworkState = ROOM_JOINING;
         RetryJoin = retry;
@@ -288,6 +399,13 @@ RoomRequest ConnectToRoom(struct RoomInfo *room, int retry)
         RoomNetworkState = ROOM_ERROR;
     }
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_READY) {
+        WriteConnectionState(ROOM_JOINING);
+        RetryJoin = retry;
+        JoinHost(&room->scan);
+    }
+#endif
 }
 
 static void SetMember(int player, const u16 *address)
@@ -307,11 +425,22 @@ static void SetMember(int player, const u16 *address)
     if (Rejoining) {
         /* Preserve old slot numbers for the filter until EndRejoin installs the new roster.
          * 重连期间另存新编号，旧表仍用于筛选房主。 */
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (address) {
+    #endif
             Rejoined[player] = member;
             for (i = 0; i < STATIONS; i++) {
                 if (member.words[0] == Roster[i].words[0] &&
                     member.words[1] == Roster[i].words[1] &&
                     member.words[2] == Roster[i].words[2]) {
+                #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                    /* Keep the host in slot zero. 房主始终放在第 0 项。 */
+                    if (!player) {
+                        struct ChatAddress old = Roster[i];
+                        Roster[i] = Roster[0];
+                        Roster[0] = old;
+                    }
+                #endif
 
                     return;
                 }
@@ -322,6 +451,27 @@ static void SetMember(int player, const u16 *address)
                     return;
                 }
             }
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        } else {
+            /* Clear the old slot before dropping the new address.
+             * 用重连地址找到并清除旧表项，再清空重连表项。 */
+            i = 0;
+            volatile struct ChatAddress *slot = Roster;
+            u32 entry = player * sizeof(*Rejoined);
+            entry = (u32)((u8 *)Rejoined + entry);
+            volatile struct ChatAddress *prev = (volatile struct ChatAddress *)entry;
+
+            for (; i < STATIONS; slot++, i++) {
+                if (slot->words[0] == prev->words[0] &&
+                    slot->words[1] == prev->words[1] &&
+                    slot->words[2] == prev->words[2]) {
+                    Roster[i] = member;
+                    break;
+                }
+            }
+            *prev = member;
+        }
+    #endif
     } else {
         Roster[player] = member;
         ReadMemberWords();
@@ -340,9 +490,21 @@ static void RequestRoster(void)
     QueueRoomSend(ROSTER_PORT, RosterBuffer, sizeof(struct RosterMessage), 1, 0);
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    static void OnRosterSent(void *arg);
+#endif
+
 static void BroadcastRoster(void)
 {
     struct RosterHeader header;
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Coalesce changes until the current send completes.
+     * 发送期间发生的多次变更只需补发一次最新名单。 */
+    if (!RosterSending) {
+        RosterSending = 1;
+        RosterPending = 0;
+#endif
 
     header.type = ROSTER_UPDATE;
     header.size = sizeof(struct RosterMessage);
@@ -350,8 +512,24 @@ static void BroadcastRoster(void)
     MI_CpuCopy8(&header, RosterBuffer, sizeof(header));
     MI_CpuCopy8(Roster, RosterBuffer + sizeof(header), sizeof(Roster));
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     QueueRoomSend(ROSTER_PORT, RosterBuffer, sizeof(struct RosterMessage), 0xffff, 0);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        QueueRoomSend(ROSTER_PORT, RosterBuffer, sizeof(struct RosterMessage), 0xffff, OnRosterSent);
+    } else {
+        RosterPending = 1;
+    }
+#endif
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+static void OnRosterSent(void *arg)
+{
+    RosterSending = 0;
+    if (RosterPending)
+        BroadcastRoster();
+}
+#endif
 
 static void RepeatRoster(void)
 {
@@ -419,31 +597,90 @@ static void OnRosterMessage(void *arg)
 {
     struct PortEvent *event = arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!CheckLeave()) {
         if (LocalRoomId && LocalRoomId < STATIONS)
             OnClientRoster(event);
         else
             OnHostRoster(event);
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int state;
+    if (ServiceRoomStop() || CheckLeave())
+        return;
+    state = GetRoomNetworkState();
+    if (state == ROOM_HOST || state == ROOM_CLIENT || state == ROOM_HOST_WAIT_REQUEST ||
+        (unsigned)state == ROOM_CLIENT_WAIT_ROSTER) {
+        if (event->state != 21)
+            return;
+        if (LocalRoomId && LocalRoomId < STATIONS)
+            OnClientRoster(event);
+        else
+            OnHostRoster(event);
+    }
+#endif
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+static void OnHostTimeout(void *arg)
+{
+    if (HostAlarmActive && GetRoomNetworkState() == ROOM_HOSTING) {
+        SetRoomStateIfHealthy(ROOM_RESETTING);
+        StopRoomRadio(OnHostingEnded, 0);
+    }
+    CancelHostAlarm();
+}
+
+static void CancelHostAlarm(void)
+{
+    if (HostAlarmActive) {
+        CancelAlarm(&HostAlarm);
+        HostAlarmActive = 0;
+    }
+}
+#endif
 
 static void OnHostStarted(struct PeerEvent *event)
 {
     HostStart = GetTick();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     HostTimeout = AdvanceRoomSeed() % 3 * 1000 + 3000;
     StartAfterAdvert = 0;
     TransferActive = 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    HostTimeout = AdvanceRoomSeed() % 200 * 5 + 1200;
+    StartAfterAdvert = 0;
+    TransferActive = 0;
+    if (!HostAlarmActive) {
+        HostAlarmActive = 1;
+        SetAlarm(&HostAlarm, 1000 * 33514 / 64, OnHostTimeout, 0);
+    }
+#endif
 }
 
 static void OnBeacon(struct PeerEvent *event)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomNetworkState == ROOM_HOSTING) {
         if (((GetTick() - HostStart) << 6) / 33514 > HostTimeout) {
             RoomNetworkState = ROOM_RESETTING;
             EndHosting();
         }
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* A beacon replaces the one-shot alarm with the elapsed-time check.
+     * 收到信标后，改用已过时间判断建房是否超时。 */
+    if (!HostTimeout)
+        return;
+    CancelHostAlarm();
+    if (GetRoomNetworkState() == ROOM_HOSTING) {
+        if (((GetTick() - HostStart) << 6) / 33514 > HostTimeout) {
+            SetRoomStateIfHealthy(ROOM_RESETTING);
+            StopRoomRadio(OnHostingEnded, 0);
+        }
+    }
+#endif
 
     if (RefreshAdvert) {
         WriteAdvert(KEEP_MARKER, RoomPlayers);
@@ -457,8 +694,14 @@ static void OnMemberJoined(struct PeerEvent *event)
     RoomPlayers++;
     RefreshAdvert = 1;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomNetworkState == ROOM_HOSTING) {
         RoomNetworkState = ROOM_SYNCING;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_HOSTING) {
+        CancelHostAlarm();
+        SetRoomStateIfHealthy(ROOM_SYNCING);
+#endif
 
         LocalRoomId = 0;
         RescanAfterHost = 0;
@@ -478,11 +721,19 @@ static void OnMemberLeft(struct PeerEvent *event)
     RoomPlayers--;
     RefreshAdvert = 1;
     if (RoomPlayers <= 1) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         RoomNetworkState = ROOM_RESETTING;
         if (!LeavingRoom) {
             ResetRoomPackets();
             StopBeforeScan(OnRescanReady);
         }
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        SetRoomStateIfHealthy(ROOM_RESETTING);
+        if (!LeavingRoom) {
+            ResetRoomPackets();
+            StopRoomRadio(OnRescanReady, 0);
+        }
+    #endif
     }
 }
 
@@ -509,6 +760,10 @@ static void ReplyWithRoster(const struct RosterMessage *message)
 
     MI_CpuCopy8(message, &header, sizeof(header));
     BroadcastRoster();
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_HOST_WAIT_REQUEST)
+        SetRoomStateIfHealthy(ROOM_HOST);
+#endif
 }
 
 static void OnJoining(struct ConnectionResponse *event)
@@ -517,7 +772,11 @@ static void OnJoining(struct ConnectionResponse *event)
 
 static void OnJoined(struct ConnectionResponse *event)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     RoomNetworkState = ROOM_SYNCING;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    SetRoomStateIfHealthy(ROOM_SYNCING);
+#endif
     LocalRoomId = event->playerId;
     StartTransfer();
 }
@@ -531,8 +790,14 @@ static void OnHostLost(struct ConnectionResponse *event)
     ResetRoomPackets();
     SetMember(0, 0);
     if (!LeavingRoom) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         Rejoining = 1;
         StopBeforeScan(OnRescanReady);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (GetRoomNetworkState() == ROOM_CLIENT)
+            Rejoining = 1;
+        StopRoomRadio(OnRescanReady, 0);
+    #endif
     }
 }
 
@@ -562,25 +827,47 @@ static void ReadRoster(const struct RosterMessage *message)
     MI_CpuCopy8(message->members, Roster, sizeof(Roster));
     ReadMemberWords();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RoomNetworkState == ROOM_SYNCING)
         RoomNetworkState = ROOM_CLIENT;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (GetRoomNetworkState() == ROOM_SYNCING || GetRoomNetworkState() == ROOM_CLIENT_WAIT_ROSTER)
+        SetRoomStateIfHealthy(ROOM_CLIENT);
+#endif
 }
 
 static int CheckLeave(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (LeavingRoom) {
         EndTransfer();
         return 1;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (EndHostRequested)
+        return 1;
+    if (LeavingRoom) {
+        EndHostRequested = 1;
+        EndTransfer();
+        return 1;
+    }
+#endif
 
     return 0;
 }
 
 static RoomRequest ConfigureHost(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (SetRadioConfig(OnHostConfigured, HostConfig) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    if (SetRadioConfig(OnHostConfigured, HostConfig) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnHostConfigured(void *arg)
@@ -588,8 +875,12 @@ static void OnHostConfigured(void *arg)
     struct RadioPacket *reply = arg;
 
     if (!reply->result) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (!StartHosting())
             WriteConnectionState(ROOM_ERROR);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        StartHosting();
+    #endif
     } else {
         WriteConnectionState(ROOM_ERROR);
     }
@@ -597,21 +888,38 @@ static void OnHostConfigured(void *arg)
 
 static RoomRequest StartHosting(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (StartRadioParent(OnHostEvent) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    HostTimeout = 0;
+    if (StartRadioParent(OnHostEvent) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnHostEvent(void *arg)
 {
     struct PeerEvent *event = arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (ServiceRoomStop())
         return;
     if (!event->result && event->state == RADIO_PEER_DISCONNECTED && LeavingRoom) {
         RequestRoomReset();
         return;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (ServiceRoomStop()) {
+        CancelHostAlarm();
+        return;
+    }
+    if (!event->result && event->state == RADIO_PEER_DISCONNECTED && LeavingRoom)
+        return;
+#endif
 
     if (!event->result) {
         switch (event->state) {
@@ -627,15 +935,21 @@ static void OnHostEvent(void *arg)
 
 static RoomRequest EndHosting(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (EndRadioParent(OnHostingEnded) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (EndRadioParent(OnHostingEnded) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnHostingEnded(void *arg)
 {
     struct RadioPacket *reply = arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (ServiceRoomStop())
         return;
     if (!reply->result) {
@@ -651,13 +965,40 @@ static void OnHostingEnded(void *arg)
     } else {
         RoomNetworkState = ROOM_ERROR;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (reply->command == 1)
+        ClearRoomStopping();
+    if (ServiceRoomStop())
+        return;
+    if (!reply->result) {
+        SetRoomStateIfHealthy(ROOM_READY);
+        LocalRoomId = INVALID_ID;
+        LeavingRoom = 0;
+        EndHostRequested = 0;
+        if (RescanAfterHost) {
+            AdvanceRoomSeed();
+            RequestRoomScan(GetScannedRoom(), 1, 1, 500 + RoomSeed % 200 * 2);
+        } else {
+            ResetConnection();
+        }
+    } else {
+        SetRoomStateIfHealthy(ROOM_ERROR);
+    }
+#endif
 }
 
 static RoomRequest JoinHost(const struct ScanDescriptor *host)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RequestRadioConnection(OnConnection, host, 0) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    if (RequestRadioConnection(OnConnection, host, 0) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnConnection(void *arg)
@@ -679,9 +1020,16 @@ static void OnConnection(void *arg)
         default: WriteConnectionState(ROOM_ERROR); break;
         }
     } else if (event->result == 1) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         WriteConnectionState(ROOM_READY);
         if (RetryJoin)
             StopBeforeScan(OnRetryReady);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (RetryJoin)
+            StopRoomRadio(OnRetryReady, 0);
+        else
+            SetRoomStateIfHealthy(ROOM_READY);
+    #endif
     } else if (event->result == 12) {
         WriteConnectionState(ROOM_REJECTED);
     } else {
@@ -691,9 +1039,16 @@ static void OnConnection(void *arg)
 
 static RoomRequest DisconnectPlayer(u16 player)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (DisconnectRadio(OnPlayerDisconnected, player) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    if (DisconnectRadio(OnPlayerDisconnected, player) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnPlayerDisconnected(void *arg)
@@ -705,6 +1060,9 @@ static void OnPlayerDisconnected(void *arg)
     if (!reply->result) {
         WriteConnectionState(ROOM_READY);
         LeavingRoom = 0;
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        EndHostRequested = 0;
+    #endif
         ResetConnection();
     } else {
         WriteConnectionState(ROOM_ERROR);
@@ -713,10 +1071,17 @@ static void OnPlayerDisconnected(void *arg)
 
 static RoomRequest PublishAdvert(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (SetRadioGameInfo(OnAdvertUpdated, RoomBroadcast, AdvertSize, RoomDefaults.groupLow,
                          RoomDefaults.groupHigh, RoomSequence, 1) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    if (SetRadioGameInfo(OnAdvertUpdated, RoomBroadcast, AdvertSize, 0, 0, RoomSequence, 1) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnAdvertUpdated(void *arg)
@@ -735,10 +1100,22 @@ static void OnAdvertUpdated(void *arg)
 
 static RoomRequest StartTransfer(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (StartRadioTransfer(OnTransfer, RoomReceiveBuffer, RoomReceiveSize, RoomSendBuffer,
                            RoomSendSize, 4, 4, 1, 1, 0, 0) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    ResetRoomPackets();
+    ResetRoomSends();
+    RosterSending = 0;
+    RosterPending = 0;
+    if (StartRadioTransfer(OnTransfer, RoomReceiveBuffer, RoomReceiveSize, RoomSendBuffer,
+                           RoomSendSize, 4, 4, 1, 1, 1, 0) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnTransfer(void *arg)
@@ -753,6 +1130,7 @@ static void OnTransfer(void *arg)
             StartAfterAdvert = 0;
             TransferActive = 1;
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             ResetRoomSends();
             ResetRoomPackets();
             if (!LocalRoomId) {
@@ -763,6 +1141,17 @@ static void OnTransfer(void *arg)
             } else {
                 RequestRoster();
             }
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (!LocalRoomId) {
+                SetMember(0, GetRoomRadioStatus()->localAddress);
+                if (GetRoomNetworkState() == ROOM_SYNCING)
+                    SetRoomStateIfHealthy(ROOM_HOST_WAIT_REQUEST);
+            } else {
+                if (GetRoomNetworkState() == ROOM_SYNCING)
+                    SetRoomStateIfHealthy(ROOM_CLIENT_WAIT_ROSTER);
+                RequestRoster();
+            }
+        #endif
 
             break;
         case 11:
@@ -777,15 +1166,26 @@ static void OnTransfer(void *arg)
             break;
         }
     } else if (event->result != 9 && event->result != 13 && event->result != 15) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         RoomNetworkState = ROOM_ERROR;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        SetRoomStateIfHealthy(ROOM_ERROR);
+    #endif
     }
 }
 
 static RoomRequest EndTransfer(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (EndRadioTransfer(OnTransferEnded) == RADIO_PENDING)
         return 1;
     return 0;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (HasRoomError())
+        return;
+    if (EndRadioTransfer(OnTransferEnded) != RADIO_PENDING)
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
 }
 
 static void OnTransferEnded(void *arg)
@@ -796,18 +1196,26 @@ static void OnTransferEnded(void *arg)
         return;
     if (!reply->result) {
         if (LeavingRoom) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             if (!LocalRoomId && !EndHosting()) {
                 WriteConnectionState(ROOM_ERROR);
                 return;
             }
             if (LocalRoomId && !DisconnectPlayer(0))
                 WriteConnectionState(ROOM_ERROR);
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (!LocalRoomId)
+                EndHosting();
+            else if (LocalRoomId)
+                DisconnectPlayer(0);
+        #endif
         }
     } else {
         WriteConnectionState(ROOM_ERROR);
     }
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static int StopBeforeScan(RadioCallback callback)
 {
     if (StopRadio(callback) != RADIO_PENDING) {
@@ -816,6 +1224,7 @@ static int StopBeforeScan(RadioCallback callback)
     }
     return 1;
 }
+#endif
 
 static int RejoinRank(void)
 {
@@ -836,8 +1245,14 @@ static void OnRescanReady(void *arg)
 {
     struct RadioPacket *reply = arg;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!reply->result) {
         RoomNetworkState = ROOM_READY;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ClearRoomStopping();
+    if (!reply->result) {
+        SetRoomStateIfHealthy(ROOM_READY);
+#endif
 
         if (Rejoining) {
             /* Stagger scans using the old roster. Higher address keys scan first.
@@ -851,10 +1266,17 @@ static void OnRescanReady(void *arg)
         } else {
             AdvanceRoomSeed();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
             RequestRoomScan(GetScannedRoom(), 1, 1, 1000 + RoomSeed % 5 * 700);
         }
     } else {
         RoomNetworkState = ROOM_ERROR;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            RequestRoomScan(GetScannedRoom(), 1, 1, 500 + RoomSeed % 200 * 2);
+        }
+    } else {
+        SetRoomStateIfHealthy(ROOM_ERROR);
+#endif
     }
 }
 
@@ -862,6 +1284,9 @@ static void OnRetryReady(void *arg)
 {
     struct RadioPacket *reply = arg;
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ClearRoomStopping();
+#endif
     if (!reply->result) {
         WriteConnectionState(ROOM_READY);
         if (Rejoining) {

@@ -8,9 +8,14 @@ void InitWlRf(void)
 {
     u32 i, offset, bytes, count;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlDevice *device;
 #define liveRadio (&WL_DEVICE->radio)
 #define radioPtr (&device->radio)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlRadio *radioPtr = &WL_DEVICE->radio;
+#define liveRadio radioPtr
+#endif
     u32 value, reg = 0;
 
     for (i = 0; i < 16; i++) {
@@ -21,7 +26,9 @@ void InitWlRf(void)
     value |= liveRadio->params.width & 0x7f;
     RF_CONTROL = value;
     offset = RF_DATA_OFFSET;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     device = WL_DEVICE;
+#endif
     bytes = DivideWlRfWidth((radioPtr->params.width & 0x7f) + 7, 8);
     count = radioPtr->params.count;
     /* Type 3 uses one byte per RF register, followed by the baseband row count.

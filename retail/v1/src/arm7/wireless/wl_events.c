@@ -23,9 +23,18 @@ static inline void CopyEventSsid(struct DriverAssociationEvent *event, const u8 
 
 void FinishWlManagement(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->command.pending &= ~1;
     SendWlReply(&WL_DEVICE->buffers.requests, WL_DEVICE->command.current);
     if (WL_DEVICE->buffers.requests.count)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlBuffers *buffers = &WL_DEVICE->buffers;
+    struct WlCommandState *command = &WL_DEVICE->command;
+
+    command->pending = command->pending & ~1;
+    SendWlReply(&buffers->requests, command->current);
+    if (buffers->requests.count)
+#endif
         ScheduleWlTask(2, WL_DISPATCH);
 }
 

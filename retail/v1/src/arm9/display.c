@@ -108,11 +108,13 @@ void InitDisplay(void)
     DISPSTAT = 0;
     MAIN_DISPLAY = 0;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (GraphicsDmaChannel != ~0UL) {
         DmaFill32(GraphicsDmaChannel, (void *)0x04000008, 0, 0x60);
         REG16(0x0400006c) = 0;
         DmaFill32(GraphicsDmaChannel, (void *)0x04001000, 0, 0x70);
     } else
+#endif
     {
         volatile u32 mainFill = 0;
         volatile u32 subFill;

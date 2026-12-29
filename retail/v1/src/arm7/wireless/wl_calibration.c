@@ -6,7 +6,11 @@ void FillWlRadioParams(u16 value, void *dst, u32 size);
 
 void LoadWlRadioParams(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define radioPtr (&WL_DEVICE->radio)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlRadio *radioPtr = &WL_DEVICE->radio;
+#endif
     volatile u16 zero = 0;
 
     FillWlRadioParams(zero, radioPtr, sizeof(*radioPtr));

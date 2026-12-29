@@ -29,7 +29,11 @@ void DisableMainDisplay(void);
 int MatchesBiosLogo(const u16 *logo);
 void LaunchDownload(void);
 
-void StopStereoEffect(void);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void StopStereoEffect(void);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void StopChatBufferProcessor(void);
+#endif
 void SetAlphaBlend(volatile u32 *control, unsigned first, unsigned second, unsigned eva, unsigned evb);
 
 int InitDownloadWorkspace(void *work, const struct DownloadPlayer *player,
@@ -38,7 +42,15 @@ void SetDownloadCallback(void (*callback)(int, void *));
 int StartDownloadSession(void);
 u32 Arm9DisableIrqReturnPriorMask(void);
 u32 Arm9RestoreIrqMask(u32 mask);
-void StopDownloadSession(void);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void StopDownloadSession(void);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int StopDownloadSession(void);
+    int IsDownloadSessionInactive(void);
+    void SetDownloadSelectionFlag(int selected);
+    int FirstChoiceReady(void);
+    int FinalizeDownloadLaunch(void);
+#endif
 
 u16 DownloadSequence;
 unsigned char DownloadDigest[DIGEST_SIZE] __attribute__((aligned(4)));
@@ -99,6 +111,7 @@ void ResetDownloadConnection(void)
 {
     u32 mask = Arm9DisableIrqReturnPriorMask();
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     Downloads.resetting = 1;
     StopDownloadSession();
     Arm9RestoreIrqMask(mask);
@@ -106,6 +119,20 @@ void ResetDownloadConnection(void)
     while (Downloads.resetting)
         ;
     Downloads.status = 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!IsDownloadSessionInactive()) {
+        Downloads.resetting = 1;
+        if (!StopDownloadSession()) {
+            Arm9RestoreIrqMask(mask);
+            while (Downloads.resetting)
+                ;
+            Downloads.status = 1;
+            return;
+        }
+    }
+    Downloads.resetting = 0;
+    Arm9RestoreIrqMask(mask);
+#endif
 }
 
 void CancelDownload(void)
@@ -119,7 +146,12 @@ int UpdateLogoBrightness(struct DownloadUi *ui)
     int done = 0;
     int brightness;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (++ui->frames <= 15) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ui->frames = ui->frames + 1L;
+    if (ui->frames <= 15) {
+#endif
         brightness = 16 - ui->frames * 16 / 30;
         SetMasterBrightness((volatile u16 *)0x0400006c, brightness);
         SetMasterBrightness((volatile u16 *)0x0400106c, brightness);
@@ -138,6 +170,7 @@ int UpdateLogoBrightness(struct DownloadUi *ui)
 
 void FadeInDownloadUi(struct DownloadUi *ui)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (++ui->frames <= 15) {
         int alpha = ui->frames * 16 / 15;
         *(volatile u16 *)0x04001052 = alpha | ((16 - alpha) << 8);
@@ -148,6 +181,19 @@ void FadeInDownloadUi(struct DownloadUi *ui)
         ui->frames = 0;
         ui->state = SEARCH;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ui->frames = ui->frames + 1L;
+    if (ui->frames <= 15) {
+        int alpha = ui->frames * 16 / 15;
+        *(volatile u16 *)0x04001052 = alpha | ((16 - alpha) << 8);
+    } else {
+        StopChatBufferProcessor();
+        SUB_DISPLAY = (SUB_DISPLAY & ~LAYER_MASK) | 0x1100;
+        SetAlphaBlend((volatile u32 *)0x04001050, 0, 1, 16, 0);
+        ui->frames = 0;
+        ui->state = SEARCH;
+    }
+#endif
 }
 
 void StartDownloadSearch(struct DownloadUi *ui)
@@ -210,13 +256,23 @@ void UpdateDownloadList(struct DownloadUi *ui)
 {
     UpdateDownloadEntries(&ui->selection, ui);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (ChooseDownload(&ui->selection)) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    SetDownloadSelectionFlag(0);
+    if (FirstChoiceReady() && ChooseDownload(&ui->selection)) {
+        SetDownloadSelectionFlag(1);
+#endif
         PlayUiSound(SFX_SELECT);
         SetDialogChoiceText(0x29, 1);
         SetDialogChoiceText(0x25, 0);
         ui->nextState = CONFIRM;
         ui->state = CHANGE_STATE;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     } else if (DialogChoiceSelected(1)) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    } else if (FirstChoiceReady() && DialogChoiceSelected(1)) {
+#endif
         PlayUiSound(SFX_SELECT);
         ui->nextState = QUIT;
         ui->state = CHANGE_STATE;
@@ -389,7 +445,12 @@ void UpdateDownloadProgress(struct DownloadUi *ui)
  * 两屏渐白后显示标志。 */
 void ShowDownloadLogo(struct DownloadUi *ui)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (++ui->frames <= 30) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ui->frames = ui->frames + 1L;
+    if (ui->frames <= 30) {
+#endif
         int brightness = ui->frames * 16 / 30;
         SetMasterBrightness((volatile u16 *)0x0400006c, brightness);
         SetMasterBrightness((volatile u16 *)0x0400106c, brightness);
@@ -418,6 +479,10 @@ void FinishDownloadUi(struct DownloadUi *ui)
     DisableMainDisplay();
     SUB_DISPLAY &= ~(1u << 16);
     LaunchDownload();
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3 && FW_INTL_VERSION <= 6) \
+ || (FW_REGION == IQUE && FW_IQUE_VERSION == 1)
+    FinalizeDownloadLaunch();
+#endif
     ui->finished = 1;
 }
 
@@ -436,7 +501,17 @@ void ReturnToDownloadList(struct DownloadUi *ui)
 void ConfirmListShutdown(struct DownloadUi *ui)
 {
     if (!DialogActive()) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         ui->state = LIST;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (ui->list->mask) {
+            ui->nextState = LIST;
+            ui->state = CHANGE_STATE;
+        } else {
+            ui->nextState = SCANNING;
+            ui->state = CHANGE_STATE;
+        }
+    #endif
     } else if (!DialogClosing()) {
         if (DialogChoiceSelected(0)) {
             PlayUiSound(SFX_ACCEPT);
@@ -456,7 +531,12 @@ void ConfirmListShutdown(struct DownloadUi *ui)
 
 void FadeDownloadScreens(struct DownloadUi *ui)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (++ui->frames <= 30) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ui->frames = ui->frames + 1L;
+    if (ui->frames <= 30) {
+#endif
         int brightness = -(ui->frames * 16) / 30;
         SetMasterBrightness((volatile u16 *)0x0400006c, brightness);
         SetMasterBrightness((volatile u16 *)0x0400106c, brightness);

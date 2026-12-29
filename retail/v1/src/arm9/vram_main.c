@@ -6,6 +6,7 @@ void SetMainBgBanks(int mask)
 {
     VramBanks[GROUP_LCDC] = ~mask & (VramBanks[GROUP_LCDC] | VramBanks[GROUP_MAIN_BG]);
     VramBanks[GROUP_MAIN_BG] = mask;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     switch (mask) {
     case 0:
         break;
@@ -82,6 +83,9 @@ void SetMainBgBanks(int mask)
         VRAM_G = 0x81;
         break;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    VRAM_A = 0x81;
+#endif
     EnableVramBanksByMask(VramBanks[GROUP_LCDC]);
 }
 
@@ -89,6 +93,7 @@ void SetMainObjBanks(int mask)
 {
     VramBanks[GROUP_LCDC] = ~mask & (VramBanks[GROUP_LCDC] | VramBanks[GROUP_MAIN_OBJ]);
     VramBanks[GROUP_MAIN_OBJ] = mask;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     switch (mask) {
     case 0:
         break;
@@ -124,5 +129,8 @@ void SetMainObjBanks(int mask)
         VRAM_G = 0x82;
         break;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    VRAM_B = 0x82;
+#endif
     EnableVramBanksByMask(VramBanks[GROUP_LCDC]);
 }

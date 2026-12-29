@@ -7,13 +7,21 @@
 #define WL_TEST_RATE WL_REGISTER(0x1a4)
 
 int SetWlChannel(unsigned channel, int change);
-void CopyWlConfig(unsigned offset, unsigned size, u8 *dst);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void CopyWlConfig(unsigned offset, unsigned size, u8 *dst);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void ReadWlFlashRange(unsigned offset, unsigned size, u8 *dst);
+#endif
 int CheckWlConfig(u32 *report);
 void StartWlFrameTest(struct DriverMessage *request);
 
 int WlRadioTest(struct DriverMessage *request, struct DriverReply *reply)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define activeLink (&WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *activeLink = &WL_DEVICE->link;
+#endif
     u32 value;
 
     reply->words = 1;
@@ -34,15 +42,31 @@ int WlRadioTest(struct DriverMessage *request, struct DriverReply *reply)
         if (activeLink->state != WL_IDLE)
             return 1;
 
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        value = 0;
+        ReadWlFlashRange(BASEBAND_OFFSET + 1, 1, (u8 *)&value);
+        if (value != ReadWlBaseband(1)) {
+            WriteWlBaseband(1, value);
+            WaitWlUs(5000);
+        }
+    #endif
+
         switch (request->data[1]) {
         case 0:
         case 1:
         case 2:
             activeLink->state = WL_TEST_SIGNAL;
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             WL_POWER_FORCE = 0x8000;
             SetWlChannel(request->data[3], 1);
             activeLink->testRate = (u16)(request->data[2] >> 4);
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            SetWlChannel(request->data[3], 1);
+            WL_POWER_FORCE = 0x8000;
+            WaitWlUs(1500);
+            activeLink->testRate = request->data[2];
+        #endif
 
             value = ReadWlBaseband(2);
             if (request->data[1] <= 1)

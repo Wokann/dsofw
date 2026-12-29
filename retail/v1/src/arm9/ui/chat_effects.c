@@ -23,7 +23,9 @@ struct EffectPlayer {
     u8 cursor, variation;
 };
 
-u32 SoundIdleFrames;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    u32 SoundIdleFrames;
+#endif
 u32 EffectFrame;
 const struct ChatEffect *PendingEffect;
 struct EffectPlayer EffectPlayers[EFFECT_PLAYERS];
@@ -115,6 +117,15 @@ void StartChatEffect(void)
     }
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+/* The increment reads the counter again after using its previous value.
+ * 计数器先参与当前步的计算，递增前再读取一次。 */
+static inline u8 ReadEffectCounter(const volatile u8 *counter)
+{
+    return *counter;
+}
+#endif
+
 void UpdateChatEffects(void)
 {
     signed char step;
@@ -129,7 +140,13 @@ void UpdateChatEffects(void)
                 if (player->cursor >= MAX_STEPS + 1)
                     step = END_EFFECT;
                 else {
+                #if FW_REGION == INTL && FW_INTL_VERSION < 3
                     step = player->effect.steps[player->cursor++];
+                #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                    u8 cursor = player->cursor;
+                    player->cursor = ReadEffectCounter(&player->cursor) + 1;
+                    step = player->effect.steps[cursor];
+                #endif
                 }
                 if (step <= 24) {
                     SetEffectDelay(i);
@@ -137,7 +154,11 @@ void UpdateChatEffects(void)
                     StartPlayerSequence(&player->handle, i, 0, 96, 0, SFX_CHAT_EFFECT);
                     if (effect->flags & VARY_PITCH) {
                         signed char delta = (EffectFrame % player->variation & 3) - 2;
+                    #if FW_REGION == INTL && FW_INTL_VERSION < 3
                         player->variation++;
+                    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                        player->variation = ReadEffectCounter(&player->variation) + 1;
+                    #endif
                         step += delta;
                         if (step < 0)
                             step = 0;
@@ -157,7 +178,11 @@ void UpdateChatEffects(void)
                     StopSequenceByHandle(&player->handle, 0);
                 }
             } else {
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 player->delay--;
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                player->delay = player->delay - 1;
+            #endif
             }
         }
     }

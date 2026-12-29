@@ -116,11 +116,19 @@ static struct ExpHeap *InitExpHeap(struct ExpHeap *heap, void *end, u16 flags)
     state->group = 0;
     state->options = 0;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     state->options &= ~BEST_FIT;
     range.start = heap->header.start;
     range.end = heap->header.end;
     struct HeapBlock *block = InitHeapBlock(&range, BLOCK_FREE);
     state->free.head = block;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    state->options = state->options & ~BEST_FIT;
+    range.start = heap->header.start;
+    range.end = heap->header.end;
+    struct HeapBlock *block = InitHeapBlock(&range, BLOCK_FREE);
+    heap->state.free.head = block;
+#endif
 
     state->free.tail = block;
     state->used.head = 0;
@@ -156,6 +164,7 @@ static void *SplitExpHeapBlock(struct ExpState *state, struct HeapBlock *block, 
     used.end = right.start;
     allocated = InitHeapBlock(&used, BLOCK_USED);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     allocated->attributes &= ~0x8000;
     allocated->attributes |= (fromTail & 1) << 15;
     u32 offset = (u8 *)allocated - left.end;
@@ -164,6 +173,16 @@ static void *SplitExpHeapBlock(struct ExpState *state, struct HeapBlock *block, 
     u32 group = state->group & 0xff;
     allocated->attributes &= ~0xff;
     allocated->attributes |= group;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    allocated->attributes = allocated->attributes & ~0x8000;
+    allocated->attributes = allocated->attributes | ((fromTail & 1) << 15);
+    u32 offset = (u8 *)allocated - left.end;
+    allocated->attributes = allocated->attributes & ~0x7f00;
+    allocated->attributes = allocated->attributes | (((u16)offset & 0x7f) << 8);
+    u32 group = state->group & 0xff;
+    allocated->attributes = allocated->attributes & ~0xff;
+    allocated->attributes = allocated->attributes | group;
+#endif
 
     InsertHeapBlock(&state->used, allocated, state->used.tail);
     return ptr;

@@ -30,3 +30,8 @@ int LoadWlConfig(void)
     WlUnlockSpi(WL_DEVICE->spiLock);
     return 1;
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Read directly from flash while holding the SPI lock.
+     * 持有 SPI 锁时直接读取闪存。 */
+#endif

@@ -12,7 +12,11 @@ enum ChatScreen { NO_SCREEN, ROOM_LIST, IN_ROOM };
 enum ChatPhase { SWITCH_SCREEN, FADE_IN, ACTIVE, FADE_OUT };
 
 unsigned SelectedRoom;
-int NextChatScreen, CurrentChatScreen, ChatPhase;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    int NextChatScreen, CurrentChatScreen, ChatPhase;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int CurrentChatScreen, ChatPhase, NextChatScreen;
+#endif
 
 #define MAIN_DISPLAY (*(volatile u32 *)0x04000000)
 #define SUB_DISPLAY (*(volatile u32 *)0x04001000)
@@ -62,6 +66,9 @@ void RunPictoChat(void)
             switch (CurrentChatScreen) {
             case ROOM_LIST:
                 InitRoomList();
+            #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                UpdateChatHistory();
+            #endif
                 break;
             case IN_ROOM: InitRoomBlend(); break;
             }

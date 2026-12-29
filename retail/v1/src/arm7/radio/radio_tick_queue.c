@@ -19,6 +19,7 @@ void QueueRadioTick(void)
     struct WirelessService *service = GetWirelessService();
     RadioTickCommand = 28;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (!RadioSendMessage(&service->commands, &RadioTickCommand, 0) && service->state) {
         struct RadioReply *reply = BeginRadioReply();
         reply->command = 0x80;
@@ -27,6 +28,9 @@ void QueueRadioTick(void)
         reply->error = 28;
         SendRadioReply(reply);
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RadioSendMessage(&service->commands, &RadioTickCommand, 0);
+#endif
 }
 
 void RadioScanlineHook(void)

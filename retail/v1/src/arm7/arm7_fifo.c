@@ -77,10 +77,22 @@ void Arm7SetPxiReceiveCallback(u32 tag, ReceiveCallback callback)
 
     Arm7PxiReceiveCallbacks[tag] = callback;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (callback)
         AVAILABLE(1) |= 1UL << tag;
     else
         AVAILABLE(1) &= ~(1UL << tag);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (callback) {
+        u32 bits = AVAILABLE(1);
+        bits |= 1U << tag;
+        AVAILABLE(1) = bits;
+    } else {
+        u32 bits = AVAILABLE(1);
+        bits &= ~(1U << tag);
+        AVAILABLE(1) = bits;
+    }
+#endif
 
     Arm7RestoreIrq(mask);
 }

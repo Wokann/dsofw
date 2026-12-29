@@ -6,7 +6,12 @@ void CopyWlAddress(u16 *dst, const u16 *src);
 
 void ReceiveWlFragment(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define RX_BUFFERS (WL_DEVICE->buffers)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlBuffers *buffers = &WL_DEVICE->buffers;
+#define RX_BUFFERS (*buffers)
+#endif
     struct DriverMessage *message = RX_BUFFERS.queues[WL_RX_FRAGMENTS].first;
     struct WlRxFrame *frame;
     struct WlFragmentKey key;
@@ -17,9 +22,16 @@ void ReceiveWlFragment(void)
     do {
         if (WL_DEVICE->link.state != WL_ACTIVE || frame->rx.length > WL_MAX_FRAGMENT_BODY + WL_MAC_HEADER)
             break;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define RX_TO_DS frame->rx.mac.control.bits.toDs
     #define RX_FROM_DS frame->rx.mac.control.bits.fromDs
     #define RX_MORE_FRAGMENTS (frame->rx.mac.control.bits.more == 1)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        unsigned control = frame->rx.mac.control.value;
+#define RX_TO_DS (control & 0x100)
+#define RX_FROM_DS (control & 0x200)
+#define RX_MORE_FRAGMENTS (control & 0x400)
+#endif
         if (RX_TO_DS) {
             CopyWlAddress(key.destination, frame->rx.mac.addr3);
             if (RX_FROM_DS)

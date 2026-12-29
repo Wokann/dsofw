@@ -15,7 +15,11 @@ void SetArenaHigh(unsigned id, u8 *address);
 u8 *GetInitialArenaLow(unsigned id);
 u8 *GetInitialArenaHigh(unsigned id);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static inline void InitArm9Arena(unsigned id)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+static void InitArm9Arena(unsigned id)
+#endif
 {
     SetArenaHigh(id, GetInitialArenaHigh(id));
     SetArenaLow(id, GetInitialArenaLow(id));

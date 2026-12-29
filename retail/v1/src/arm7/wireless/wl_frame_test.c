@@ -23,7 +23,11 @@ int SetWlChannel(unsigned channel, int change);
 
 void StartWlFrameTest(struct DriverMessage *request)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define activeLink (&WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *activeLink = &WL_DEVICE->link;
+#endif
     volatile u16 zero;
     volatile struct WlTestFrame *frame = WL_TX_RAM;
     u32 i;
@@ -46,8 +50,14 @@ void StartWlFrameTest(struct DriverMessage *request)
     activeLink->state = WL_TEST_FRAMES;
     activeLink->repeatTest = 1;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_POWER_FORCE = 0x8000;
     SetWlChannel(request->data[3], 1);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    SetWlChannel(request->data[3], 1);
+    WL_POWER_FORCE = 0x8000;
+    WaitWlUs(1500);
+#endif
 
     WL_IE = 2;
     WL_MODE_RESET = 1;

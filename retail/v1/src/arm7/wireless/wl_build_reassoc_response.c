@@ -1,7 +1,9 @@
 #include "wl_service_calls.h"
 #include "wl_frame.h"
 
-void CopyReassociationResponseHeader(const void *src, void *dst, u32 bytes);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void CopyReassociationResponseHeader(const void *src, void *dst, u32 bytes);
+#endif
 
 struct WlTxFrame *BuildWlReassociationResponse(unsigned peer, unsigned status, const u8 *ssid)
 {
@@ -23,7 +25,11 @@ struct WlTxFrame *BuildWlReassociationResponse(unsigned peer, unsigned status, c
     } else {
         id = 0;
     }
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     CopyReassociationResponseHeader(&WL_DEVICE->txTemplate, &frame->header, sizeof(frame->header));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    InitWlTxHeader(&frame->header, GetWlPeerAddress(peer));
+#endif
     frame->body.association.capability = WL_DEVICE->link.capability;
     frame->body.association.status = status;
     /* Reassociation sets both high bits even when no ID was assigned.
@@ -33,7 +39,9 @@ struct WlTxFrame *BuildWlReassociationResponse(unsigned peer, unsigned status, c
     frame->header.bodyLength = 6 + AppendWlRates((u8 *)(&frame->body.association + 1));
     frame->header.length = frame->header.bodyLength + WL_MAC_OVERHEAD;
     frame->header.control = 0x30;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     CopyWlAddress(frame->header.destination, WL_DEVICE->settings.peers[peer].address);
+#endif
     /* The completion callback reads the SSID just beyond the transmitted bytes.
      * SSID 保存在发送范围之后，供完成回调读取。 */
     saved = (u8 *)&frame->header.control + frame->header.length;

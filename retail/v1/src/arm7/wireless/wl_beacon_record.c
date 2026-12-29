@@ -6,8 +6,13 @@ void FillWlBeaconEntry(u16 value, void *dst, unsigned size);
 
 void RecordWlBeacon(unsigned channel, const struct WlBeaconFrame *beacon, const u8 *ssid)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlBeaconEntry *entry = WL_DEVICE->beacons;
     unsigned i, freeSlot, oldest, shortest;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned i, freeSlot, oldest, shortest;
+    struct WlBeaconEntry *entry = WL_DEVICE->beacons;
+#endif
 
     if (ReadWlByte(ssid + 1) > 32)
         return;
@@ -18,9 +23,13 @@ void RecordWlBeacon(unsigned channel, const struct WlBeaconFrame *beacon, const 
     shortest = 0x400;
     for (i = 0; i < 4; i++, entry++) {
         if (entry->signal) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             if (entry->bssid[2] == beacon->frame.rx.mac.addr3[2]
                 && entry->bssid[1] == beacon->frame.rx.mac.addr3[1]
                 && entry->bssid[0] == beacon->frame.rx.mac.addr3[0])
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (WlAddressesEqual(entry->bssid, beacon->frame.rx.mac.addr3))
+        #endif
                 goto selected;
             if (entry->lifetime < shortest) {
                 shortest = entry->lifetime;

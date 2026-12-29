@@ -39,14 +39,23 @@ struct DownloadScan {
     unsigned short occupied, mask, complete, focused;
     short timeout, misses;
     unsigned short step;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned short reserved;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned char selected, reserved;
+#endif
     struct DownloadHost hosts[HOSTS];
 };
 
 typedef void (*ScanNotification)(int event, struct DownloadHost *host, int slot);
 
 const struct DownloadScan *GetDownloadScan(void);
-#define GetLiveDownloadScan GetDownloadScan
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define GetLiveDownloadScan GetDownloadScan
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    const struct DownloadScan *GetLiveDownloadScan(void);
+    int GetDownloadState(void);
+#endif
 int UpdateDownloadScan(ScanNotification notify, unsigned short signal);
 void ExpireDownloadHosts(ScanNotification notify, int event);
 void RemoveDownloadHost(int slot);

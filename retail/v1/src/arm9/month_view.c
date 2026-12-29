@@ -25,7 +25,12 @@ static struct Calendar Calendar;
 static struct CalendarRow WeekdayMessages = { { 131, 128, 150, 151, 132, 110, 130 } };
 static struct CalendarRow WeekdayColors = { { 13, 14, 14, 14, 14, 14, 12 } };
 
-#define CALENDAR_YEAR(year) (year)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define CALENDAR_YEAR(year) (year)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+/* RTC years count from 2000. / RTC 年份以 2000 年为起点。 */
+#define CALENDAR_YEAR(year) ((year) + 2000)
+#endif
 
 extern u16 FormatYearMonth[], FormatMonthYearDots[], FormatMonthYear[];
 

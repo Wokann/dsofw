@@ -90,6 +90,11 @@ int GetChatButtonPalette(int button, int selected)
     return idle;
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct TabOffsets { int values[3]; };
+    struct TabOffsets JapaneseOffsets = { { 17, 17, -34 } };
+#endif
+
 void DrawEditorControls(void)
 {
     u16 text[2];
@@ -127,11 +132,19 @@ void DrawEditorControls(void)
     {
         /* Japanese moves the third tab above the first two.
          * 日语界面将第三个标签移到前两个上方。 */
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         int japanese[3] = { 17, 17, -34 };
         int other[3];
         int *offsets;
         ZeroBytes(other, sizeof(other));
         offsets = SYSTEM_LANGUAGE == JAPANESE ? japanese : other;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        struct TabOffsets japanese = JapaneseOffsets;
+        int other[3];
+        int *offsets;
+        ZeroBytes(other, sizeof(other));
+        offsets = SYSTEM_LANGUAGE == JAPANESE ? japanese.values : other;
+    #endif
 
         palette = GetChatKeyboardPage() == 0 ? 6 : 0;
         DrawCellPalette(GetSubSpriteList(), EDITOR_CELL, 11, 0, offsets[0], palette);

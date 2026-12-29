@@ -18,7 +18,13 @@ const u16 WlRates[16] __attribute__((aligned(4))) = { 2, 4, 11, 12, 18, 22, 24, 
  * 从闪存 0x44 起依次取半字，写入各偏移对应的寄存器。 */
 const u16 WlRfOffsets[16] = {
     0x146, 0x148, 0x14a, 0x14c, 0x120, 0x122, 0x154, 0x144,
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     0x130, 0x132,
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* V3 writes 0x132 twice and initializes 0x130 in WlInitRegisters.
+     * V3 连续写两次 0x132，0x130 改由初始化表设置。 */
+    0x132, 0x132,
+#endif
     0x140, 0x142, 0x038, 0x124, 0x128, 0x150
 };
 

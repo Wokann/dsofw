@@ -3,13 +3,22 @@
 
 static inline void ClearPending(struct WlCommandState *state, u16 mask)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     state->pending &= ~mask;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    state->pending = state->pending & ~mask;
+#endif
 }
 
 void DispatchWlCommand(void)
 {
     /* V3 retains the command state across callbacks. / V3 在回调前后沿用同一命令状态指针。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define COMMAND (&WL_DEVICE->command)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlCommandState *state = &WL_DEVICE->command;
+#define COMMAND state
+#endif
     struct DriverMessage *request;
     struct DriverReply *reply;
     const struct WlCommand *group;
@@ -100,8 +109,13 @@ void DispatchWlCommand(void)
                 reply->words = 1;
                 reply->result = error;
             } else {
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 COMMAND->pending |= mask;
                 reply->result = RadioCallViaR2((u32)request, (u32)reply, (RadioCallbackEntry)group[index].handler);
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                COMMAND->pending = COMMAND->pending | mask;
+                reply->result = group[index].handler(request, reply);
+            #endif
 
                 /* 0x80 leaves the command pending. / 0x80 保持命令挂起。 */
                 if (reply->result == 0x80)

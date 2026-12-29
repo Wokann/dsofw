@@ -49,8 +49,14 @@ void OnWlRxStart(void);
 void OnWlPreBeacon(void);
 void OnWlBeacon(void);
 void OnWlPostBeacon(void);
-void OnWlRxIncrement(void);
-void OnWlRxOverflow(void);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void OnWlRxIncrement(void);
+    void OnWlRxOverflow(void);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void OnWlRxCounters(void);
+    void CallWlIrq11(void);
+    void CallWlCounters(void);
+#endif
 void OnWlIrq11(void);
 void OnWlTxCount(void);
 void OnWlRxCount(void);

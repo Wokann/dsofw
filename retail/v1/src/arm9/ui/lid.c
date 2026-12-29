@@ -85,11 +85,22 @@ void UpdateLidAndSleepState(void)
             BeforeSleepCallbackSlot();
         WaitForCardId();
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         StopVibration();
         DisableMainDisplay();
         SUB_DISPLAY &= ~0x10000UL;
         EnterSleep(((LidAndSleepState & ALARM_ACTIVE) == ALARM_ACTIVE ? 2 : 0) | 4, 0, 0);
         WaitForIrq(10, 1);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        WaitForIrq(1, 1);
+        StopVibration();
+        DisableMainDisplay();
+        SUB_DISPLAY &= ~0x10000UL;
+        WaitForIrq(1, 1);
+        EnterSleep(((LidAndSleepState & ALARM_ACTIVE) == ALARM_ACTIVE ? 2 : 0) | 4, 0, 0);
+        WaitForIrq(1, 1);
+        WaitForIrq(1, 1);
+    #endif
 
         EnableMainDisplay();
         SUB_DISPLAY |= 0x10000;

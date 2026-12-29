@@ -47,6 +47,11 @@ void ReadFlashStatus(u8 *status);
 void Arm7ReadFlash(u32 offset, u32 size, u8 *dest);
 void WriteFlashPage(u32 offset, u16 size, const u8 *src);
 void EraseFlashPage(u32 offset);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void EraseFlashChip(void);
+    void ReadFlashId(u8 *id);
+    void SendFlashFF(void);
+#endif
 
 void ReceivePowerWord(u32 word);
 void ExecutePowerTask(struct SpiTask *task);

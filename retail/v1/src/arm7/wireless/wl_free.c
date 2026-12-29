@@ -1,3 +1,7 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define FreeRadioHeapBlock Arm7FreeToHeap
+#endif
+
 #include "wl_device.h"
 
 void FreeRadioHeapBlock(int arena, int heap, void *block);
@@ -16,7 +20,11 @@ int FreeWlMessage(struct WlQueue *queue, struct DriverMessage *message)
             FreeRadioHeapBlock(allocator->source.system.arena, allocator->source.system.heap, message);
             break;
         case 1:
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             RadioCallViaR1((u32)message, (RadioCallbackEntry)allocator->source.custom.free);
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            allocator->source.custom.free(message);
+        #endif
             break;
         }
     }

@@ -1,7 +1,9 @@
 #include "wl_service_calls.h"
 #include "wl_frame.h"
 
-void CopyDisassociationHeader(const void *src, void *dst, u32 bytes);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void CopyDisassociationHeader(const void *src, void *dst, u32 bytes);
+#endif
 
 struct WlTxFrame *BuildWlDisassociation(const u16 *address, u16 reason)
 {
@@ -14,11 +16,17 @@ struct WlTxFrame *BuildWlDisassociation(const u16 *address, u16 reason)
     }
     message->operation = 0xffff;
     frame = (struct WlTxFrame *)message->data;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     CopyDisassociationHeader(&WL_DEVICE->txTemplate, &frame->header, sizeof(frame->header));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    InitWlTxHeader(&frame->header, address);
+#endif
     frame->body.reason = reason;
     frame->header.bodyLength = 2;
     frame->header.length = frame->header.bodyLength + WL_MAC_OVERHEAD;
     frame->header.control = 0xa0;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     CopyWlAddress(frame->header.destination, address);
+#endif
     return frame;
 }

@@ -1,3 +1,7 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define ReportWlBeaconSent CallWlBeaconSent
+#endif
+
 #include "wl_device.h"
 
 void UpdateWlBeaconGameInfo(void);

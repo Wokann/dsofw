@@ -86,7 +86,11 @@ int UpdateRoomRecord(struct RoomTable *table, int timeout, const u16 *address, u
             int j;
             u32 mask = Arm9DisableIrqReturnPriorMask();
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             table->count++;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            table->count = table->count + 1;
+        #endif
             table->records[i].active = 1;
             table->records[i].address.words[0] = address[0];
             table->records[i].address.words[1] = address[1];
@@ -119,7 +123,11 @@ static void ExpireRoom(void *arg)
     struct RoomTable *table = room->table;
 
     if (room->active == 1) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         table->count--;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        table->count = table->count - 1;
+    #endif
         room->active = 0;
         if (table->notify)
             table->notify(room);

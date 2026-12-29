@@ -133,18 +133,30 @@ static void SwitchCalibrationLabel(void)
     Cal.fadeMode = FADE_OUT;
 }
 
-#define RETRY_HIDDEN_Y (-24)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define RETRY_HIDDEN_Y (-24)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define RETRY_HIDDEN_Y (-48)
+#endif
 
 static void SlideRetryButton(struct RetryButton *button)
 {
     switch (button->visible) {
     case 1:
         if (button->y < 0)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
             button->y += 2;
         break;
     case 0:
         if (button->y > RETRY_HIDDEN_Y)
             button->y -= 2;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            button->y = button->y + 2;
+        break;
+    case 0:
+        if (button->y > RETRY_HIDDEN_Y)
+            button->y = button->y - 2;
+#endif
         break;
     }
 }
@@ -302,6 +314,11 @@ static int HandleTestChoice(int *choice)
         PlayUiSound(SFX_CANCEL);
         RestoreCalibration();
         next = 1;
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        HideFirstChoice();
+        HideSecondChoice();
+        Cal.retry.visible = 0;
+    #endif
     }
     if (*choice == REPEAT) {
         PlayUiSound(SFX_SELECT);
@@ -471,6 +488,9 @@ int FadeOutCalibration(void)
         EnableChoiceInput();
         done = 1;
     }
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    SlideRetryButton(&Cal.retry);
+#endif
     DrawCalibration();
     return done;
 }

@@ -1,10 +1,18 @@
 #include "wl_device.h"
 
-#define RX_STATS(i) (*(volatile u16 *)(0x048081b0 + (i) * 2))
-#define TX_ERRORS (*(volatile u16 *)0x048081c0)
-#define CMD_STATS(i) (*(volatile u16 *)(0x048081d0 + (i) * 2))
-#define STAT_LOW(x) (u16)((x) & 0xff)
-#define STAT_HIGH(x) (u16)((x) >> 8)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define RX_STATS(i) (*(volatile u16 *)(0x048081b0 + (i) * 2))
+    #define TX_ERRORS (*(volatile u16 *)0x048081c0)
+    #define CMD_STATS(i) (*(volatile u16 *)(0x048081d0 + (i) * 2))
+    #define STAT_LOW(x) (u16)((x) & 0xff)
+    #define STAT_HIGH(x) (u16)((x) >> 8)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define RX_STATS(i) stats[i]
+    #define TX_ERRORS stats[8]
+    #define CMD_STATS(i) stats[16 + (i)]
+    #define STAT_LOW(x) ((x) & 0xff)
+    #define STAT_HIGH(x) ((x) >> 8)
+#endif
 
 void FillWlCounters(u32 value, void *dst, u32 size);
 void AccumulateWlCounters(void);
@@ -20,6 +28,9 @@ void AccumulateWlCounters(void)
 {
     u32 *counts = WL_DEVICE->counters;
     u16 pair;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    volatile u16 *stats = (volatile u16 *)0x048081b0;
+#endif
 
     /* Read each pair once. The two bytes feed separate counters.
      * 每组寄存器只读一次，高低字节分别累加。 */

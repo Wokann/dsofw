@@ -20,7 +20,11 @@ struct DownloadUi Downloads;
 
 void SetMasterBrightness(volatile u16 *reg, int brightness);
 void ShowDownloadHost(const struct DownloadHost *host);
-void StopDownloadSession(void);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    void StopDownloadSession(void);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void ResetDownloadConnection(void);
+#endif
 u32 Arm9DisableIrqReturnPriorMask(void);
 u32 Arm9RestoreIrqMask(u32 mask);
 void ApplyMenuPanels(void);
@@ -65,6 +69,7 @@ void BeforeDownloadSleep(void)
         StopSoundHandle(&Downloads.sound);
         ShowDownloadHost(0);
         if (!Downloads.status) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             u32 mask;
             while (Downloads.busy)
                 ;
@@ -75,6 +80,11 @@ void BeforeDownloadSleep(void)
             while (Downloads.resetting)
                 ;
             Downloads.status = 1;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            while (Downloads.busy)
+                ;
+            ResetDownloadConnection();
+        #endif
         }
     }
 }
@@ -85,7 +95,12 @@ void AfterDownloadSleep(void)
 
 void DownloadVBlank(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     GetDtcm()->irqFlags |= 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct Dtcm *dtcm = GetDtcm();
+    dtcm->irqFlags = dtcm->irqFlags | 1;
+#endif
     UploadDownloadIcons(&Downloads.selection);
     if (!Downloads.showLogo)
         ApplyMenuPanels();
@@ -263,8 +278,13 @@ void UpdateDownloadSpinner(void)
     spin->visible = 1;
     spin->frames++;
     if (!(spin->frames & 3)) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         spin->glyph++;
         spin->glyph %= 8;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        spin->glyph = *(volatile int *)&spin->glyph + 1;
+        spin->glyph = *(volatile int *)&spin->glyph % 8;
+    #endif
     }
     /* Eight glyphs, four frames each. / 每四帧切换一次，共八个字形。 */
     text[0] = 0xe020 + spin->glyph;

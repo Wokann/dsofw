@@ -176,6 +176,9 @@ static int EditAlarm(struct TouchButtons *buttons)
         AlarmMenu.alarm.state = ALARM_RUNNING;
     } else if ((AlarmMenu.alarm.nextState == ALARM_CONFIRM ||
                CheckButtonRelease(&AlarmMenu.buttons, 6) || KeysPressed(KEY_X))
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+               && !AlarmMenu.hideButton && AlarmMenu.buttonY == 0
+        #endif
                ) {
         /* X saves the time before the prompt to turn the alarm on.
          * 按 X 或松开启用按钮时，先保存时间再询问是否启用。 */
@@ -240,6 +243,9 @@ static int EditAlarm(struct TouchButtons *buttons)
             SaveAlarm(&AlarmMenu.settings);
             ShowDialog(75, 0);
             AlarmMenu.waiting = 1;
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            AlarmMenu.hideButton = 1;
+        #endif
             PlayUiSound(SFX_CONFIRM);
             HideFirstChoice();
             HideSecondChoice();

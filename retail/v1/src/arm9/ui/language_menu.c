@@ -108,7 +108,11 @@ int FadeOutLanguageMenu(void)
         int alpha = ++LanguageMenu.frame * 16 / 15;
         SUB_ALPHA = (16 - alpha) | (alpha << 8);
         for (i = 0; i < LANGUAGE_COUNT; i++)
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             LanguageMenu.tiles[i].y += 4 << 12;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            LanguageMenu.tiles[i].y = (unsigned)LanguageMenu.tiles[i].y + (4 << 12);
+        #endif
     } else {
         done = 1;
     }

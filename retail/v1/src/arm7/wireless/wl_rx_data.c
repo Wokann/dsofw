@@ -10,10 +10,19 @@ int WlDataFragmentCount(int value, int divisor);
 
 void ReceiveWlData(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define RX_LINK (WL_DEVICE->link)
     #define RX_BUFFERS (WL_DEVICE->buffers)
     #define RX_PEER_STATE(i) (WL_DEVICE->settings.peers[i].state)
     #define RX_SEQUENCE(i) (WL_DEVICE->settings.peers[i].lastSequence)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+    struct WlBuffers *buffers = &WL_DEVICE->buffers;
+#define RX_LINK (*link)
+#define RX_BUFFERS (*buffers)
+#define RX_PEER_STATE(i) GetWlPeerState(i)
+#define RX_SEQUENCE(i) GetWlPeerSequence(i)
+#endif
     struct WlRxFrame *frame;
     u32 *counters;
     struct DriverMessage *message;
@@ -78,9 +87,15 @@ void ReceiveWlData(void)
         if (RX_LINK.powerSave && !(frame->rx.mac.control.value & 0x2000)) {
             if (frame->rx.mac.addr1[0] & 1)
                 RX_LINK.pendingTraffic &= ~1;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             else
                 WL_DEVICE->link.pendingTraffic = 0;
             if (!WL_DEVICE->link.pendingTraffic && !WL_DEVICE->settings.peers[WL_DEVICE->link.parentPeer].queued)
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            else if (RX_LINK.mode != 3)
+                RX_LINK.pendingTraffic &= ~2;
+            if (!RX_LINK.pendingTraffic && !RX_BUFFERS.queues[0].count && !RX_BUFFERS.queues[1].count)
+        #endif
                 SetWlPowerState(1);
         }
         peer = RX_LINK.parentPeer;
@@ -96,8 +111,13 @@ void ReceiveWlData(void)
         frame->peer = peer;
         SetWlPeerSignal((u16)peer, (u16)(frame->rx.signal & 0xff));
 
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         WL_DEVICE->settings.peers[peer].lastSequence = frame->rx.mac.sequence.value;
         WL_DEVICE->settings.peers[peer].lifetime = WL_DEVICE->settings.peers[peer].lifetimeLimit;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        SetWlPeerSequence(peer, frame->rx.mac.sequence.value);
+        RefreshWlPeerLifetime(peer);
+    #endif
 
         frame->bodyLength = frame->rx.length - WL_MAC_HEADER;
         message->operation = 0x180;

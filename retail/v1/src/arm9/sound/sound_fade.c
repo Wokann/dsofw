@@ -23,8 +23,14 @@ int GetSoundFadeValue(struct SoundFade *fade)
 
 void AdvanceSoundFade(struct SoundFade *fade)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (fade->frame < fade->duration)
         fade->frame++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    int frame = fade->frame;
+    if (frame < fade->duration)
+        fade->frame = frame + 1;
+#endif
 }
 
 int SoundFadeFinished(struct SoundFade *fade)

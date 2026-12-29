@@ -75,6 +75,7 @@ static void ReceiveTouchReply(u32 tag, u32 data, int error)
             Touch.callback(command, FIFO_ERROR, 0);
         return;
     }
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (command == AUTO_SAMPLE) {
         if (++Touch.index >= Touch.count)
             Touch.index = 0;
@@ -83,12 +84,14 @@ static void ReceiveTouchReply(u32 tag, u32 data, int error)
             Touch.callback(command, 0, Touch.index);
         return;
     }
+#endif
 
     if (!(data & 0x01000000))
         return;
     do {
         switch ((u8)word) {
         case 0:
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             switch (command) {
             case SAMPLE:
                 ReadTouchSample(&Touch.sample);
@@ -101,6 +104,11 @@ static void ReceiveTouchReply(u32 tag, u32 data, int error)
                 Touch.mode = 0;
                 break;
             }
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (command == SAMPLE)
+                ReadTouchSample(&Touch.sample);
+            Touch.mode = 0;
+        #endif
             Touch.pending &= ~(1UL << command);
             if (Touch.callback)
                 Touch.callback(command, 0, 0);

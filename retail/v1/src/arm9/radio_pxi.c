@@ -20,7 +20,11 @@ static struct {
 } CommandQueue;
 static struct {
     struct PortEvent event;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned char unknown[0x34];
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned char reserved[0x48 - sizeof(struct PortEvent)];
+#endif
 } Port;
 static struct RadioPacket Commands[COMMAND_COUNT] __attribute__((aligned(32)));
 
@@ -59,7 +63,14 @@ int PrepareRadio(void *work, u16 dma)
 
     InvalidateDataCacheRange(work, 0x1300);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     DmaFill32(dma, work, 0, 0x1300);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    {
+        volatile u32 zero = 0;
+        MIi_CpuClear32(zero, work, 0x1300);
+    }
+#endif
     Radio = work;
     Radio->system = (unsigned char *)work + sizeof(*Radio);
     Radio->status = (struct RadioStatus *)(Radio->system + 0x100);
@@ -172,7 +183,11 @@ static void OnRadioMessage(u32 tag, u32 data, int error)
 
     InvalidateDataCacheRange(Radio->response, COMMAND_BYTES);
     InvalidateDataCacheRange(Radio->status, 0xa00);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (event->command >= (int)RADIO_CALLBACK_COUNT) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (event->command >= (unsigned)RADIO_CALLBACK_COUNT) {
+#endif
         if (event->command == 128) {
             if (event->result == 19)
                 HaltUntilReset();

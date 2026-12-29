@@ -40,7 +40,9 @@ struct SoundArchive {
     struct SoundFileTable *table;
     void *symbols;
     struct SoundInfo *volatile info;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     u32 reserved[2];
+#endif
 };
 
 struct PlayerInfo {

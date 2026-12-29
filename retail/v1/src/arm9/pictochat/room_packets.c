@@ -15,8 +15,14 @@ ROOM_STATE u8 *RequestBuffer;
 ROOM_STATE struct Control *ControlBuffer;
 ROOM_STATE int RoomSendState;
 ROOM_STATE int ControlBusy;
-int ReceiveCapacity;
-enum { PACKET_BUFFER_SIZE = 512 };
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    int ReceiveCapacity;
+    enum { PACKET_BUFFER_SIZE = 512 };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ROOM_STATE u32 RequestNonce;
+    ROOM_STATE int ControlInFlight;
+    enum { PACKET_BUFFER_SIZE = 192 };
+#endif
 ROOM_STATE int LastOffset;
 ROOM_STATE int Relaying;
 ROOM_STATE const u8 *RoomSource;
@@ -39,7 +45,11 @@ static RoomRequest SendNextFrame(void);
 void InitRoomSends(void)
 {
     Outgoing.busy = 0;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     InitRoomQueue(&Outgoing.queue, sizeof(struct PendingSend));
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    InitRoomQueue(&Outgoing.queue, sizeof(struct PendingSend), 64);
+#endif
 }
 
 void FreeRoomSends(void)
@@ -80,12 +90,24 @@ int QueueRoomSend(u16 port, void *packet, u16 size, u16 receivers, RadioCallback
             else
                 frame.done = 0;
 
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             PushRoomQueue(&Outgoing.queue, &frame, sizeof(frame));
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (!PushRoomQueue(&Outgoing.queue, &frame, sizeof(frame))) {
+                EndRoomHostTransfer();
+                SetRoomStateIfHealthy(ROOM_ERROR);
+            }
+        #endif
         }
     } else {
         frame.receivers = TO_HOST;
         frame.done = done;
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         PushRoomQueue(&Outgoing.queue, &frame, sizeof(frame));
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (!PushRoomQueue(&Outgoing.queue, &frame, sizeof(frame)))
+            SetRoomStateIfHealthy(ROOM_ERROR);
+    #endif
     }
     if (!Outgoing.busy)
         SendNextFrame();
@@ -103,11 +125,17 @@ static RoomRequest SendNextFrame(void)
         result = SetRadioDataWithArg(OnRoomSent, (void *)frame.done, frame.packet, frame.size,
                                      frame.receivers, frame.port, 2);
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (result != RADIO_PENDING && result != 7)
             return 0;
         Outgoing.busy = 1;
     }
     return 1;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (result == RADIO_PENDING || result == 7)
+            Outgoing.busy = 1;
+    }
+#endif
 }
 
 static void OnRoomSent(void *arg)
@@ -123,7 +151,11 @@ static void OnRoomSent(void *arg)
         if (!Outgoing.busy)
             SendNextFrame();
     } else {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         RoomNetworkState = ROOM_ERROR;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        SetRoomStateIfHealthy(ROOM_ERROR);
+    #endif
     }
 }
 
@@ -132,8 +164,13 @@ void InitRoomPackets(int size)
     RoomSendState = IDLE;
     ControlBusy = 0;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     ReceiveCapacity = size;
     RoomSender = NO_SENDER;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RoomSender = NO_SENDER;
+    RequestNonce = 0;
+#endif
 
     ReceiveRoomData = 0;
     LastOffset = -1;
@@ -145,8 +182,13 @@ void InitRoomPackets(int size)
     }
     RoomFrameSize = 192;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     InitRoomQueue(&RequestQueue, sizeof(struct Control));
     InitRoomQueue(&RelayQueue, RoomFrameSize);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    InitRoomQueue(&RequestQueue, sizeof(struct Control), 64);
+    InitRoomQueue(&RelayQueue, RoomFrameSize, 64);
+#endif
 
     SetPortCallback(CONTROL_PORT, OnControlPort, 0);
     SetPortCallback(DATA_PORT, OnDataPort, 0);
@@ -168,7 +210,11 @@ void FreeRoomPackets(void)
 
 int CanQueueRoomPacket(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if ((unsigned)(RoomNetworkState - ROOM_CLIENT) <= ROOM_HOST - ROOM_CLIENT && !RoomSendState)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if ((GetRoomNetworkState() == ROOM_CLIENT || GetRoomNetworkState() == ROOM_HOST) && !RoomSendState)
+#endif
         return 1;
     return 0;
 }
@@ -206,6 +252,11 @@ void ResetRoomPackets(void)
     RoomSender = NO_SENDER;
     RoomSendState = IDLE;
     ControlBusy = 0;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    RequestNonce = 0;
+    Relaying = 0;
+    ControlInFlight = 0;
+#endif
     ResetRoomQueue(&RelayQueue);
     ResetRoomQueue(&RequestQueue);
     Arm9RestoreIrqMask(mask);
@@ -216,7 +267,15 @@ void ResetRoomPackets(void)
 void HandleRequest(struct PortEvent *event, struct Control *msg)
 {
     if (!GetLocalRoomId()) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         PushRoomQueue(&RequestQueue, event->data, event->size);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (!PushRoomQueue(&RequestQueue, event->data, event->size)) {
+            EndRoomHostTransfer();
+            SetRoomStateIfHealthy(ROOM_ERROR);
+            return;
+        }
+    #endif
 
         if (!ControlBusy)
             ProcessRequests();
@@ -228,11 +287,26 @@ void HandleGrant(struct PortEvent *event, struct Control *msg)
     ReceiveLength = msg->length;
     RoomSender = msg->sender;
     if (msg->sender == GetLocalRoomId()) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (RoomSendState == REQUESTED) {
             RoomSendState = SENDING;
             SendNextFragment();
         } else {
             FinishPacket(0);
         }
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        /* Ignore a stale grant once transmission has started.
+         * 已经开始发送时，忽略过期的许可。 */
+        if (RoomSendState == REQUESTED && msg->nonce == RequestNonce) {
+            RoomSendState = SENDING;
+            SendNextFragment();
+        } else {
+            unsigned state = RoomSendState;
+            /* Keep the original Thumb flag update. / 保留原版 Thumb 指令对标志位的更新。 */
+            asm { add state, state, #0 }
+            if (state <= REQUESTED)
+                FinishPacket(0);
+        }
+    #endif
     }
 }

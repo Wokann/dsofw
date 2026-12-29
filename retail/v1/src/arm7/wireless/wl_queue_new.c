@@ -3,7 +3,11 @@
 
 static inline void IncrementWlQueueCount(struct WlQueue *queue)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     queue->count++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    queue->count = queue->count + 1;
+#endif
 }
 
 static inline void LinkWlTail(struct WlQueue *queue, struct DriverMessage *message)

@@ -44,7 +44,11 @@ static inline int QueueSend(struct MessageQueue *queue, void *message, int flags
     }
 
     queue->messages[WrapIndex(queue->first + queue->count, queue->capacity)] = message;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     queue->count++;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    queue->count = (int)(queue->count + 1);
+#endif
     NotifyQueue(&queue->receivers);
     UnlockQueue(mask);
     return 1;
@@ -65,7 +69,11 @@ static inline int QueueReceive(struct MessageQueue *queue, void **message, int f
     if (message)
         *message = queue->messages[queue->first];
     queue->first = WrapIndex(queue->first + 1, queue->capacity);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     queue->count--;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    queue->count = (int)(queue->count - 1);
+#endif
     NotifyQueue(&queue->senders);
     UnlockQueue(mask);
     return 1;

@@ -37,7 +37,11 @@ static void ConfigureBootRf(struct RadioParams *params)
     /* Bit 7 selects the mode in bit 8 of RF_CONTROL. / 宽度字节的位 7 移至控制寄存器的位 8。 */
     u32 mode = ((u32)params->width >> 7) << 8;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     params->width &= 0x7f;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    params->width = params->width & 0x7f;
+#endif
     mode |= params->width;
     RF_CONTROL = mode;
 }

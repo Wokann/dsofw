@@ -1,3 +1,7 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define RemoveWlMessage RemoveWlMessageVeneer
+#endif
+
 #include "wl_service_calls.h"
 #include "wl_device.h"
 

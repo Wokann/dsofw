@@ -48,11 +48,17 @@ enum {
 
 /* Match the two MAC addresses and the 12-bit sequence, ignoring the fragment number.
  * 比较收发地址和 12 位序列号，忽略分片编号。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 #define SAME_FRAGMENT_KEY(a, b) \
     ((a)->destination[2] == (b)->destination[2] && (a)->destination[1] == (b)->destination[1] \
      && (a)->destination[0] == (b)->destination[0] && (a)->source[2] == (b)->source[2] \
      && (a)->source[1] == (b)->source[1] && (a)->source[0] == (b)->source[0] \
      && (a)->control.bits.sequence == (b)->control.bits.sequence)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+#define SAME_FRAGMENT_KEY(a, b) \
+    (WlAddressesEqual((b)->destination, (a)->destination) && WlAddressesEqual((b)->source, (a)->source) \
+     && (a)->control.bits.sequence == (b)->control.bits.sequence)
+#endif
 
 void WriteWlChallenge(unsigned peer, struct WlTxFrame *frame);
 int CheckWlChallenge(const struct WlRxFrame *frame);

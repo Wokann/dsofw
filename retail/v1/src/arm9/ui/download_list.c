@@ -18,7 +18,11 @@ u16 *WriteTwoDigits(u16 *dst, int value);
 void ResetDownloadEntry(struct DownloadEntry *entry);
 void AppendDownloadEntry(struct DownloadList *list, struct DownloadChain *chain, struct DownloadEntry *entry);
 /* Title, nickname, player count. / 标题、昵称、人数。 */
-#define LIST_STEP 1
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define LIST_STEP 1
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define LIST_STEP 1L
+#endif
 
 static const unsigned char DownloadTextIndices[4] __attribute__((aligned(4))) = { 1, 0, 2, 0 };
 void UnlinkDownloadEntry(struct DownloadList *list, struct DownloadChain *chain, struct DownloadEntry *entry);
@@ -175,6 +179,10 @@ int PositionDownloadEntries(struct DownloadList *list)
 
     /* Row positions use 12 fractional bits, with 32 pixels per row.
      * 行位置用 12 位小数表示，每行高 32 像素。 */
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!list->count)
+        list->selected = 0;
+#endif
     if (list->selected >= list->count && list->selected > 0)
         list->selected = list->count - 1;
     if (list->top && list->count - list->top < VISIBLE_ROWS) {
@@ -517,7 +525,13 @@ int ChooseDownload(struct DownloadList *list)
             for (i = list->top; i < list->top + VISIBLE_ROWS && i < list->count; i++) {
                 /* Keep the alignment bits when moving the shared hitbox.
                  * 移动共用触摸框时保留高四位对齐信息。 */
+            #if FW_REGION == INTL && FW_INTL_VERSION < 3
                 list->hitbox->y.position = (short)(48 + (i - list->top) * 32);
+            #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                struct ButtonBounds *box = list->hitbox;
+                *(short *)&box->y = (*(short *)&box->y & ~0x0FFF)
+                    | ((short)(48 + (i - list->top) * 32) & 0x0FFF);
+            #endif
 
                 if (GetTouchState() == 1 && HitTestButtons(&ButtonLayouts.download, GetTouchX(), GetTouchY()) == 0) {
                     list->selected = i;

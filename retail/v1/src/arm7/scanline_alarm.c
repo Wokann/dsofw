@@ -11,6 +11,10 @@ struct ScanlineQueue {
 };
 
 struct ScanlineQueue ScanlineQueue;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    static u32 ScanlineFrame;
+    static u32 LastScanline;
+#endif
 static u16 ScanlineReady;
 
 static inline void EnableScanlineIrq(int line)
@@ -21,6 +25,7 @@ static inline void EnableScanlineIrq(int line)
     Arm7EnableIrqMask(SCANLINE_IRQ);
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 void ScanlineInterrupt(void);
 
 int WrapScanline(int line)
@@ -40,6 +45,11 @@ void ScheduleScanline(struct ScanlineAlarm *alarm)
     Arm7SetIrqHandlers(SCANLINE_IRQ, ScanlineInterrupt);
     EnableScanlineIrq(alarm->line);
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void ScheduleScanline(struct ScanlineAlarm *alarm);
+void DispatchScanlineAlarms(void);
+u32 Arm7ClearIrqFlags(u32 bits);
+#endif
 
 void Arm7InitScanlineAlarms(void)
 {
@@ -49,12 +59,80 @@ void Arm7InitScanlineAlarms(void)
     ScanlineQueue.head = 0;
     ScanlineQueue.tail = 0;
     Arm7DisableIrqMask(SCANLINE_IRQ);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    ScanlineFrame = 0;
+    LastScanline = 0;
+#endif
 }
 
 int Arm7ScanlineAlarmsReady(void)
 {
     return ScanlineReady;
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void AppendAlarm(struct ScanlineAlarm *alarm);
+void RemoveScanlineAlarm(struct ScanlineAlarm *alarm);
+u32 UpdateScanlineFrame(u32 line);
+int CheckScanlineTime(struct ScanlineAlarm *alarm, u32 frame, int line);
+
+void InsertScanlineAlarm(struct ScanlineAlarm *alarm)
+{
+    struct ScanlineAlarm *next;
+
+    /* Equal times keep their insertion order. / 同一帧同一行按插入顺序执行。 */
+    for (next = ScanlineQueue.head; next; next = next->next) {
+        if (next->frame >= alarm->frame &&
+            (next->frame != alarm->frame || next->line > alarm->line)) {
+            struct ScanlineAlarm *prev = next->prev;
+            alarm->prev = prev;
+            alarm->next = next;
+            next->prev = alarm;
+            if (prev)
+                prev->next = alarm;
+            else {
+                ScanlineQueue.head = alarm;
+                ScheduleScanline(alarm);
+            }
+            return;
+        }
+    }
+    AppendAlarm(alarm);
+}
+
+void AppendAlarm(struct ScanlineAlarm *alarm)
+{
+    struct ScanlineAlarm *tail = ScanlineQueue.tail;
+    alarm->prev = tail;
+    alarm->next = 0;
+    ScanlineQueue.tail = alarm;
+    if (tail)
+        tail->next = alarm;
+    else {
+        ScanlineQueue.head = alarm;
+        ScheduleScanline(alarm);
+    }
+}
+
+void RemoveScanlineAlarm(struct ScanlineAlarm *alarm)
+{
+    struct ScanlineAlarm *prev, *next;
+
+    if (!alarm)
+        return;
+    prev = alarm->prev;
+    next = alarm->next;
+    if (next)
+        next->prev = prev;
+    else
+        ScanlineQueue.tail = prev;
+    if (prev)
+        prev->next = next;
+    else
+        ScanlineQueue.head = next;
+}
+
+#endif
 
 void Arm7CreateScanlineAlarm(struct ScanlineAlarm *alarm)
 {
@@ -63,6 +141,7 @@ void Arm7CreateScanlineAlarm(struct ScanlineAlarm *alarm)
     alarm->fired = 0;
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
 static inline void AppendAlarm(struct ScanlineAlarm *alarm)
 {
     struct ScanlineAlarm *tail;
@@ -255,3 +334,152 @@ void Arm7CancelScanlineTag(u32 tag)
     }
     Arm7RestoreIrq(mask);
 }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+static inline void SetFrameAlarm(struct ScanlineAlarm *alarm, int line, int delay,
+                                 ScanlineHandler handler, void *arg, int periodic)
+{
+    u32 mask = Arm7DisableIrq();
+    int now;
+    u32 frame;
+
+    if (!alarm || alarm->handler)
+        Arm7HaltUntilReset();
+    now = SCANLINE;
+    frame = UpdateScanlineFrame(now);
+    alarm->periodic = periodic;
+    alarm->line = line;
+    alarm->frame = line > now ? frame : frame + 1;
+    alarm->delay = delay;
+    alarm->handler = handler;
+    alarm->arg = arg;
+    alarm->cancelled = 0;
+    InsertScanlineAlarm(alarm);
+    Arm7RestoreIrq(mask);
+}
+
+void Arm7SetScanlineAlarm(struct ScanlineAlarm *alarm, int line, int delay,
+                          ScanlineHandler handler, void *arg)
+{
+    SetFrameAlarm(alarm, line, delay, handler, arg, 0);
+}
+
+void Arm7SetPeriodicScanlineAlarm(struct ScanlineAlarm *alarm, int line, int delay,
+                                 ScanlineHandler handler, void *arg)
+{
+    SetFrameAlarm(alarm, line, delay, handler, arg, 1);
+}
+
+void ScheduleScanline(struct ScanlineAlarm *alarm)
+{
+    Arm7SetIrqHandlers(SCANLINE_IRQ, DispatchScanlineAlarms);
+    EnableScanlineIrq(alarm->line);
+}
+
+void Arm7SetScanlineTag(struct ScanlineAlarm *alarm, u32 tag)
+{
+    if (!tag)
+        Arm7HaltUntilReset();
+    if (alarm)
+        alarm->tag = tag;
+}
+
+void CancelScanlineAlarm(struct ScanlineAlarm *alarm)
+{
+    u32 mask = Arm7DisableIrq();
+    alarm->cancelled = 1;
+    if (!alarm->handler) {
+        Arm7RestoreIrq(mask);
+        return;
+    }
+    RemoveScanlineAlarm(alarm);
+    alarm->handler = 0;
+    Arm7RestoreIrq(mask);
+}
+
+void Arm7CancelScanlineTag(u32 tag)
+{
+    struct ScanlineAlarm *alarm, *next;
+    u32 mask = Arm7DisableIrq();
+
+    if (!tag)
+        Arm7HaltUntilReset();
+    alarm = ScanlineQueue.head;
+    next = alarm ? alarm->next : 0;
+    while (alarm) {
+        if (alarm->tag == tag)
+            CancelScanlineAlarm(alarm);
+        alarm = next;
+        next = alarm ? alarm->next : 0;
+    }
+    Arm7RestoreIrq(mask);
+}
+
+enum { SCANLINE_EARLY, SCANLINE_DUE, SCANLINE_LATE };
+
+void DispatchScanlineAlarms(void)
+{
+    struct ScanlineAlarm *alarm;
+    int status, now;
+    u32 frame;
+    ScanlineHandler handler;
+
+    Arm7DisableIrqMask(SCANLINE_IRQ);
+    DISPLAY_STATUS &= ~SCANLINE_ENABLE;
+    IRQ_FLAGS |= SCANLINE_IRQ;
+    status = DISPLAY_STATUS;
+    UpdateScanlineFrame((((status >> 8) & 255) | ((status << 1) & 256)) - 1);
+    while ((alarm = ScanlineQueue.head) != 0) {
+        now = SCANLINE;
+        frame = UpdateScanlineFrame(now);
+        switch (CheckScanlineTime(alarm, frame, now)) {
+        case SCANLINE_EARLY:
+            ScheduleScanline(alarm);
+            now = SCANLINE;
+            if (alarm->line != now || alarm->frame != frame)
+                return;
+            Arm7DisableIrqMask(SCANLINE_IRQ);
+            DISPLAY_STATUS &= ~SCANLINE_ENABLE;
+            Arm7ClearIrqFlags(SCANLINE_IRQ);
+            /* The target line arrived while arming the IRQ. / 设置中断时已到达目标行。 */
+        case SCANLINE_DUE:
+            handler = alarm->handler;
+            RemoveScanlineAlarm(alarm);
+            alarm->handler = 0;
+            if (handler)
+                handler(alarm->arg);
+            if (alarm->periodic && !alarm->cancelled) {
+                alarm->handler = handler;
+                alarm->frame = ScanlineFrame + 1;
+                AppendAlarm(alarm);
+            }
+            break;
+        case SCANLINE_LATE:
+            RemoveScanlineAlarm(alarm);
+            AppendAlarm(alarm);
+            alarm->frame = ScanlineFrame + 1;
+            break;
+        }
+    }
+}
+
+int CheckScanlineTime(struct ScanlineAlarm *alarm, u32 frame, int line)
+{
+    int frames = frame - alarm->frame;
+    int lines = line - alarm->line;
+    if (frames < 0 || (frames == 0 && lines < 0))
+        return SCANLINE_EARLY;
+    if (lines < 0)
+        lines += FRAME_LINES;
+    return lines <= alarm->delay ? SCANLINE_DUE : SCANLINE_LATE;
+}
+
+u32 UpdateScanlineFrame(u32 line)
+{
+    u32 mask = Arm7DisableIrq();
+    if (line < LastScanline)
+        ScanlineFrame++;
+    LastScanline = line;
+    Arm7RestoreIrq(mask);
+    return ScanlineFrame;
+}
+#endif

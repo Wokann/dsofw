@@ -61,7 +61,11 @@ int SetWlBssid(const u16 *address)
 
 int SetWlSsid(u16 length, const u16 *ssid)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define linkState (&WL_DEVICE->link)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *linkState = &WL_DEVICE->link;
+#endif
     const u8 *src = (const u8 *)ssid;
     u8 *dst;
     u32 i, update = 0;

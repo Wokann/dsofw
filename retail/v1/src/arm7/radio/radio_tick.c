@@ -19,8 +19,13 @@ void HandleRadioTransferTick(struct RadioPacket *packet)
 
         mask = DisableParentSendIrq();
         /* Start one send when the batch was idle. / 仅在原先空闲时启动首轮发送。 */
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         idle = status->roundsLeft == 0;
         status->roundsLeft += status->frequency;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        idle = ((volatile struct RadioStatus *)status)->roundsLeft == 0;
+        status->roundsLeft = status->roundsLeft + status->frequency;
+    #endif
 
         if (status->roundsLeft > 256)
             status->roundsLeft = 256;
@@ -31,7 +36,11 @@ void HandleRadioTransferTick(struct RadioPacket *packet)
             SendParentRadioData(0xffff);
         /* Poll all stations every 60 ticks. / 每 60 次调度请求一次全员轮询。 */
         if (status->useSendMask == 1) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             status->pollCountdown--;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            status->pollCountdown = status->pollCountdown - 1;
+        #endif
             if (!status->pollCountdown) {
                 status->pollAll = 1;
                 status->pollCountdown = 60;
@@ -61,3 +70,15 @@ void HandleRadioSendChild(struct RadioPacket *packet)
     if (GetWirelessService()->state->status->state == RADIO_CHILD_TRANSFER)
         SendChildRadioData();
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+void RetryParentFrame(u16 receivers);
+
+/* Event 0x184 queues command 39 with the previous receiver mask.
+ * 事件 0x184 在异常分支中将接收方掩码交给命令 39。 */
+void HandleRadioRetryParent(struct RadioPacket *packet)
+{
+    if (GetWirelessService()->state->status->state == RADIO_PARENT_TRANSFER)
+        RetryParentFrame(packet->arguments[0]);
+}
+#endif

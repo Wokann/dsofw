@@ -1,3 +1,7 @@
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #define ReceiveWlBeacon HandleWlBeacon
+#endif
+
 #include "wl_task_call.h"
 #include "wl_elements.h"
 #include "wl_registers.h"
@@ -33,15 +37,31 @@ union WlBeaconTime {
 
 void ReceiveWlBeacon(struct WlRxFrame *frame)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define BEACON_LINK (WL_DEVICE->link)
     #define BEACON_MLME (WL_DEVICE->management.mlme)
     #define BEACON_BUFFERS (WL_DEVICE->buffers)
     #define BEACON_SETTINGS (WL_DEVICE->settings)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+    struct WlMlmeWork *mlme = &WL_DEVICE->management.mlme;
+    struct WlSettings *settings = &WL_DEVICE->settings;
+    struct WlBuffers *buffers = &WL_DEVICE->buffers;
+#define BEACON_LINK (*link)
+#define BEACON_MLME (*mlme)
+#define BEACON_BUFFERS (*buffers)
+#define BEACON_SETTINGS (*settings)
+#endif
     struct WlElements elements;
     const struct WlBeaconInfo *body;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     struct WlLink *link;
     unsigned peer, length;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    u16 length;
+    unsigned peer;
+#endif
 
     u64 beacon;
     union WlBeaconTime first, second;
@@ -76,8 +96,12 @@ void ReceiveWlBeacon(struct WlRxFrame *frame)
 
     /* Passive scans reuse the parsed elements when appending a scan result.
      * 被动扫描复用已解析的信息元素，写入扫描结果。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     link = &WL_DEVICE->link;
     if (WL_DEVICE->management.scan.state == WL_SCAN_WAIT && WL_DEVICE->management.scan.request->params.passive == 1) {
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (mlme->state == WL_SCAN_WAIT && ((struct DriverScanRequest *)mlme->request)->params.passive == 1) {
+#endif
         if ((elements.matches & (WL_MATCH_BSSID | WL_MATCH_SSID)) == (WL_MATCH_BSSID | WL_MATCH_SSID))
             ReceiveWlProbeResponse(frame, &elements);
     } else if ((elements.matches & WL_MATCH_BSSID) &&
@@ -99,6 +123,9 @@ void ReceiveWlBeacon(struct WlRxFrame *frame)
                 BEACON_MLME.result = 0;
                 if ((elements.present & WL_MATCH_CHANNEL) && !(elements.matches & WL_MATCH_CHANNEL))
                     SetWlChannel(elements.channel, 0);
+            #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+                SetWlPeerRates(peer, elements.rates.supported);
+            #endif
                 if (link->mode == 2) {
                     if (elements.vendor) {
                         SetWlPostBeacon(ReadWlByte(elements.vendor + 6) + (ReadWlByte(elements.vendor + 7) << 8), 1);
@@ -123,8 +150,10 @@ void ReceiveWlBeacon(struct WlRxFrame *frame)
         }
 
         switch (link->mode) {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         case 1:
             break;
+    #endif
         case 2:
             if (elements.vendor) {
                 SetWlPostBeacon(ReadWlByte(elements.vendor + 6) + (ReadWlByte(elements.vendor + 7) << 8), 0);
@@ -145,7 +174,11 @@ void ReceiveWlBeacon(struct WlRxFrame *frame)
             /* fall through */
         case 3:
             link->missedBeacons = 0;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             WL_DEVICE->settings.peers[peer].lifetime = WL_DEVICE->settings.peers[peer].lifetimeLimit;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            RefreshWlPeerLifetime(peer);
+        #endif
             /* Schedule the next beacon boundary in microseconds. The interval is in 1024 us units.
              * 信标间隔以 1024 微秒为单位，比较寄存器指向下一个周期边界。 */
             beacon = *(u64 *)frame->rx.data;
@@ -157,7 +190,11 @@ void ReceiveWlBeacon(struct WlRxFrame *frame)
             WL_US_COMPARE(2) = ((u16 *)&beacon)[2];
             WL_US_COMPARE(1) = ((u16 *)&beacon)[1];
             WL_US_COMPARE(0) = ((u16 *)&beacon)[0] | 1;
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             if (link->syncBeacon) {
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            if (link->mode == 2 && link->syncBeacon) {
+        #endif
                 beacon -= period;
                 irq = LockWlBeaconClock();
                 first.parts[0] = WL_US_COUNT(0);

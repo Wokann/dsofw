@@ -152,7 +152,11 @@ int SetRadioConfig(RadioCallback callback, const struct RadioConfig *config)
         return 6;
     if (config->gameInfoSize && !config->gameInfo)
         return 6;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     enum { MAX_FRAME_BYTES = 510 };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    enum { MAX_FRAME_BYTES = 508 };
+#endif
     if (config->parentSize + (config->field12 ? 42 : 0) > MAX_FRAME_BYTES ||
         config->childSize + (config->field12 ? 6 : 0) > MAX_FRAME_BYTES)
         return 6;
@@ -368,6 +372,13 @@ int GetConnectionSignal(void)
     InvalidateDataCacheRange(&work->status->state, 2);
     switch (work->status->state) {
     case 9:
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        /* A parent with no connected children has no signal sample to show.
+         * 父机没有连接中的子机时，信号强度显示为零。 */
+        InvalidateDataCacheRange(&work->status->connectedMask, 2);
+        if (!work->status->connectedMask)
+            return 0;
+    #endif
     case 10:
     case 11:
         InvalidateDataCacheRange(&work->status->signal, 2);

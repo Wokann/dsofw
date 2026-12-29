@@ -222,6 +222,9 @@ static int EditDate(struct TouchButtons *buttons)
         time.second = 0;
         /* The RTC counts from 2000. Keep the four-digit year for the saved dialog.
          * RTC 年份从 2000 起算，确认框显示期间仍需绘制四位年份。 */
+    #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        DateMenu.date.weekday = GetWeekday(DateMenu.date.year, DateMenu.date.month, DateMenu.date.day);
+    #endif
         DateMenu.date.year -= 2000;
         USER_SETTINGS->rtcOffset = SetClockAndComputeOffset(&DateMenu.date, &time);
         BOOT_SHARED->settingsInvalid = 0;

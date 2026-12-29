@@ -123,6 +123,11 @@ void InitChatHistory(void)
     for (color = 0; color < 16; color++)
         LoadMainObjPalette(Palette2 + 256 + color * 16, color * 32 + 16, 16);
     LoadMainBgPalette(Palette1, 0, (u32)Palette1_End - (u32)Palette1);
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    /* Override the main background backdrop after loading the palette.
+     * 加载主屏背景色板后，单独更新第 0 色。 */
+    LoadMainBgPalette(&ChatBackdrop, 0, sizeof(ChatBackdrop));
+#endif
     LoadMainBg2Tiles(BgTiles1, 0, (u32)AsciiTiles - (u32)BgTiles1);
 
     /* Each palette bank holds two sets of eight colors. Keep transparent pixels clear.
@@ -696,7 +701,11 @@ void DrawHistoryNames(void)
     BeginHistoryNames();
     for (i = 0; i < VIEW_ROWS; i++) {
         const unsigned short *name = HistoryRows[row].name;
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (*name) {
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        if (HistoryRows[row].name[0]) {
+    #endif
             struct NameTag tag;
             int cells[3];
             int j;

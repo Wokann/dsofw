@@ -7,7 +7,12 @@ int CountWlFragments(int value, int divisor);
 
 void AppendWlFragment(struct WlRxHeader *rx, const struct WlFragmentKey *key)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define RX_BUFFERS (WL_DEVICE->buffers)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlBuffers *buffers = &WL_DEVICE->buffers;
+#define RX_BUFFERS (*buffers)
+#endif
     struct WlReassembly *slots = WL_DEVICE->fragments;
     struct WlRxFrame *frame;
     unsigned i, count, total;
@@ -18,12 +23,20 @@ void AppendWlFragment(struct WlRxHeader *rx, const struct WlFragmentKey *key)
         struct WlReassembly *slot = &slots[i];
 
         if (slot->remaining && SAME_FRAGMENT_KEY(key, &slot->key)) {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             skip = slot->key.control.value - key->control.value;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            skip = slots[i].key.control.value - key->control.value;
+        #endif
             if (skip & 0x80000000)
                 return;
             /* Ignore bytes already stored from an overlapping fragment.
              * 略过已合并的重复数据。 */
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             offset = skip * slot->fragmentSize;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            offset = skip * slots[i].fragmentSize;
+        #endif
             size = rx->length - offset;
             if (!size || (size & 0x80000000))
                 return;

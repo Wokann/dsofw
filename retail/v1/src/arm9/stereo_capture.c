@@ -285,6 +285,11 @@ static void DispatchCaptureBlock(void *arg)
     } else {
         capture->callback(left, right, bytes, capture->format, capture->arg);
     }
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (++capture->current >= capture->blocks)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    capture->current = ((volatile struct Capture *)capture)->current + 1;
+    if (capture->current >= capture->blocks)
+#endif
         capture->current = 0;
 }

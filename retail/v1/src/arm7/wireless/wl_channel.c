@@ -15,20 +15,47 @@ void CopyWlConfig(unsigned offset, unsigned size, u8 *dst);
 unsigned SelectWlTxRate(void);
 void UpdateWlRateTiming(void);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void ReadWlFlashRange(unsigned offset, unsigned size, u8 *dst);
+    #define WL_RF_STATUS WL_REGISTER(0x214)
+
+    unsigned WlChannelEnabled(unsigned channel);
+
+#endif
+
 int SetWlChannel(unsigned channel, int change)
 {
     u32 i, offset, value, index;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define readConfig CopyWlConfig
         struct WlDevice *device = WL_DEVICE;
 
         if (!((1u << channel) & device->settings.enabledChannels))
             return 5;
         device->link.channel = channel;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    void (*readConfig)(unsigned, unsigned, u8 *) = change ? ReadWlFlashRange : CopyWlConfig;
+    u32 power, state, rf;
+
+    if (!WlChannelEnabled(channel))
+        return 5;
+    /* Retune only after the power and RF state registers settle.
+     * 等待电源及射频状态就绪后再切换信道。 */
+    power = WL_POWER_FORCE;
+    WL_POWER_FORCE = 0x8001;
+    do {
+        state = WL_POWER_STATE >> 8;
+        rf = WL_RF_STATUS;
+    } while (state != 2 || (rf != 0 && rf != 9));
+    WL_DEVICE->link.channel = channel;
+#endif
 
     switch (WL_DEVICE->radio.params.type) {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     case 4:
         break;
+#endif
     case 2:
     case 5: {
         u32 rowOffset, base, channelIndex;
@@ -41,8 +68,10 @@ int SetWlChannel(unsigned channel, int change)
         WriteWlRf(value);
         readConfig(0xf5 + rowOffset, 3, (u8 *)&value);
         WriteWlRf(value);
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (change)
             WaitWlUs(1500);
+    #endif
         value = 0;
         base = WL_DEVICE->radio.powerBase;
         if (base & 0x10000) {
@@ -77,18 +106,31 @@ int SetWlChannel(unsigned channel, int change)
             WriteWlRf(value);
             offset += 15;
         }
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         if (change)
             WaitWlUs(1500);
+    #endif
         break;
     }
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #undef readConfig
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    WL_POWER_FORCE = power;
+    WL_REGISTER(0x048) = 3;
+#endif
     return 0;
 }
 
 int SetWlRates(const u16 *rates)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     WL_DEVICE->link.rates.basic = rates[0];
     WL_DEVICE->link.rates.supported = rates[1] | rates[0];
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlRateSet *dest = &WL_DEVICE->link.rates;
+    dest->basic = rates[0];
+    dest->supported = rates[1] | rates[0];
+#endif
 
     UpdateWlRateTiming();
     return 0;
@@ -110,7 +152,11 @@ void UpdateWlRateTiming(void)
 
 int SetWlPowerSave(unsigned enabled)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define settingsRef (&WL_DEVICE->settings)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlSettings *settingsRef = &WL_DEVICE->settings;
+#endif
     WL_DEVICE->link.powerSave = (u16)enabled;
     if (enabled && settingsRef->configuredMode != 1) {
         WL_MODE_WEP |= 0x40;
@@ -143,8 +189,10 @@ void PowerDownWlRadio(void)
     case 2:
         WriteWlRf(0xc008);
         break;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     case 3:
         break;
+#endif
     }
     value = ReadWlBaseband(0x1e);
     value |= 0x3f;

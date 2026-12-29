@@ -11,6 +11,13 @@
 /* The two menu-only hit areas sit below the keyboard. / 菜单额外使用键盘下方的两个触摸区域。 */
 struct PageOrder { int items[5]; };
 struct PageCycle { int items[2][5]; };
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct PageCycle KeyboardCycle = { {
+        { 2, 0, 3, 4, 1 },
+        { 2, 3, 1, 4, 0 }
+    } };
+    struct PageOrder KeyboardOrder = { { 0, 2, 1, 3, 4 } };
+#endif
 
 struct Key KeyboardMasks[2] = {
     { 104, 89, 92, 13, 0, 0 },
@@ -57,7 +64,11 @@ void SwitchKeyboardPage(int page)
 void SetChatKeyboardPage(int button)
 {
     struct PageOrder order =
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         { { 0, 2, 1, 3, 4 } };
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        KeyboardOrder;
+    #endif
     if (SYSTEM_LANGUAGE == JAPANESE) {
         order.items[0] = 1;
         order.items[1] = 0;
@@ -72,10 +83,14 @@ void CycleKeyboardPage(void)
     /* Rows give the next page for Japanese and all other languages.
      * 两行分别记录日语和其他语言下各页的切换目标。 */
     struct PageCycle next =
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
         { {
         { 2, 0, 3, 4, 1 },
         { 2, 3, 1, 4, 0 }
     } };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        KeyboardCycle;
+#endif
 
     if (SYSTEM_LANGUAGE == JAPANESE)
         SwitchKeyboardPage(next.items[0][GetChatKeyboardPage()]);

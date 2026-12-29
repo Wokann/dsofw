@@ -132,6 +132,13 @@ void HandleRadioConnect(struct RadioPacket *packet)
     FillConnectionSequences(initial, state->status->sequences, 32);
     InitSendQueue();
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    {
+        u8 sample = DecodeRadioSignal(state->host.header.signal);
+        state->status->signal = ClassifyRadioSignal(sample);
+        InitRadioSignalHistory(sample);
+    }
+#endif
     state->status->state = RADIO_CHILD;
     reply = BeginRadioReply();
     reply->command = 12;

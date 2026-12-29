@@ -3,7 +3,12 @@
 
 void ResetWlTxPair(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define TX_SLOTS (WL_DEVICE->tx.slots)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlTransmit *tx = &WL_DEVICE->tx;
+#define TX_SLOTS (tx->slots)
+#endif
     int pending = 0;
     ResetWlTxSlot(1);
     ResetWlTxSlot(0);

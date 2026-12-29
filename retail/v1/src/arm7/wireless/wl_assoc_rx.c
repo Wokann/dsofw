@@ -2,14 +2,23 @@
 #include "wl_task_call.h"
 #include "wl_elements.h"
 
-#define PEER_STATE(i) (WL_DEVICE->settings.peers[i].state)
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    #define PEER_STATE(i) (WL_DEVICE->settings.peers[i].state)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+#define PEER_STATE(i) GetWlPeerState(i)
+#endif
 
 void ClearWlAssociationElements(u32 value, void *dest, unsigned size);
 struct WlTxFrame *BuildWlAssociationResponse(unsigned peer, unsigned status, const u8 *ssid);
 
 void ReceiveWlAssociationRequest(struct WlRxFrame *frame)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define REQUEST_SETTINGS (WL_DEVICE->settings)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlSettings *settings = &WL_DEVICE->settings;
+#define REQUEST_SETTINGS (*settings)
+#endif
     u16 length = frame->bodyLength;
     const struct WlAssociationRequest *request = (const struct WlAssociationRequest *)frame->rx.data;
     unsigned peer;
@@ -46,13 +55,21 @@ void ReceiveWlAssociationRequest(struct WlRxFrame *frame)
         || (REQUEST_SETTINGS.shortPreamble == 1 && !request->capability.bits.shortPreamble)) {
         status = 10;
     } else {
+    #if FW_REGION == INTL && FW_INTL_VERSION < 3
         WL_DEVICE->settings.peers[peer].capability = request->capability.value;
+    #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+        SetWlPeerCapability(peer, request->capability.value);
+    #endif
         if (!(elements.matches & WL_MATCH_SSID)) {
             status = 1;
         } else if (!(elements.matches & WL_MATCH_RATES)) {
             status = 18;
         } else {
+        #if FW_REGION == INTL && FW_INTL_VERSION < 3
             WL_DEVICE->settings.peers[peer].supportedRates = elements.rates.supported;
+        #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+            SetWlPeerRates(peer, elements.rates.supported);
+        #endif
             status = 0;
         }
     }
@@ -65,8 +82,15 @@ void ReceiveWlAssociationRequest(struct WlRxFrame *frame)
 
 void ReceiveWlAssociationResponse(struct WlRxFrame *frame)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     #define RESPONSE_LINK (WL_DEVICE->link)
     #define RESPONSE_MLME (WL_DEVICE->management.mlme)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    struct WlLink *link = &WL_DEVICE->link;
+    struct WlMlmeWork *mlme = &WL_DEVICE->management.mlme;
+#define RESPONSE_LINK (*link)
+#define RESPONSE_MLME (*mlme)
+#endif
     const struct WlAssociationResponse *response = (const struct WlAssociationResponse *)frame->rx.data;
 
     if (RESPONSE_LINK.mode != 2 && RESPONSE_LINK.mode != 3)
@@ -74,9 +98,13 @@ void ReceiveWlAssociationResponse(struct WlRxFrame *frame)
     if (RESPONSE_MLME.state != 0x51)
         return;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     if (RESPONSE_MLME.request->data[2] != frame->rx.mac.addr2[2]
         || RESPONSE_MLME.request->data[1] != frame->rx.mac.addr2[1]
         || RESPONSE_MLME.request->data[0] != frame->rx.mac.addr2[0])
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    if (!WlAddressesEqual(mlme->request->data, frame->rx.mac.addr2))
+#endif
         return;
     CancelWlTimeout();
     if (response->status == 0) {

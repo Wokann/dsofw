@@ -12,7 +12,11 @@
 extern u8 WirelessImageStart[];
 extern int PmicReady;
 
-enum { BootSpiLockId = 0xab };
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
+    enum { BootSpiLockId = 0xab };
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    extern u32 BootSpiLockId;
+#endif
 
 void UpdateLedPattern(void);
 int Arm7LockShared(u16 id, struct BusLock *lock, BusCallback acquire);
@@ -23,7 +27,11 @@ void Arm7OrSharedEventFlags(u32 flags)
     struct BootEvents *events = BOOT_EVENTS;
 
     Arm7LockShared(0xae, &events->lock, 0);
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     events->flags |= flags;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    events->flags = (u32)(events->flags | flags);
+#endif
     Arm7UnlockShared(0xae, &events->lock, 0);
 }
 

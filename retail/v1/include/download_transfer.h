@@ -33,7 +33,12 @@ struct DownloadTransfer {
     unsigned char received[0x3000 / 8];
     struct BlockTable blockTable;
     int lastBlock;
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned char unknown1B10[16];
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned char finishRequested;
+    unsigned char unknown1B11[15];
+#endif
 };
 
 extern struct DownloadTransfer *DownloadTransfer;

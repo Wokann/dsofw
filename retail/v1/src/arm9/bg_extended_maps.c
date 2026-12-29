@@ -7,6 +7,7 @@
  * V3 按瓦片模式计算字符和地图地址，不再区分位图模式。 */
 unsigned char *ResolveMainBg2TilemapAddress(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned mode = MAIN_DISPLAY & BG_MODE;
     unsigned control = MAIN_BG(2);
     unsigned offset = MAIN_MAP_OFFSET;
@@ -28,12 +29,17 @@ unsigned char *ResolveMainBg2TilemapAddress(void)
     default:
         return 0;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned control = MAIN_BG(2);
+    return (unsigned char *)(MAIN_VRAM + MAIN_MAP_OFFSET + MAP_BLOCK(control) * 0x800);
+#endif
 }
 
 #pragma thumb on
 
 unsigned char *ResolveSubBg2TilemapAddress(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned mode = SUB_DISPLAY & BG_MODE;
     unsigned control = SUB_BG(2);
     unsigned block = MAP_BLOCK(control);
@@ -54,12 +60,17 @@ unsigned char *ResolveSubBg2TilemapAddress(void)
     default:
         return 0;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned control = SUB_BG(2);
+    return (unsigned char *)(SUB_VRAM + MAP_BLOCK(control) * 0x800);
+#endif
 }
 
 #pragma thumb off
 
 unsigned char *ResolveMainBg3TilemapAddress(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned mode = MAIN_DISPLAY & BG_MODE;
     unsigned control = MAIN_BG(3);
     unsigned offset = MAIN_MAP_OFFSET;
@@ -81,12 +92,17 @@ unsigned char *ResolveMainBg3TilemapAddress(void)
     default:
         return 0;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned control = MAIN_BG(3);
+    return (unsigned char *)(MAIN_VRAM + MAIN_MAP_OFFSET + MAP_BLOCK(control) * 0x800);
+#endif
 }
 
 #pragma thumb on
 
 unsigned char *ResolveSubBg3TilemapAddress(void)
 {
+#if FW_REGION == INTL && FW_INTL_VERSION < 3
     unsigned mode = SUB_DISPLAY & BG_MODE;
     unsigned control = SUB_BG(3);
     unsigned block = MAP_BLOCK(control);
@@ -107,4 +123,8 @@ unsigned char *ResolveSubBg3TilemapAddress(void)
     default:
         return 0;
     }
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    unsigned control = SUB_BG(3);
+    return (unsigned char *)(SUB_VRAM + MAP_BLOCK(control) * 0x800);
+#endif
 }
