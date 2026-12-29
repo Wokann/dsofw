@@ -276,7 +276,11 @@ int ReadBatteryStatus(int *status)
     int result = ReadPowerRegister(1, &value);
 
     if (!result && status)
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
         *status = value;
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+        *status = value & 1;
+#endif
     return result;
 }
 

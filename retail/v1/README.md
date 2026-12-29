@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-cn.md)
 
-Supported revisions include `v1`, `v2`, `v3`.
+Supported revisions include `v1`, `v2`, `v3`, `v4`.
 
 Run `make tools` to prepare the toolchain or build directly with `make v1`. Use `make compare_all` to check all supported revisions and `make v1 LAYOUT=auto` for automatic component placement. See the [build notes](BUILD.md).
 

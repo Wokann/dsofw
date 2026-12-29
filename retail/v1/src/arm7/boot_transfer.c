@@ -69,6 +69,10 @@ void RunTransferRequestServiceLoop(void *arg)
             BootRead.size = 0;
             Arm7ReadFlash(BootRead.offset, 3, (u8 *)&BootRead.size);
             BootRead.size >>= 2;
+        #if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+            if (BootRead.size > BootRead.capacity)
+                for (;;) {}
+        #endif
             Arm7ReadFlash(BootRead.offset, BootRead.size, BootRead.dst);
         } else {
             Arm7ReadFlash(BootRead.offset, BootRead.size, BootRead.dst);
@@ -78,12 +82,19 @@ void RunTransferRequestServiceLoop(void *arg)
     }
 }
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
 void SubmitTransferRequest(u32 offset, void *dst, u32 size, int compressed)
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+void SubmitTransferRequest(u32 offset, void *dst, u32 size, u32 capacity, int compressed)
+#endif
 {
     BootRead.compressed = compressed;
     BootRead.offset = offset;
     BootRead.dst = dst;
     BootRead.size = size;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    BootRead.capacity = capacity;
+#endif
     Arm7WakeThread(&Transfer.thread);
 }
 
@@ -132,7 +143,11 @@ void LoadFirmwareHeaderAndSettingsOffset(void)
 {
     /* The last four bytes overlap the first word of the thread context.
      * 原版读取 44 字节，末 4 字节与线程上下文的首字重叠。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
     SubmitTransferRequest(0, &Transfer, sizeof(Transfer.header) + sizeof(u32), 0);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    SubmitTransferRequest(0, &Transfer, sizeof(Transfer.header) + sizeof(u32), sizeof(Transfer.header) + sizeof(u32), 0);
+#endif
     BOOT_SHARED->settingsOffset = Transfer.header.settings << 3;
 }
 
@@ -141,7 +156,11 @@ void LoadFirmwarePart5ToStaging(void)
     u32 offset = Transfer.header.resourcesRom << 3;
 
     BOOT_SHARED->resourceCrc = Transfer.header.resourcesCrc;
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
     SubmitTransferRequest(offset, STAGING, 0, 1);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    SubmitTransferRequest(offset, STAGING, 0, MAIN_HIGH - (u32)STAGING, 1);
+#endif
     Arm7OrSharedEventFlags(BOOT_RESOURCES_STAGED);
 }
 
@@ -152,11 +171,22 @@ void LoadSecondaryFirmwarePartsToStaging(void)
 
     BOOT_SHARED->programCrc = Transfer.header.menuWirelessCrc;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
     SubmitTransferRequest(menu, STAGING, 0, 1);
     /* The ARM7 stream follows the ARM9 stream in staging RAM.
      * 暂存时，ARM7 压缩流紧接在 ARM9 压缩流之后。 */
     BOOT_SHARED->arm7Destination = WirelessImageStart;
     BOOT_SHARED->arm7Staging = STAGING + BootRead.size;
     SubmitTransferRequest(wireless, (void *)BOOT_SHARED->arm7Staging, 0, 1);
+#elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    BOOT_SHARED->arm7Destination = WirelessImageStart;
+    SubmitTransferRequest(menu, STAGING, 0, MAIN_HIGH - (u32)STAGING, 1);
+    BOOT_SHARED->arm7Staging = STAGING + BootRead.size;
+    {
+        u8 *dst = (u8 *)BOOT_SHARED->arm7Staging;
+        SubmitTransferRequest(wireless, dst, 0, MAIN_HIGH - (u32)dst, 1);
+    }
+    BOOT_SHARED->stagingEnd = (const u8 *)BOOT_SHARED->arm7Staging + BootRead.size;
+#endif
     Arm7OrSharedEventFlags(BOOT_UI_STAGED);
 }

@@ -113,10 +113,17 @@ static void SignalLaunchSync(void)
     GetDtcm()->irqFlags |= IRQ_SYNC;
 }
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    void CheckProgramEntries(void);
+#endif
+
 void PrepareHandoff(void)
 {
     int i;
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    CheckProgramEntries();
+#endif
     /* FirmwareMainLoop returns to the copy at HandoffTarget.
      * 主循环返回时，执行复制到 HandoffTarget 的交接程序。 */
     MIi_CpuCopyFast(HandoffStart, HandoffTarget, HandoffEnd - HandoffStart);
@@ -137,6 +144,16 @@ void PrepareHandoff(void)
     Arm9SetIrqMask(0);
     ClearIrqFlags(~0UL);
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+void CheckProgramEntries(void)
+{
+    if (CARD_HEADER->arm9Entry < 0x02000000 || CARD_HEADER->arm9Entry >= 0x02280000 ||
+        ((CARD_HEADER->arm7Entry < 0x02000000 || CARD_HEADER->arm7Entry >= MAIN_LIMIT) &&
+         (CARD_HEADER->arm7Entry < 0x037f8000 || CARD_HEADER->arm7Entry >= 0x0380f000)))
+        for (;;) {}
+}
+#endif
 
 int HasBootEvent(u32 mask)
 {

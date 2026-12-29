@@ -2,7 +2,7 @@
 
 [English README](README.md)
 
-本目录支持 `v1`, `v2`, `v3`。
+本目录支持 `v1`, `v2`, `v3`, `v4`。
 
 运行 `make tools` 准备工具链，或直接运行 `make v1` 构建固件。`make compare_all` 校验所有已支持版本。使用 `make v1 LAYOUT=auto` 自动排列组件。详见[构建说明](BUILD.zh-cn.md)。
 

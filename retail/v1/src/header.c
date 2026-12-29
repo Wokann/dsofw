@@ -20,7 +20,11 @@ enum {
 
 const FirmwareHeader header = {
     .boot = {
+        #if FW_INTL_VERSION < 4
             .id = "MACP",
+        #elif defined(NTR)
+            .id = "MACg",
+        #endif
         .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
         .arm7Ram = (0x03810000 - 0x037FA800) >> (2 + ARM7_RAM_SHIFT),
         .shifts = SIZE_FIELD | ARM9_ROM_SHIFT | (ARM9_RAM_SHIFT << 3)
@@ -37,6 +41,10 @@ const FirmwareHeader header = {
             .unknown1 = 0x7EC0, .unknown2 = 0x7E40,
         #elif FW_INTL_VERSION == 3
             .minute = 0x51, .hour = 0x08, .day = 0x28, .month = 0x02, .year = 0x05,
+            .console = 0xFF, .reserved = 0xFFFF,
+            .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
+        #elif FW_INTL_VERSION == 4
+            .minute = 0x48, .hour = 0x14, .day = 0x06, .month = 0x06, .year = 0x05,
             .console = 0xFF, .reserved = 0xFFFF,
             .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
         #endif

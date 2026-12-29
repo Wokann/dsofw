@@ -24,6 +24,9 @@ struct FlashRequest {
     u32 offset;
     u8 *dst;
     u32 size;
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    u32 capacity;
+#endif
 };
 
 struct TransferWork {

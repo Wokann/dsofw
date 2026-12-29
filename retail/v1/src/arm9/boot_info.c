@@ -32,8 +32,18 @@ u32 Arm9DisableIrqReturnPriorMask(void);
 u32 Arm9RestoreIrqMask(u32 mask);
 u32 DecompressP345(void *dst, const void *src);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+    int IsValidRtcDate(const struct Date *date);
+    int IsValidRtcTime(const struct Time *time);
+#endif
+
 void LoadBootSettings(void)
 {
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+        int reset = 0;
+    struct Date date;
+    struct Time time;
+#endif
 
     BOOT_SHARED->settingsInvalid = LoadAndSelectUserSettings(USER_SETTINGS);
     if (BOOT_SHARED->settingsInvalid) {
@@ -49,13 +59,39 @@ void LoadBootSettings(void)
 
     }
     /* Bit 0 requests clearing the saved RTC offset. / 位 0 置位时清除 RTC 偏移。 */
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
     if (SCRATCH->rtc & 1) {
+#elif FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
+    if (SCRATCH->rtc & 1)
+        reset = 1;
+    ReadRtcDateTime(&date, &time);
+    if (!IsValidRtcDate(&date) || !IsValidRtcTime(&time))
+        reset = 1;
+    if (reset) {
+#endif
         USER_SETTINGS->options &= ~0x4000;
         USER_SETTINGS->rtcOffset = 0;
         USER_SETTINGS->rtcYear = 0;
         SaveUserSettings(USER_SETTINGS);
     }
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+int IsValidRtcDate(const struct Date *date)
+{
+    if (date->year >= 100 || date->month < 1 || date->month > 12 ||
+        date->day < 1 || date->day > 31 || date->weekday >= 7)
+        return 0;
+    return 1;
+}
+
+int IsValidRtcTime(const struct Time *time)
+{
+    if (time->hour > 23 || time->minute > 59 || time->second > 59)
+        return 0;
+    return 1;
+}
+#endif
 
 int CopyCardBanner(struct CardBanner *dst)
 {

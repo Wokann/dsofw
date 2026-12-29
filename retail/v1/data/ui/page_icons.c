@@ -3,6 +3,8 @@
 
 #if FW_INTL_VERSION == 3
     unsigned short ChatBackdrop = RGB(0, 15, 0);
+#elif FW_INTL_VERSION == 4
+    unsigned short ChatBackdrop = RGB(31, 31, 0);
 #endif
 
 struct IconSet PageIcons = { { 16, 17, 18, 19 } };

@@ -7,12 +7,14 @@ void LaunchDownload(void)
 {
     struct BootParameters *params = BOOT_PARAMETERS;
 
+#if FW_REGION == INTL && FW_INTL_VERSION < 4
     const struct FileDescription *file = DOWNLOAD_REPLY;
 
     /* Publish both entry points before notifying ARM7 over PXI.
      * 先写入双 CPU 入口，再通过 PXI 通知 ARM7。 */
     CARD_HEADER->arm7Entry = file->arm7Entry;
     CARD_HEADER->arm9Entry = file->arm9Entry;
+#endif
 
     SCRATCH->info.hasSerialDebugger = 0;
     params->mode = BOOT_PARAMETER_DOWNLOAD;
