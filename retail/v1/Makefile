@@ -1,6 +1,6 @@
 # --- Build targets / 构建目标 -------------------------------------------------
 
-FIRMWARES := v1 v2 v3 v4
+FIRMWARES := v1 v2 v3 v4 v5
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
 

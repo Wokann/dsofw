@@ -47,6 +47,10 @@ const FirmwareHeader header = {
             .minute = 0x48, .hour = 0x14, .day = 0x06, .month = 0x06, .year = 0x05,
             .console = 0xFF, .reserved = 0xFFFF,
             .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
+        #elif FW_INTL_VERSION == 5
+            .minute = 0x45, .hour = 0x14, .day = 0x07, .month = 0x12, .year = 0x05,
+            .console = 0xFF, .reserved = 0xFFFF,
+            .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
         #endif
     },
     .unused = 0xFFFF,

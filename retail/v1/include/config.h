@@ -10,7 +10,7 @@
     #if defined(FW_IQUE_VERSION) || defined(FW_KOR_VERSION)
         #error Version macro does not match the firmware region
     #endif
-    #if FW_INTL_VERSION >= 1 && FW_INTL_VERSION <= 4
+    #if FW_INTL_VERSION >= 1 && FW_INTL_VERSION <= 5
         #define NTR 1
     #else
         #error Unsupported international firmware version

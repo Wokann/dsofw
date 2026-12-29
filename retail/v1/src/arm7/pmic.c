@@ -73,7 +73,11 @@ void EnterArm7Sleep(void)
     if (WakeSources & 2) {
         rcnt = RCNT;
         Arm7SetRcntMode(RCNT_GPIO);
+    #if (FW_REGION == INTL && FW_INTL_VERSION == 5) || defined(USG)
+        Arm7UpdateRcnt(0x40, 0);
+    #elif (FW_REGION == INTL && FW_INTL_VERSION <= 4) || (FW_REGION == IQUE && defined(NTR))
         Arm7UpdateRcnt(0x40, 0x40);
+    #endif
         Arm7UpdateRcnt(0x100, 0x100);
         Arm7EnableIrqMask(1 << 7);
     }
