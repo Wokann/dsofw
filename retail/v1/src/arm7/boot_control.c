@@ -136,6 +136,11 @@ void RunBootTransferStateMachine(void)
             #if FW_REGION == INTL && FW_INTL_VERSION == 6
                 ApplyGamePatch();
                 ApplyKeyedPatch();
+            #elif defined(USG)
+                (void)REG_IME;
+                REG_IME = 0;
+                Arm7SetIrqMask(0);
+                ApplyPatternPatch();
             #endif
 
                 ResetArm7Peripherals();

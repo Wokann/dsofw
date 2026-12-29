@@ -132,6 +132,11 @@ int WaitForBootResources(void)
     BOOT_SHARED->arm9State = INIT_DEVICES;
     POST_FLAG |= 1;
     InitCardPolling();
+#if (FW_REGION == INTL && FW_INTL_VERSION == 7) \
+ || (FW_REGION == IQUE && FW_IQUE_VERSION == 2) \
+ || FW_REGION == KOR
+    ClassifyCardTrailer();
+#endif
     CacheCardBanner();
     return 0;
 }

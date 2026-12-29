@@ -3,6 +3,11 @@
 #include "backlight.h"
 #include "boot_info.h"
 #include "download_digest.h"
+#if (FW_REGION == INTL && FW_INTL_VERSION == 7) \
+ || (FW_REGION == IQUE && FW_IQUE_VERSION == 2) \
+ || FW_REGION == KOR
+    #include "game_patch.h"
+#endif
 #include "card_banner.h"
 #include "boot_shared.h"
 #include "button_layouts.h"
@@ -137,6 +142,38 @@ void CacheCardBanner(void)
     }
     BannerAvailable = 1;
 }
+
+#if (FW_REGION == INTL && FW_INTL_VERSION == 7) \
+ || (FW_REGION == IQUE && FW_IQUE_VERSION == 2) \
+ || FW_REGION == KOR
+void ClassifyCardTrailer(void)
+{
+    /* Reuse the banner buffer before loading the icon. / 读取图标前复用横幅缓冲区。 */
+    u8 *buffer = (u8 *)&CachedBanner;
+    u32 size = CARD_HEADER->usedRomSize;
+    u32 offset;
+    int id;
+
+    if (!size)
+        size = 0x1000000;
+    offset = size & ~0x1ffUL;
+    if (!CardHeaderCrcMatches())
+        return;
+    id = AllocateLockId();
+    if (id) {
+        LockCard(id);
+        CleanAndInvalidateDataCacheRange(buffer, 0x200);
+        ReadCardData(offset, buffer, 0x200);
+        ReleaseCard(id);
+        FreeLockId(id);
+    }
+    buffer += size & 0x1ff;
+    if (buffer[0] == 'a' && buffer[1] == 'c')
+        PATCH_MODE = 1;
+    else
+        PATCH_MODE = 2;
+}
+#endif
 
 void ApplyTouchCalibration(void)
 {

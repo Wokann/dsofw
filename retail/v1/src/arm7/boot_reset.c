@@ -20,9 +20,11 @@ void ResetArm7Peripherals(void)
 {
     int i;
 
+#if (FW_REGION == INTL && FW_INTL_VERSION == 6) || defined(NTR)
     (void)REG_IME;
     REG_IME = 0;
     Arm7SetIrqMask(0);
+#endif
     {
         u32 zero = 0;
         u32 dst = (u32)Arm7BssEnd;
