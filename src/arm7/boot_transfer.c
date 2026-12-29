@@ -155,8 +155,33 @@ void LoadFirmwareHeaderAndSettingsOffset(void)
 #endif
 }
 
+#ifdef COMPACT_256
+/* Preserve entry addresses used by the signed UI and wireless programs.
+ * 保持界面和无线组件引用的入口地址不变。 */
+asm void LoadFirmwarePart5ToStagingPadding(void)
+{
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+    dcd 0
+}
+#endif
+
 void LoadFirmwarePart5ToStaging(void)
 {
+#ifdef COMPACT_256
+    BOOT_SHARED->resourceCrc = Transfer.header.resourcesCrc;
+#else
     u32 offset = Transfer.header.resourcesRom << 3;
 
     BOOT_SHARED->resourceCrc = Transfer.header.resourcesCrc;
@@ -165,11 +190,30 @@ void LoadFirmwarePart5ToStaging(void)
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
     SubmitTransferRequest(offset, STAGING, 0, MAIN_HIGH - (u32)STAGING, 1);
 #endif
+#endif
     Arm7OrSharedEventFlags(BOOT_RESOURCES_STAGED);
 }
 
 void LoadSecondaryFirmwarePartsToStaging(void)
 {
+#ifdef COMPACT_256
+    /* P3 and P4 are still in their original signed format.
+     * P3、P4 保持原始签名对应的压缩格式。 */
+    const u32 *src = (const u32 *)0x02300000;
+    u32 *dst = (u32 *)STAGING;
+    u32 menu = ((*src & 0xffffff) >> 2) + 7;
+    u32 wireless;
+    menu &= ~7u;
+    wireless = (((src[menu / 4] & 0xffffff) >> 2) + 7) & ~7u;
+    if (menu + wireless > 0x20000)
+        for (;;) {}
+    BOOT_SHARED->programCrc = Transfer.header.menuWirelessCrc;
+    BOOT_SHARED->arm7Destination = WirelessImageStart;
+    BOOT_SHARED->arm7Staging = STAGING + menu;
+    BOOT_SHARED->stagedBytes = wireless;
+    while (dst < (u32 *)(STAGING + menu + wireless))
+        *dst++ = *src++;
+#else
     u32 menu = Transfer.header.menuRom << 3;
     u32 wireless = Transfer.header.wirelessRom << 3;
 
@@ -198,6 +242,7 @@ void LoadSecondaryFirmwarePartsToStaging(void)
         AlignStagedStream(&BOOT_SHARED->stagingEnd);
         BOOT_SHARED->stagedBytes = (const u8 *)BOOT_SHARED->stagingEnd - (const u8 *)BOOT_SHARED->arm7Staging;
     #endif
+#endif
 #endif
     Arm7OrSharedEventFlags(BOOT_UI_STAGED);
 }

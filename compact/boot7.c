@@ -1,0 +1,44 @@
+#include "boot.h"
+#define CONTROL (*(volatile u16 *)0x040001c0)
+#define DATA (*(volatile u16 *)0x040001c2)
+static u8 transfer(u8 value)
+{
+    DATA = value;
+    while (CONTROL & 0x80) {
+    }
+    return DATA;
+}
+
+static void readArchive(void)
+{
+    volatile u8 *dst = (volatile u8 *)ARCHIVE;
+    while (CONTROL & 0x80) {
+    }
+    CONTROL = 0x8900;
+    transfer(3);
+    transfer(PAYLOAD >> 16);
+    transfer((PAYLOAD >> 8) & 255);
+    transfer(PAYLOAD & 255);
+    for (u32 i = 0; i < MAX_PACKED; i++) {
+        if (i == MAX_PACKED - 1)
+            CONTROL = 0x8100;
+        dst[i] = transfer(0);
+    }
+    CONTROL = 0;
+}
+
+void stage(void)
+{
+    SYNC = 0x500;
+    waitFor(6);
+    readArchive();
+    SYNC = 0x700;
+    waitFor(8);
+    // ARM9 has assigned both shared WRAM banks to ARM7. / ARM9 已将两块共享 WRAM 交给 ARM7。
+    copyWords(ORIGINAL7, EXPANDED + ARCHIVE->size[0], ARCHIVE->size[1]);
+    SYNC = 0x900;
+    waitFor(0);
+    SYNC = 0;
+    ((void (*)(void))ORIGINAL7)();
+    stop();
+}

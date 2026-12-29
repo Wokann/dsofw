@@ -24,3 +24,29 @@ A CRC32 mismatch prints a warning and keeps the image. Packing fails if a compon
 
 Automatic placement produces files such as `custom_v3.bin` and `custom_v3.sym` and skips the retail CRC32 comparison.
 It changes only the component offsets in Flash. Image capacity and runtime memory limits still apply.
+
+## Experimental 256 KiB builds
+
+Install a C++17 host compiler and devkitARM with `arm-none-eabi-gcc` and
+`arm-none-eabi-objcopy` on PATH. Each target builds independently.
+
+| Command | Image |
+| --- | --- |
+| `make ique_v1_256` | `custom_ique_v1_256.bin` |
+| `make ique_v2_256` | `custom_ique_v2_256.bin` |
+| `make kor_v1_256` | `custom_kor_v1_256.bin` |
+
+The matching `.sym` describes the restored components. See `stage9.elf` and
+`stage7.elf` in `build/<revision>_256/` for bootstrap symbols. The 512 KiB
+`reference.bin` there is an intermediate file for checking the packed streams.
+
+`layout_256.ld` reserves space for the original signature and both bootstraps.
+The lossless archive at `0x2000` contains the programs, resources and main font bitmaps.
+ARM7 reads the archive. ARM9 reuses about 465 KiB of scratch memory for decoding
+and restores the retail P3 and P4 streams at `0x02300000` for staging, verification
+and decompression. The build checks all five decoded components and both restored
+streams byte for byte.
+
+Wi-Fi access points start at `0x3FA00` and the user settings copies at `0x3FE00`
+and `0x3FF00`. Device calibration and settings are unconfigured. Boot, startup
+time and settings writes still need hardware testing.

@@ -340,9 +340,25 @@ void RestoreBacklight(void)
 }
 #endif
 
+#ifdef COMPACT_256
+/* Preserve entry addresses used by the signed UI and wireless programs.
+ * 保持界面和无线组件引用的入口地址不变。 */
+asm void DecompressAndCheckP5Padding(void)
+{
+    dcd 0
+    dcd 0
+}
+#endif
+
 void DecompressAndCheckP5(void)
 {
+#ifdef COMPACT_256
+    /* The first stage has already restored P5. / 一级引导已还原 P5。 */
+    extern u8 P345DecodeWorkspaceEnd[];
+    u32 size = P345DecodeWorkspaceEnd - (u8 *)&ButtonLayouts;
+#else
     u32 size = DecompressP345(&ButtonLayouts, STAGING);
+#endif
     u32 crc = Arm9SwiGetCrc16(0xffff, &ButtonLayouts, size);
     CleanAndInvalidateEntireDataCacheByIndex();
     if (crc == BOOT_SHARED->resourceCrc)

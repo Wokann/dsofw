@@ -1,5 +1,6 @@
 # --- Build targets / 构建目标 -------------------------------------------------
 
+COMPACT_TARGETS := ique_v1_256 ique_v2_256 kor_v1_256
 FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
@@ -8,9 +9,13 @@ include tools.mk
 
 COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
 .PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+ifneq ($(filter $(COMPACT_TARGETS) $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
 .NOTPARALLEL:
 endif
+
+.PHONY: $(COMPACT_TARGETS)
+$(COMPACT_TARGETS): %_256:
+	$(MAKE) FIRMWARE=$* LAYOUT=compact all
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -22,10 +27,11 @@ $(COMPARE_TARGETS): compare_%:
 
 clean: clean-tools
 	rm -rf build
+	rm -f $(foreach fw,$(COMPACT_TARGETS),custom_$(fw).bin custom_$(fw).sym)
 	rm -f $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := $(COMPACT_TARGETS) tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
@@ -38,7 +44,7 @@ ifeq ($(filter $(FIRMWARES),$(FIRMWARE)),)
 $(error $(FIRMWARE) is not a supported firmware)
 endif
 
-override BUILD := build/$(FIRMWARE)
+override BUILD := build/$(FIRMWARE)$(if $(filter compact,$(LAYOUT)),_256)
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
 
@@ -60,8 +66,14 @@ else ifeq ($(LAYOUT),auto)
 LAYOUT_FILE := layout_auto.ld
 OUTPUT := custom_$(FIRMWARE).bin
 P1_OFFSET := --offset $(if $(RSA_INPUT),0x280,0x200)
+else ifeq ($(LAYOUT),compact)
+ifeq ($(RSA_INPUT),)
+$(error Only ique_v1, ique_v2 and kor_v1 support LAYOUT=compact)
+endif
+OUTPUT := custom_$(FIRMWARE)_256.bin
+IMAGE_SIZE := 256K
 else
-$(error LAYOUT must be fixed or auto)
+$(error LAYOUT must be fixed, auto or compact)
 endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
@@ -114,6 +126,9 @@ ARM9_OBJS := $(filter $(addprefix %/,$(ARM9_INPUTS)),$(OBJECTS))
 INCLUDE_DIRS := include src sounds strings $(BUILD)
 VERSION_MACRO := FW_$(FW_REGION)_VERSION
 FW_TARGET := -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
+ifeq ($(LAYOUT),compact)
+FW_TARGET += -DCOMPACT_256
+endif
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
@@ -251,10 +266,15 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 
 # --- Firmware packing / 固件打包 ----------------------------------------------
 
+ifeq ($(LAYOUT),compact)
+include compact.mk
+else
 $(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
 		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
 		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
+
+endif
 
 # --- Image checks / 镜像校验 --------------------------------------------------
 
