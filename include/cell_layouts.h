@@ -31,7 +31,11 @@ struct CellLayouts {
     CELL_LAYOUT(5) themeMenu;
     CELL_LAYOUT(42) messageEditor;
     CELL_LAYOUT(5) gbaScreen;
+#ifdef FW_EIGHT
+    CELL_LAYOUT(9) languageMenu;
+#else
     CELL_LAYOUT(7) languageMenu;
+#endif
     CELL_LAYOUT(13) card;
     CELL_LAYOUT(14) clock;
     CELL_LAYOUT(11) info;
@@ -44,6 +48,10 @@ struct HealthCells {
     CELL_LAYOUT(1) french;
     CELL_LAYOUT(1) german;
     CELL_LAYOUT(1) italian;
+#ifdef FW_EIGHT
+    CELL_LAYOUT(1) chinese;
+    CELL_LAYOUT(1) korean;
+#endif
     CELL_LAYOUT(1) primary;
     CELL_LAYOUT(1) spanish;
     CELL_LAYOUT(1) english;

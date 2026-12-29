@@ -85,7 +85,12 @@ const FirmwareHeader header = {
         #endif
     #elif FW_REGION == KOR
         .minute = 0x30, .hour = 0x21, .day = 0x09, .month = 0x11, .year = 0x06,
-        .console = 0x35, .reserved = 0xFFFF,
+        #ifdef FW_EIGHT
+            .console = 0x63,
+        #else
+            .console = 0x35,
+        #endif
+        .reserved = 0xFFFF,
         .unknown1 = 0x0aed, .unknown2 = 0x12a4,
     #endif
     },

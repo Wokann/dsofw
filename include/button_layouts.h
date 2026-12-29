@@ -30,7 +30,11 @@ struct ButtonLayouts {
     BUTTON_LAYOUT(16) themeMenu;
     BUTTON_LAYOUT(7) messageEditor;
     BUTTON_LAYOUT(4) gbaScreen;
+#ifdef FW_EIGHT
+    BUTTON_LAYOUT(8) languageMenu;
+#else
     BUTTON_LAYOUT(6) languageMenu;
+#endif
     BUTTON_LAYOUT(7) nameEditor;
 };
 

@@ -2,6 +2,10 @@
 #include "sprite.h"
 #include "boot_animation.h"
 #include "cell_layouts.h"
+#ifdef FW_EIGHT
+#include "boot_menu.h"
+#include "user_settings.h"
+#endif
 
 #define MAIN_BLEND ((volatile unsigned long *)0x04000050)
 #define MAIN_ALPHA (*(volatile unsigned short *)0x04000052)
@@ -57,15 +61,25 @@ static void SampleBootTrack(struct BootTrack *track, unsigned frame)
     }
 }
 
+#ifdef FW_EIGHT
+/* Match the sprite bank to the intro tracks. / 开机图块与动画轨道使用同一语言。 */
+const void *GetBootLogoCells(void)
+{
+    if (BootMenu.language == CHINESE)
+        return &IQueDownloadCells;
+    return &DownloadCells;
+}
+#endif
+
 static void DrawScaledBootCell(int index, int x, int y, int palette, fx32 scale)
 {
     struct SpriteMatrix matrix;
     union Sprite sprite;
     const struct CellLayout *layout = (const struct CellLayout *)&CellLayouts.card;
     const struct CellEntry *entry = &layout->entries[index];
-    const struct CellPart *parts = GetCellParts(&DownloadCells, entry->cell);
-    const struct CellInfo *cell = GetCellInfo(&DownloadCells, entry->cell);
-    int count = GetCellPartCount(&DownloadCells, entry->cell);
+    const struct CellPart *parts = GetCellParts(GetBootLogoCells(), entry->cell);
+    const struct CellInfo *cell = GetCellInfo(GetBootLogoCells(), entry->cell);
+    int count = GetCellPartCount(GetBootLogoCells(), entry->cell);
     int i;
 
     x += ResolveCellX(entry->x, cell->width);
@@ -104,11 +118,11 @@ void DrawBootAnimation(struct BootAnimation *anim, int showCard)
                 if (cell == 11) {
                     if (showCard) {
                         DrawCardLogo(x + 14, y + 7, palette);
-                        DrawCellPalette(GetMainSpriteList(), &DownloadCells,
+                        DrawCellPalette(GetMainSpriteList(), GetBootLogoCells(),
                                         &CellLayouts.card, cell, x, y, palette);
                     }
                 } else {
-                    DrawCellPalette(GetMainSpriteList(), &DownloadCells,
+                    DrawCellPalette(GetMainSpriteList(), GetBootLogoCells(),
                                     &CellLayouts.card, cell, x, y, palette);
                 }
             } else {
@@ -123,6 +137,11 @@ void InitBootAnimation(struct BootAnimation *anim)
     const unsigned char *src = (const unsigned char *)&BootSequence;
     int offset = 0;
     int i;
+
+#ifdef FW_EIGHT
+    if (BootMenu.language == CHINESE)
+        src = (const unsigned char *)&IQueBootSequence;
+#endif
 
     /* Each track starts with a halfword count, then eight bytes per key.
      * 每条轨道以 16 位关键帧数开头，每帧 8 字节。 */

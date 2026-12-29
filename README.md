@@ -60,10 +60,8 @@ Nintendo policy or motive.
 
 ## Building
 
-Run `make` in [`retail/`](retail/) to rebuild every listed firmware variant,
-or enter a version directory to build that version alone.  Run
-`make verify-firmware` to compare rebuilt images with the recorded normalised
-CRC32 values.
+Follow the [build instructions](INSTALL.md) and run `make` or `make eight` in the repository root to build the eight-language firmware.
+Use `make kor_v1` for the Korean retail version and `make compare_all` to build and check all ten retail versions.
 
 ## Related project
 

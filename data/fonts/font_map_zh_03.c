@@ -1,4 +1,9 @@
+#if FW_REGION == IQUE || defined(FW_EIGHT)
 #include "text_data.h"
+
+#ifdef FW_EIGHT
+    #define CharacterMap3 CharacterMapZh3
+#endif
 
 struct CharacterMap3Data {
     char magic[4];
@@ -35,3 +40,4 @@ const struct CharacterMap3Data CharacterMap3 = {
         "量金钟错键闭间闹阅限除震面音项须颜鸦默{U+E028}！＆（）＋，－．／：；＝？［＼］＾＿｀｛"
         "｜｝～￣")
 };
+#endif

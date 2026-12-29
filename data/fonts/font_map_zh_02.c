@@ -1,4 +1,9 @@
+#if FW_REGION == IQUE || defined(FW_EIGHT)
 #include "text_data.h"
+
+#ifdef FW_EIGHT
+    #define CharacterMap2 CharacterMapZh2
+#endif
 
 struct CharacterMap2Data {
     char magic[4];
@@ -268,3 +273,4 @@ const struct CharacterMap2Data CharacterMap2 = {
         "黥黧黩黪黯黹黻黼黾鼋鼍鼎鼐鼓鼗鼙鼠鼢鼬鼯鼷鼹鼻鼽鼾齄齐齑齿龀龙龚龛龟龠！＆（）＋"
         "，－．／：；＝？［＼］＾＿｀｛｜｝～￣")
 };
+#endif

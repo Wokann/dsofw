@@ -29,7 +29,7 @@ void HandleLanguageInput(void)
         int y = GetTouchY();
         button = HitTestButtons(&ButtonLayouts.languageMenu, x, y);
     }
-    for (i = 0; i < LANGUAGE_COUNT; i++) {
+    for (i = 0; i < LANGUAGE_OPTION_COUNT; i++) {
         if (button == LanguageOptions[i].button)
             LanguageMenu.selected = LanguageOptions[i].index;
     }

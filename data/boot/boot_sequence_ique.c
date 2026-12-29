@@ -1,7 +1,12 @@
+#if FW_REGION == IQUE || defined(FW_EIGHT)
 #include "boot_animation.h"
 
 /* frame, curve, x, y, palette, scale / 帧号、曲线、横纵坐标、色板、缩放 */
+#ifdef FW_EIGHT
+const struct BootSequence IQueBootSequence = {
+#else
 const struct BootSequence BootSequence = {
+#endif
     {
         { 2, {
             {   0, 0, -50, -50,  0, 16 },
@@ -95,3 +100,4 @@ const struct BootSequence BootSequence = {
         } },
     },
 };
+#endif

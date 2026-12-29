@@ -1,7 +1,12 @@
 #include "font_resources.h"
 #include "messages.h"
 
+#ifdef FW_EIGHT
+struct Font SystemFonts[SYSTEM_FONT_COUNT];
+extern const struct CodeMap CharacterMapZh2, CharacterMapZh3;
+#else
 struct Font SystemFonts[4];
+#endif
 extern const struct CodeMap CharacterMap0, CharacterMap1, CharacterMap2, CharacterMap3;
 
 void InitSystemFonts(void)
@@ -11,6 +16,12 @@ void InitSystemFonts(void)
     InitFont(&SystemFonts[1], &FontResource3.header, &CharacterMap3);
     InitFont(&SystemFonts[2], &FontResource1.header, &CharacterMap1);
     InitFont(&SystemFonts[3], &FontResource0.header, &CharacterMap0);
+#ifdef FW_EIGHT
+    SystemFonts[FONT_NATIVE] = SystemFonts[0];
+    SystemFonts[FONT_NATIVE_SMALL] = SystemFonts[1];
+    InitFont(&SystemFonts[FONT_IQUE], &FontResourceZh2.header, &CharacterMapZh2);
+    InitFont(&SystemFonts[FONT_IQUE_SMALL], &FontResourceZh3.header, &CharacterMapZh3);
+#endif
     i = 0;
     while (i < sizeof(SystemFonts) / sizeof(SystemFonts[0])) {
         SetFallbackGlyph(&SystemFonts[i], FallbackCharacter[0]);

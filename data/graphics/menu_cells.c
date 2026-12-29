@@ -2,8 +2,13 @@
 
 struct MenuCellsData {
     struct CellResource header;
+#ifdef FW_EIGHT
+    struct CellInfo cells[151];
+    struct CellPart parts[615];
+#else
     struct CellInfo cells[150];
     struct CellPart parts[611];
+#endif
     unsigned char tiles[67840];
 };
 
@@ -49,6 +54,10 @@ const struct MenuCellsData MenuCells = {
         { 32, 36, 596, 2 }, { 32, 36, 598, 2 }, { 32, 36, 600, 2 }, { 32, 36, 602, 2 },
         { 32, 36, 604, 2 }, { 8, 8, 606, 1 }, { 8, 8, 607, 1 }, { 8, 8, 608, 1 },
         { 8, 8, 609, 1 }, { 8, 8, 610, 1 },
+#ifdef FW_EIGHT
+        /* Language cursor for 36-pixel rows. / 适配 36 像素行距的语言页光标。 */
+        { 108, 38, 611, 4 },
+#endif
     },
     {
         PART(OBJ_64x32, 0, 0, FLIP_Y, 2, 0, 8),
@@ -662,6 +671,12 @@ const struct MenuCellsData MenuCells = {
         PART(OBJ_8x8, 0, 0, FLIP_Y, 0, 528, 0),
         PART(OBJ_8x8, 0, 0, FLIP_XY, 0, 528, 0),
         PART(OBJ_8x8, 0, 0, FLIP_NONE, 2, 529, 0),
+#ifdef FW_EIGHT
+        PART(OBJ_16x16,   0,  0, FLIP_NONE, 15, 346, 1),
+        PART(OBJ_16x16,  92,  0, FLIP_X,    15, 346, 1),
+        PART(OBJ_16x16,   0, 22, FLIP_Y,    15, 346, 1),
+        PART(OBJ_16x16,  92, 22, FLIP_XY,   15, 346, 1),
+#endif
     },
     {
 #if FW_REGION == INTL || FW_REGION == IQUE

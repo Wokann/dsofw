@@ -5,6 +5,12 @@
 #include "message_box.h"
 #include "user_settings.h"
 
+#ifdef FW_EIGHT
+    enum { LANGUAGE_OPTION_COUNT = 8 };
+#else
+    enum { LANGUAGE_OPTION_COUNT = LANGUAGE_COUNT };
+#endif
+
 struct LanguagePoint {
     short x, y;
 };
@@ -25,12 +31,12 @@ struct LanguageMenu {
     int frame, row;
     struct LanguagePoint cursor;
     int selected;
-    struct LanguageTile tiles[LANGUAGE_COUNT];
+    struct LanguageTile tiles[LANGUAGE_OPTION_COUNT];
     int waiting, retry;
 };
 
 extern struct LanguageMenu LanguageMenu;
-extern const struct LanguageOption LanguageOptions[LANGUAGE_COUNT];
+extern const struct LanguageOption LanguageOptions[LANGUAGE_OPTION_COUNT];
 
 void HandleLanguageInput(void);
 void DrawLanguageMenu(void);

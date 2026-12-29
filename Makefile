@@ -1,12 +1,13 @@
 # --- Build targets / 构建目标 -------------------------------------------------
 
-FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
+RETAIL_FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
+FIRMWARES := $(RETAIL_FIRMWARES) eight
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
 
 include tools.mk
 
-COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
+COMPARE_TARGETS := $(addprefix compare_,$(RETAIL_FIRMWARES))
 .PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
 ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
 .NOTPARALLEL:
@@ -30,7 +31,7 @@ ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
 
-FIRMWARE ?= v$(or $(VERSION),1)
+FIRMWARE ?= $(if $(VERSION),v$(VERSION),eight)
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
@@ -40,10 +41,11 @@ endif
 
 override BUILD := build/$(FIRMWARE)
 VERSION_DIR := versions/$(FIRMWARE)
-include $(VERSION_DIR)/config.mk
-
 LCF7 := $(VERSION_DIR)/arm7.lcf
 LCF9 := $(VERSION_DIR)/arm9.lcf
+include $(VERSION_DIR)/config.mk
+CONFIG_FILES := $(filter versions/%/config.mk,$(MAKEFILE_LIST))
+
 ifneq ($(words $(wildcard $(LCF7) $(LCF9))),2)
 $(error $(FIRMWARE) requires $(LCF7) and $(LCF9))
 endif
@@ -114,6 +116,9 @@ ARM9_OBJS := $(filter $(addprefix %/,$(ARM9_INPUTS)),$(OBJECTS))
 INCLUDE_DIRS := include src sounds strings $(BUILD)
 VERSION_MACRO := FW_$(FW_REGION)_VERSION
 FW_TARGET := -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
+ifeq ($(FIRMWARE),eight)
+FW_TARGET += -DFW_EIGHT=1
+endif
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
@@ -128,7 +133,7 @@ OBJ_DIRS := $(sort $(patsubst %/,%,$(dir $(OBJECTS))))
 $(sort $(BUILD) $(OBJ_DIRS)):
 	mkdir -p $@
 
-$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk | $(OBJ_DIRS)
+$(OBJECTS): $(MW_FILES) include/config.h Makefile $(CONFIG_FILES) | $(OBJ_DIRS)
 
 # --- CPU and file options / CPU 与文件编译选项 --------------------------------
 
@@ -228,7 +233,9 @@ include assets.mk
 # MWLD uses basenames. Strip directories only from the linker input.
 # MWLD 按文件名索引，源码中的目录仅在传入链接器时去掉。
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
-$(BUILD)/arm%.lcf: $(VERSION_DIR)/arm%.lcf Makefile | $(BUILD)
+$(BUILD)/arm7.lcf: $(LCF7) Makefile
+$(BUILD)/arm9.lcf: $(LCF9) Makefile
+$(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: | $(BUILD)
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
 
 # MWLD appends each output section with >>. Start every link with empty components.
@@ -251,12 +258,16 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 
 # --- Firmware packing / 固件打包 ----------------------------------------------
 
-$(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
+$(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(CONFIG_FILES) | $(SYMBOLS)
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
 		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
 		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
 
 # --- Image checks / 镜像校验 --------------------------------------------------
+
+ifeq ($(FIRMWARE),eight)
+include $(VERSION_DIR)/checks.mk
+endif
 
 ifeq ($(LAYOUT),fixed)
 # CRC differences are advisory. / CRC 不一致仅作提示。

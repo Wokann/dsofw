@@ -25,6 +25,10 @@ void InitLanguageMenu(void)
 
     MIi_CpuClearFast(clear, &LanguageMenu, sizeof(LanguageMenu));
     LanguageMenu.selected = FindLanguageIndex(SYSTEM_LANGUAGE);
+#ifdef FW_EIGHT
+    if (LanguageMenu.selected >= LANGUAGE_OPTION_COUNT)
+        LanguageMenu.selected = FindLanguageIndex(ENGLISH);
+#endif
     for (i = 0; i < 2; i++) {
         LanguageMenu.tiles[i].visible = 1;
         LanguageMenu.tiles[i].y = 48 << 12;
@@ -33,9 +37,14 @@ void InitLanguageMenu(void)
     SetAlphaBlend(SUB_BLEND, 0, 1, 0, 16);
     SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1100;
     context = ResetSubTextContext();
-    for (i = 0; i < LANGUAGE_COUNT; i++) {
+    for (i = 0; i < LANGUAGE_OPTION_COUNT; i++) {
         LanguageMenu.tiles[i].blend = 1;
+#ifdef FW_EIGHT
+        RenderLayoutText(context, &LanguageMenu.tiles[i].label, &TextLayouts.languageMenu,
+                         i, 0xffff, GetMessageInLanguage(LanguageOptions[i].label, FindLanguage(i)), 1, -1);
+#else
         InitMessageBox(context, &LanguageMenu.tiles[i].label, &TextLayouts.languageMenu, LanguageOptions[i].label);
+#endif
     }
     if (GetFrameState()->allowShortcut) {
         HideSecondChoice();
@@ -50,14 +59,14 @@ void InitLanguageMenu(void)
 int FadeInLanguageMenu(void)
 {
     int done = 0;
-    if (LanguageMenu.row < LANGUAGE_COUNT / 2) {
+    if (LanguageMenu.row < LANGUAGE_OPTION_COUNT / 2) {
         if (SlideLanguageRow()) {
             LanguageMenu.frame = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2].blend = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2 + 1].blend = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2].y = 0;
             LanguageMenu.tiles[LanguageMenu.row * 2 + 1].y = 0;
-            if (++LanguageMenu.row != LANGUAGE_COUNT / 2) {
+            if (++LanguageMenu.row != LANGUAGE_OPTION_COUNT / 2) {
                 LanguageMenu.tiles[LanguageMenu.row * 2].visible = 1;
                 LanguageMenu.tiles[LanguageMenu.row * 2 + 1].visible = 1;
                 LanguageMenu.tiles[LanguageMenu.row * 2].y = 48 << 12;
@@ -107,7 +116,7 @@ int FadeOutLanguageMenu(void)
         int i;
         int alpha = ++LanguageMenu.frame * 16 / 15;
         SUB_ALPHA = (16 - alpha) | (alpha << 8);
-        for (i = 0; i < LANGUAGE_COUNT; i++)
+        for (i = 0; i < LANGUAGE_OPTION_COUNT; i++)
         #if FW_REGION == INTL && FW_INTL_VERSION < 3
             LanguageMenu.tiles[i].y += 4 << 12;
         #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR

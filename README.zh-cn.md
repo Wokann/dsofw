@@ -49,8 +49,8 @@ F-Writer 将其刷写为当时的最新固件，目的可能是封锁这些主�
 
 ## 构建
 
-在 [`retail/`](retail/) 目录运行 `make` 可重建全部已收录固件变体；进入某个版本目录后运行
-`make` 则只构建该版本。运行 `make verify-firmware` 可将重建镜像与记录的归一化 CRC32 比较。
+按[安装与构建说明](INSTALL.zh-cn.md)准备工具，在仓库根目录运行 `make` 或 `make eight` 构建八语言固件。
+运行 `make kor_v1` 可构建原版韩版。运行 `make compare_all` 可重建并校验十个原版。
 
 ## 关联项目
 

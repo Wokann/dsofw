@@ -286,6 +286,9 @@ void InitDateMenu(void)
     if (SYSTEM_LANGUAGE == JAPANESE
     #if FW_REGION == IQUE || FW_REGION == KOR
         || SYSTEM_LANGUAGE == REGION_LANGUAGE
+        #ifdef FW_EIGHT
+        || SYSTEM_LANGUAGE == CHINESE
+        #endif
     #endif
     ) {
         DateMenu.fieldX[YEAR] = DateFieldX[0];

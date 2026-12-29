@@ -4,7 +4,7 @@ HOSTCC ?= gcc
 ifneq ($(filter-out sounds,$(or $(MAKECMDGOALS),all)),)
 ASSET_SRC := $(filter data/graphics/% data/fonts/font_% data/sounds/%,$(C_SRC))
 ASSET_DEPS := $(BUILD)/assets.d
-$(ASSET_DEPS): $(ASSET_SRC) $(LCF9) $(VERSION_DIR)/config.mk include/config.h assets.mk Makefile | $(BUILD)
+$(ASSET_DEPS): $(ASSET_SRC) $(LCF9) $(CONFIG_FILES) include/config.h assets.mk Makefile | $(BUILD)
 	$(HOSTCC) -MM -MG $(FW_TARGET) -Iinclude -Isrc -Istrings -Isounds $(ASSET_SRC) > "$@.tmp"
 	sed -E 's@^([^ ]+\.o):@$(BUILD)/\1:@; s@([[:space:]])([^ /]+\.(4bpp|1bpp|pal|tilemap|swar)\.inc)@\1$(BUILD)/\2@g' "$@.tmp" > "$@"
 	$(RM) "$@.tmp"

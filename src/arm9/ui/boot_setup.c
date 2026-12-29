@@ -132,7 +132,7 @@ void InitBootMenu(void)
     InitSpriteList(GetSubSpriteList());
     LoadSpriteResource(GetSubSpriteList(), &MenuCells);
     LoadSpriteResource(GetSubSpriteList(), &MenuOverlayCells);
-    LoadSpriteResource(GetMainSpriteList(), &DownloadCells);
+    LoadSpriteResource(GetMainSpriteList(), GetBootLogoCells());
 
     InitDialogChoices(37, 41, 6);
     ResetDialogPanel();
@@ -206,7 +206,17 @@ void InitBootMenu(void)
             text = &HealthText.german;
             BootMenu.layout = &HealthCells.german;
             break;
-    #if FW_REGION == INTL || FW_REGION == IQUE
+    #ifdef FW_EIGHT
+        case CHINESE:
+            text = &HealthText.chinese;
+            BootMenu.layout = &HealthCells.chinese;
+            break;
+        case KOREAN:
+            text = &HealthText.korean;
+            BootMenu.layout = &HealthCells.korean;
+            break;
+    #endif
+    #if FW_REGION == INTL || FW_REGION == IQUE || defined(FW_EIGHT)
         case ITALIAN:
             text = &HealthText.italian;
     #elif FW_REGION == KOR

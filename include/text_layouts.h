@@ -68,6 +68,17 @@ struct TextLayouts {
     struct {
         char magic[4];
         u16 id, count;
+    #ifdef FW_EIGHT
+        struct TextEntry entries[8];
+        u16 text0[LENGTH(LANGUAGE_ENGLISH)];
+        u16 text1[LENGTH(LANGUAGE_GERMAN)];
+        u16 text2[LENGTH(LANGUAGE_FRENCH)];
+        u16 text3[LENGTH(LANGUAGE_SPANISH)];
+        u16 text4[LENGTH(LANGUAGE_ITALIAN)];
+        u16 text5[LENGTH(LANGUAGE_JAPANESE)];
+        u16 text6[LENGTH(LANGUAGE_CHINESE)];
+        u16 text7[LENGTH(LANGUAGE_KOREAN)];
+    #else
         struct TextEntry entries[6];
         u16 text0[LENGTH(LANGUAGE_ENGLISH)];
         u16 text1[LENGTH(JAPANESE_OR_CHINESE(LANGUAGE_JAPANESE, LANGUAGE_CHINESE))];
@@ -75,6 +86,7 @@ struct TextLayouts {
         u16 text3[LENGTH(LANGUAGE_FRENCH)];
         u16 text4[LENGTH(LANGUAGE_SPANISH)];
         u16 text5[LENGTH(ITALIAN_OR_KOREAN(LANGUAGE_ITALIAN, LANGUAGE_KOREAN))];
+    #endif
     } language;
     struct {
         char magic[4];
@@ -89,6 +101,17 @@ struct TextLayouts {
     struct {
         char magic[4];
         u16 id, count;
+    #ifdef FW_EIGHT
+        struct TextEntry entries[8];
+        u16 text0[LENGTH(SETTINGS_LOST_ENGLISH)];
+        u16 text1[LENGTH(SETTINGS_LOST_GERMAN)];
+        u16 text2[LENGTH(SETTINGS_LOST_FRENCH)];
+        u16 text3[LENGTH(SETTINGS_LOST_SPANISH)];
+        u16 text4[LENGTH(SETTINGS_LOST_ITALIAN)];
+        u16 text5[LENGTH(SETTINGS_LOST_JAPANESE)];
+        u16 text6[LENGTH(SETTINGS_LOST_CHINESE)];
+        u16 text7[LENGTH(SETTINGS_LOST_KOREAN)];
+    #else
         struct TextEntry entries[6];
         u16 text0[LENGTH(SETTINGS_LOST_ENGLISH)];
         u16 text1[LENGTH(SETTINGS_LOST_GERMAN)];
@@ -96,6 +119,7 @@ struct TextLayouts {
         u16 text3[LENGTH(SETTINGS_LOST_FRENCH)];
         u16 text4[LENGTH(SETTINGS_LOST_SPANISH)];
         u16 text5[LENGTH(JAPANESE_OR_CHINESE(SETTINGS_LOST_JAPANESE, SETTINGS_LOST_CHINESE))];
+    #endif
     } settingsLost;
     struct {
         char magic[4];
@@ -151,7 +175,11 @@ struct TextLayouts {
     struct {
         char magic[4];
         u16 id, count;
+#ifdef FW_EIGHT
+        struct TextEntry entries[8];
+#else
         struct TextEntry entries[6];
+#endif
     } languageMenu;
     struct {
         char magic[4];

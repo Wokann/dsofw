@@ -7,6 +7,9 @@ enum ArenaId {
 
 extern u8 P345DecodeWorkspaceEnd[], ItcmRuntimeEnd[], DtcmRuntimeStart[], DtcmRuntimeEnd[];
 extern u8 SystemStackSize[], IrqStackSize[], DtcmStackOffset[];
+#ifdef FW_EIGHT
+extern u8 Arm9ResourceLimit[];
+#endif
 
 int ArenasInitialized;
 
@@ -47,7 +50,12 @@ void InitExtendedArena(void)
 u8 *GetInitialArenaHigh(unsigned id)
 {
     switch (id) {
+#ifdef FW_EIGHT
+    /* BIOS clears the final 32 KiB through its 0x027f8000 mirror. */
+    case MAIN: return Arm9ResourceLimit;
+#else
     case MAIN: return (u8 *)0x023c0000;
+#endif
     case MAIN_EXTENDED: return 0;
     case ITCM: return (u8 *)0x02000000;
     case DTCM: {

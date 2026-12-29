@@ -30,7 +30,7 @@ const struct HealthText HealthText = {
         .text3 = HEALTH_GERMAN_3,
         .text4 = HEALTH_GERMAN_4
     },
-#if FW_REGION == INTL || FW_REGION == IQUE
+#if FW_REGION == INTL || FW_REGION == IQUE || defined(FW_EIGHT)
     .italian = { "JNLL", 15, COUNT(italian), {
         { AXIS(128, 1, 1), AXIS(119, 0, 0), 1, 6, STYLE(1, 0, 5), STRING(italian, text0) },
         { AXIS(129, 1, 1), AXIS(42, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(italian, text1) },
@@ -44,7 +44,8 @@ const struct HealthText HealthText = {
         .text3 = HEALTH_ITALIAN_3,
         .text4 = HEALTH_ITALIAN_4
     },
-#elif FW_REGION == KOR
+#endif
+#if FW_REGION == KOR
     .korean = { "JNLL", 15, COUNT(korean), {
         { AXIS(129, 1, 0), AXIS(42, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(korean, text0) },
         { AXIS(129, 1, 1), AXIS(166, 0, 0), 1, 0, STYLE(0, 0, 8), STRING(korean, text1) },
@@ -112,14 +113,21 @@ const struct HealthText HealthText = {
         .text20 = HEALTH_JAPANESE_20,
         .text21 = HEALTH_JAPANESE_21
     },
-#elif FW_REGION == IQUE
-    .primary = { "JNLL", 32669, COUNT(primary), {
-        { AXIS(130, 1, 1), AXIS(80, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(primary, text0) },
-        { AXIS(129, 1, 1), AXIS(166, 0, 0), 1, 0, STYLE(0, 0, 8), STRING(primary, text1) },
+#endif
+#if FW_REGION == IQUE || defined(FW_EIGHT)
+    #ifdef FW_EIGHT
+        #define CHINESE_LAYOUT chinese
+    #else
+        #define CHINESE_LAYOUT primary
+    #endif
+    .CHINESE_LAYOUT = { "JNLL", 32669, COUNT(CHINESE_LAYOUT), {
+        { AXIS(130, 1, 1), AXIS(80, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(CHINESE_LAYOUT, text0) },
+        { AXIS(129, 1, 1), AXIS(166, 0, 0), 1, 0, STYLE(0, 0, 8), STRING(CHINESE_LAYOUT, text1) },
     },
         .text0 = HEALTH_CHINESE_0,
         .text1 = HEALTH_CHINESE_1,
     },
+    #undef CHINESE_LAYOUT
 #endif
     .spanish = { "JNLL", 15, COUNT(spanish), {
         { AXIS(128, 1, 1), AXIS(119, 0, 0), 1, 6, STYLE(1, 0, 5), STRING(spanish, text0) },

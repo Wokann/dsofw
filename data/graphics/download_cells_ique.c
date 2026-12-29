@@ -1,14 +1,19 @@
+#if FW_REGION == IQUE || defined(FW_EIGHT)
 #include "cell_resources.h"
 
-struct DownloadCellsData {
+struct IQueDownloadCellsData {
     struct CellResource header;
     struct CellInfo cells[11];
     struct CellPart parts[16];
     unsigned char tiles[10368];
 };
 
-const struct DownloadCellsData DownloadCells = {
-    CELL_HEADER(DownloadCellsData),
+#ifdef FW_EIGHT
+const struct IQueDownloadCellsData IQueDownloadCells = {
+#else
+const struct IQueDownloadCellsData DownloadCells = {
+#endif
+    CELL_HEADER(IQueDownloadCellsData),
     /* Width, height, first part, count. / 宽、高、首部件索引和部件数。 */
     {
         { 8, 8, 0, 0 }, { 8, 24, 0, 2 }, { 24, 32, 2, 5 }, { 16, 16, 7, 1 },
@@ -37,3 +42,4 @@ const struct DownloadCellsData DownloadCells = {
 #include "download_cells_ique.4bpp.inc"
     }
 };
+#endif

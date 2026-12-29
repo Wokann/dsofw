@@ -87,6 +87,9 @@ static void DrawCalendar(struct Calendar *calendar)
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
 #if FW_REGION == IQUE || FW_REGION == KOR
+    #ifdef FW_EIGHT
+    case CHINESE:
+    #endif
     case REGION_LANGUAGE:
 #endif
     default:
@@ -97,7 +100,7 @@ static void DrawCalendar(struct Calendar *calendar)
         break;
     case ENGLISH:
     case FRENCH:
-#if FW_REGION == INTL || FW_REGION == IQUE
+#if FW_REGION == INTL || FW_REGION == IQUE || defined(FW_EIGHT)
     case ITALIAN:
 #endif
     case SPANISH:

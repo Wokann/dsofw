@@ -153,12 +153,23 @@ struct ButtonLayouts ButtonLayouts = {
         { AXIS(144, 0, 0), AXIS(48, 0, 0), 96, 31 },
     } },
     .languageMenu = { "JNBL", 0, COUNT(languageMenu), {
+#ifdef FW_EIGHT
+        { AXIS( 15, 0, 0), AXIS( 26, 0, 0), 96, 31 },
+        { AXIS(143, 0, 0), AXIS( 26, 0, 0), 96, 31 },
+        { AXIS( 15, 0, 0), AXIS( 62, 0, 0), 96, 31 },
+        { AXIS(143, 0, 0), AXIS( 62, 0, 0), 96, 31 },
+        { AXIS( 15, 0, 0), AXIS( 98, 0, 0), 96, 31 },
+        { AXIS(143, 0, 0), AXIS( 98, 0, 0), 96, 31 },
+        { AXIS( 15, 0, 0), AXIS(134, 0, 0), 96, 31 },
+        { AXIS(143, 0, 0), AXIS(134, 0, 0), 96, 31 },
+#else
         { AXIS(15, 0, 0), AXIS(128, 0, 0), 96, 31 },
         { AXIS(143, 0, 0), AXIS(128, 0, 0), 96, 31 },
         { AXIS(15, 0, 0), AXIS(32, 0, 0), 96, 31 },
         { AXIS(143, 0, 0), AXIS(32, 0, 0), 96, 31 },
         { AXIS(15, 0, 0), AXIS(80, 0, 0), 96, 31 },
         { AXIS(143, 0, 0), AXIS(80, 0, 0), 96, 31 },
+#endif
     } },
     .nameEditor = { "JNBL", 0, COUNT(nameEditor), {
         { AXIS(15, 0, 0), AXIS(64, 0, 0), 16, 16 },

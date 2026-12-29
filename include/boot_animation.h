@@ -26,6 +26,13 @@ struct BootSequence {
 
 extern const struct BootSequence BootSequence;
 
+#ifdef FW_EIGHT
+extern const struct BootSequence IQueBootSequence;
+const void *GetBootLogoCells(void);
+#else
+#define GetBootLogoCells() (&DownloadCells)
+#endif
+
 enum { POS_X, POS_Y, PALETTE, SCALE, CHANNELS };
 
 struct Keyframe {

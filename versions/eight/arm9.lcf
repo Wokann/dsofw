@@ -1,0 +1,545 @@
+MEMORY
+{
+    header : ORIGIN = 0x00000000 > h.bin
+    rsa    : ORIGIN = 0x00000200 >> rsa.bin
+
+    work   : ORIGIN = 0x02314000 >> p1.bin
+    p1     : ORIGIN = 0x02320000 >> p1.bin
+    itcm   : ORIGIN = 0x01FF8000 >> p1.bin
+    dtcm   : ORIGIN = 0x03000000 >> p1.bin
+
+
+    /* P1 的声音、PXI、触摸和 RTC 状态在 P3 解压后仍然有效。 */
+    p3     : ORIGIN = 0x02362000 >> p3.bin
+    ui     : ORIGIN = 0x02280220 >> p3.bin
+    decode : ORIGIN = 0x02280220 >> p3.bin
+    p5     : ORIGIN = 0x0237E000 >> p5.bin
+}
+
+SECTIONS
+{
+    /* BIOS9 通过 0x027F8000 镜像清零主内存末尾 32 KiB。 */
+    Arm9ResourceLimit = 0x023F8000;
+    .rodata : { src/header.o(.rodata) } > header
+    .rodata : { data/signatures/signature_kor_v1.o(.rodata) } > rsa
+
+    /* P1 - ARM9 */
+    .text :
+    {
+        src/arm9/arm9_boot.o(.text)
+        src/arm9/ui/main.o(.text)
+        src/arm9/ui/boot_menu.o(.text)
+        src/arm9/ui/menu_draw.o(.text)
+        src/arm9/ui/boot_setup.o(.text)
+        src/arm9/ui/menu_focus.o(.text)
+        src/arm9/ui/boot_animation.o(.text)
+        src/arm9/ui/card_buttons.o(.text)
+        src/arm9/ui/menu_panels.o(.text)
+        src/arm9/ui/analog_clock.o(.text)
+        src/arm9/month_view.o(.text)
+        src/arm9/ui/status_bar.o(.text)
+        src/arm9/ui/download_players.o(.text)
+        src/arm9/ui/sound_idle.o(.text)
+        src/arm9/ui/ui_sound.o(.text)
+        src/arm9/ui/sprites.o(.text)
+        src/arm9/ui/sprite_layout.o(.text)
+        src/arm9/ui/sprite_buffers.o(.text)
+        src/arm9/ui/input.o(.text)
+        src/arm9/ui/surface.o(.text)
+        src/arm9/ui/text_render.o(.text)
+        src/arm9/message_box.o(.text)
+        src/arm9/ui/text_context.o(.text)
+        src/arm9/ui/system_fonts.o(.text)
+        src/arm9/ui/messages.o(.text)
+        src/arm9/ui/dialogs.o(.text)
+        src/arm9/ui/ui_flags.o(.text)
+        src/arm9/ui/sub_screen_text.o(.text)
+        src/arm9/ui/boot_keys.o(.text)
+        src/arm9/ui/decimal.o(.text)
+        src/arm9/ui/alarm_ui.o(.text)
+        src/arm9/ui/date_formats.o(.text)
+        src/arm9/profile.o(.text)
+        src/arm9/ui/card_logo.o(.text)
+        src/arm9/ui/lid.o(.text)
+        src/arm9/ui/system_frame.o(.text)
+        src/arm9/ui/month_length.o(.text)
+        src/arm9/bg_extended_tiles.o(.text)
+        src/arm9/bg_extended_maps.o(.text)
+        src/arm9/vram_sub.o(.text)
+        src/arm9/vram_main.o(.text)
+        src/arm9/boot_info.o(.text)
+        src/arm9/transition.o(.text)
+        src/arm9/boot_launch.o(.text)
+        src/arm9/launch.o(.text)
+        src/arm9/slot1.o(.text)
+        src/arm9/handoff.o(.text)
+        src/arm9/flash.o(.text)
+        src/arm9/user_settings.o(.text)
+        src/arm9/slot2_probe.o(.text)
+        src/arm9/logo_decode.o(.text)
+        src/arm9/decompress_fast.o(.text)
+        src/arm9/font_render.o(.text)
+        src/arm9/font_init.o(.text)
+        src/arm9/layout.o(.text)
+        src/arm9/stereo.o(.text)
+        src/arm9/vibration.o(.text)
+        src/arm9/download/download_digest.o(.text)
+        src/arm9/signature_decode.o(.text)
+        src/arm9/bn_power.o(.text)
+        src/arm9/bn_div_words.o(.text)
+        src/arm9/bn_reciprocal.o(.text)
+        src/arm9/bn_context.o(.text)
+        src/arm9/bn_montgomery.o(.text)
+        src/arm9/bn_square.o(.text)
+        src/arm9/bn_mod.o(.text)
+        src/arm9/bn_div.o(.text)
+        src/arm9/bn_multiply.o(.text)
+        src/arm9/bn_sum.o(.text)
+        src/arm9/bn_word.o(.text)
+        src/arm9/bn_shift.o(.text)
+        src/arm9/bn_digits.o(.text)
+        src/arm9/bn_bits.o(.text)
+        src/arm9/bn_memory.o(.text)
+        src/arm9/sha1_final.o(.text)
+        src/arm9/sha1_block.o(.text)
+        src/arm9/sha1.o(.text)
+        src/arm9/signature_memory.o(.text)
+        src/arm9/signature_heap.o(.text)
+        src/arm9/download/download_verify.o(.text)
+        src/arm9/linked_list.o(.text)
+        src/arm9/heap.o(.text)
+        src/arm9/exp_heap.o(.text)
+        src/arm9/frame_controls.o(.text)
+        src/arm9/frame_reset_head.o(.text)
+        src/arm9/frame_heap.o(.text)
+        src/arm9/sound/sound_runtime.o(.text)
+        src/arm9/sound/sound_resources.o(.text)
+        src/arm9/player_manager.o(.text)
+        src/arm9/stereo_capture.o(.text)
+        src/arm9/sound/sound_index.o(.text)
+        src/arm9/sound/sound_heap.o(.text)
+        src/arm9/archive_player.o(.text)
+        src/arm9/sound/sound_fade.o(.text)
+        src/arm9/wait_irq.o(.text)
+        src/arm9/irq.o(.text)
+        src/arm9/lock_id.o(.text)
+        src/arm9/bus_lock.o(.text)
+        src/arm9/thread.o(.text)
+        src/arm9/thread_context.o(.text)
+        src/arm9/console.o(.text)
+        src/arm9/message_queue.o(.text)
+        src/arm9/mutex.o(.text)
+        src/arm9/cache.o(.text)
+        src/arm9/arena.o(.text)
+        src/arm9/context.o(.text)
+        src/arm9/exception.o(.text)
+        src/arm9/tick.o(.text)
+        src/arm9/alarm_irq.o(.text)
+        src/arm9/alarm.o(.text)
+        src/arm9/vcount_alarm.o(.text)
+        src/arm9/irq_mask.o(.text)
+        src/arm9/runtime.o(.text)
+        src/arm9/slot2.o(.text)
+        src/arm9/bios.o(.text)
+        src/arm9/nitro_startup.o(.text)
+        src/arm9/byte_memory.o(.text)
+        src/arm9/utf16.o(.text)
+        src/arm9/division.o(.text)
+        src/arm9/runtime_init.o(.text)
+        lib/NitroSDK/fx/fx_mtx22.o(.text)
+        src/arm9/fixed_math.o(.text)
+        src/arm9/display.o(.text)
+        src/arm9/vram_lcdc.o(.text)
+        src/arm9/vram_enable.o(.text)
+        src/arm9/bg_text_tiles.o(.text)
+        src/arm9/bg_control.o(.text)
+        src/arm9/graphics_load.o(.text)
+        src/arm9/dma.o(.text)
+        lib/NitroSDK/mi/memory.o(.text)
+        src/arm9/sound/sound_requests.o(.text)
+        src/arm9/sound/sound_alarm_slots.o(.text)
+        src/arm9/sound/sound_shared.o(.text)
+        src/arm9/sound/sound_bank.o(.text)
+        src/arm9/pxi_fifo.o(.text)
+        src/arm9/arithmetic_context.o(.text)
+        src/arm9/touch.o(.text)
+        src/arm9/power.o(.text)
+        src/arm9/rtc_wait.o(.text)
+        src/arm9/rtc.o(.text)
+    } > p1
+
+    .rodata :
+    {
+        src/arm9/runtime_init.o(.rodata)
+        src/arm9/ui/main.o(.rodata)
+        src/arm9/ui/menu_draw.o(.rodata)
+        data/boot/boot_menu_data.o(.rodata)
+        src/arm9/ui/menu_focus.o(.rodata)
+        src/arm9/ui/menu_panels.o(.rodata)
+        src/arm9/ui/ui_flags.o(.rodata)
+        data/ui/choice_config.o(.rodata)
+        strings/decimal_digits.o(.rodata)
+        src/arm9/ui/card_logo.o(.rodata)
+        src/arm9/ui/system_frame.o(.rodata)
+        src/arm9/logo_decode.o(.rodata)
+        strings/vib_version.o(.rodata)
+        src/arm9/sha1_final.o(.rodata)
+        src/arm9/bn_tables.o(.rodata)
+        src/arm9/crt_data.o(.rodata)
+        src/arm9/player_manager.o(.rodata)
+        src/arm9/nitro_startup.o(.rodata)
+        . = (. + 31) & ~31;
+    } >> p1
+
+    .data :
+    {
+        src/arm9/ui/analog_clock.o(.data)
+        src/arm9/month_view.o(.data)
+        strings/month_formats.o(.data)
+        src/arm9/ui/status_bar.o(.data)
+        src/arm9/ui/download_players.o(.data)
+        strings/message_tables.o(.data)
+        strings/date_patterns.o(.data)
+        src/arm9/ui/month_length.o(.data)
+        src/arm9/boot_info.o(.data)
+        src/arm9/user_settings.o(.data)
+        . = ALIGN(4);
+        src/arm9/slot2_probe.o(.data)
+        src/arm9/logo_decode.o(.data)
+        src/arm9/bn_tables.o(.data)
+        src/arm9/signature_decode.o(.rodata)
+        src/arm9/irq.o(.data)
+        src/arm9/console.o(.data)
+        src/arm9/display.o(.data)
+        . = ALIGN(32);
+    } >> p1
+
+    .bss :
+    {
+        Arm9BssStart = .;
+        src/arm9/ui/boot_menu.o(.bss)
+        src/arm9/ui/menu_panels.o(.bss)
+        src/arm9/ui/analog_clock.o(.bss)
+        src/arm9/month_view.o(.bss)
+        src/arm9/ui/status_bar.o(.bss)
+        src/arm9/ui/download_players.o(.bss)
+        src/arm9/ui/ui_sound.o(.bss)
+        src/arm9/ui/sprite_buffers.o(.bss)
+        src/arm9/ui/input.o(.bss)
+        src/arm9/ui/surface.o(.bss)
+        src/arm9/ui/text_context.o(.bss)
+        src/arm9/ui/system_fonts.o(.bss)
+        src/arm9/ui/messages.o(.bss)
+        src/arm9/ui/dialogs.o(.bss)
+        src/arm9/ui/ui_flags.o(.bss)
+        src/arm9/ui/sub_screen_text.o(.bss)
+        src/arm9/ui/boot_keys.o(.bss)
+        src/arm9/profile.o(.bss)
+        src/arm9/ui/card_logo.o(.bss)
+        src/arm9/ui/lid.o(.bss)
+        src/arm9/ui/system_frame.o(.bss)
+        src/arm9/boot_info.o(.bss)
+        src/arm9/slot1.o(.bss)
+        src/arm9/flash.o(.bss)
+        src/arm9/user_settings.o(.bss)
+        src/arm9/settings_buffer.o(.bss)
+        src/arm9/slot2_probe.o(.bss)
+        src/arm9/stereo.o(.bss)
+        src/arm9/heap.o(.bss)
+        src/arm9/sound/sound_runtime.o(.bss)
+        src/arm9/sound/sound_resources.o(.bss)
+        src/arm9/player_manager.o(.bss)
+        src/arm9/stereo_capture.o(.bss)
+        src/arm9/sound/sound_index.o(.bss)
+        src/arm9/irq.o(.bss)
+        src/arm9/bus_lock.o(.bss)
+        src/arm9/thread.o(.bss)
+        src/arm9/arena.o(.bss)
+        src/arm9/exception.o(.bss)
+        src/arm9/tick.o(.bss)
+        src/arm9/alarm.o(.bss)
+        src/arm9/vcount_alarm.o(.bss)
+        src/arm9/slot2.o(.bss)
+        src/arm9/runtime_init.o(.bss)
+        src/arm9/display.o(.bss)
+        src/arm9/sound/sound_requests.o(.bss)
+        src/arm9/sound/sound_alarm_slots.o(.bss)
+        src/arm9/sound/sound_shared.o(.bss)
+        src/arm9/pxi_fifo.o(.bss)
+        src/arm9/touch.o(.bss)
+        src/arm9/power.o(.bss)
+        src/arm9/rtc.o(.bss)
+        Arm9ResidentEnd = .;
+    } >> p1
+
+    .itcm :
+    {
+        ItcmRuntimeStart = .;
+        src/arm9/slot2_device.o(.rodata)
+        src/arm9/slot2_device.o(.text)
+        src/arm9/irq_dispatch.o(.text)
+        src/arm9/dma_channel.o(.text)
+        . = ALIGN(32);
+        ItcmRuntimeEnd = .;
+    } > itcm
+    ItcmInitSize = SIZEOF(.itcm);
+    .dtcm :
+    {
+        DtcmRuntimeStart = .;
+        src/arm9/tcm.o(.data)
+        DtcmRuntimeEnd = .;
+    } > dtcm
+    DtcmInitSize = SIZEOF(.dtcm);
+    .copy9 : { src/arm9/tcm.o(.rodata) } >> dtcm
+    .rodata : { src/arm9/arm9_footer.o(.rodata) } >> dtcm
+
+    Arm9CrtOffset = Arm9CrtDataInitTable - Arm9ResetBootstrap;
+    Arm9CopyTable = Arm9BssStart + SIZEOF(.itcm) + SIZEOF(.dtcm);
+    Arm9CopyTableEnd = Arm9CopyTable + SIZEOF(.copy9);
+
+    /* P3 - ARM9 user interface */
+    .text :
+    {
+        UiImageStart = .;
+        src/arm9/ui/settings_ui.o(.text)
+        src/arm9/ui/settings_menu.o(.text)
+        src/arm9/ui/expand_icons.o(.text)
+        src/arm9/ui/settings_navigation.o(.text)
+        src/arm9/ui/gba_screen.o(.text)
+        src/arm9/ui/language_menu.o(.text)
+        src/arm9/ui/language_input.o(.text)
+        src/arm9/ui/language_tiles.o(.text)
+        src/arm9/ui/theme_menu.o(.text)
+        src/arm9/ui/calibration.o(.text)
+        src/arm9/ui/setup_dialogs.o(.text)
+        src/arm9/ui/name_editor.o(.text)
+        src/arm9/ui/message_editor.o(.text)
+        src/arm9/ui/profile_input.o(.text)
+        src/arm9/ui/alarm_editor.o(.text)
+        src/arm9/ui/time_editor.o(.text)
+        src/arm9/ui/date_editor.o(.text)
+        src/arm9/ui/birthday.o(.text)
+        src/arm9/ui/boot_mode.o(.text)
+        src/arm9/ui/editor_slide.o(.text)
+        src/arm9/ui_action.o(.text)
+        src/arm9/ui/setup_intro.o(.text)
+        src/arm9/ui/setup_steps.o(.text)
+        src/arm9/ui/chat_effects.o(.text)
+        src/arm9/ui/ui_heap.o(.text)
+        src/arm9/ui/keyboard.o(.text)
+        src/arm9/ui/kana.o(.text)
+        src/arm9/ui/keyboard_edit.o(.text)
+        src/arm9/keyboard_palette.o(.text)
+        src/arm9/ui/keyboard_ui.o(.text)
+        src/arm9/ui/room_blend.o(.text)
+        src/arm9/ui/room_list.o(.text)
+        src/arm9/ui/chat_keys.o(.text)
+        src/arm9/ui/chat_canvas.o(.text)
+        src/arm9/ui/pictochat.o(.text)
+        src/arm9/ui/chat_history.o(.text)
+        src/arm9/ui/chat_names.o(.text)
+        src/arm9/ui/chat_members.o(.text)
+        src/arm9/ui/chat_sound.o(.text)
+        src/arm9/ui/chat_overlay.o(.text)
+        src/arm9/ui/chat_editor.o(.text)
+        src/arm9/ui/chat_peers.o(.text)
+        src/arm9/ui/download_screen.o(.text)
+        src/arm9/ui/download_events.o(.text)
+        src/arm9/ui/download_list.o(.text)
+        src/arm9/ui/download_dialog.o(.text)
+        src/arm9/pictochat/room_wireless.o(.text)
+        src/arm9/pictochat/room_scan.o(.text)
+        src/arm9/pictochat/room_connection.o(.text)
+        src/arm9/pictochat/room_records.o(.text)
+        src/arm9/pictochat/room_queue.o(.text)
+        src/arm9/pictochat/room_transfer.o(.text)
+        src/arm9/pictochat/room_packets.o(.text)
+        src/arm9/download/download_launch.o(.text)
+        src/arm9/calendar.o(.text)
+        src/arm9/clock.o(.text)
+        src/arm9/radio_pxi.o(.text)
+        src/arm9/radio.o(.text)
+        src/arm9/download/download_transfer.o(.text)
+        src/arm9/download/download_blocks.o(.text)
+        src/arm9/download/download_scan.o(.text)
+        src/arm9/download/download_session.o(.text)
+    } > p3
+
+    .rodata :
+    {
+        src/arm9/ui/settings_ui.o(.rodata)
+        src/arm9/ui/settings_menu.o(.rodata)
+        src/arm9/ui/gba_screen.o(.rodata)
+        src/arm9/ui/language_tiles.o(.rodata)
+        src/arm9/ui/theme_menu.o(.rodata)
+        src/arm9/ui/calibration.o(.rodata)
+        src/arm9/ui/alarm_editor.o(.rodata)
+        src/arm9/ui/time_editor.o(.rodata)
+        src/arm9/ui/date_editor.o(.rodata)
+        src/arm9/ui/birthday.o(.rodata)
+        src/arm9/ui/boot_mode.o(.rodata)
+        src/arm9/ui/setup_intro.o(.rodata)
+        src/arm9/ui/download_list.o(.rodata)
+        src/arm9/ui/download_dialog.o(.rodata)
+        src/arm9/download/download_blocks.o(.rodata)
+        src/arm9/download/download_session.o(.rodata)
+        . = (. + 31) & ~31;
+    } >> p3
+
+    .data :
+    {
+        src/arm9/ui/name_editor.o(.data)
+        src/arm9/ui/message_editor.o(.data)
+        src/arm9/ui/setup_steps.o(.data)
+        src/arm9/ui/chat_effects.o(.data)
+        src/arm9/ui/keyboard.o(.data)
+        src/arm9/ui/keyboard_edit.o(.data)
+        data/keyboard/keyboard_pages.o(.data)
+        strings/kana_forms.o(.data)
+        data/ui/room_labels.o(.data)
+        strings/player_count.o(.data)
+        data/ui/page_icons.o(.data)
+        src/arm9/ui/chat_editor.o(.data)
+        src/arm9/ui/chat_overlay.o(.data)
+        strings/player_count.o(.rodata)
+        src/arm9/download/download_session.o(.data)
+        strings/multiboot.o(.data)
+    } >> p3
+
+    .bss :
+    {
+        UiBootZeroStart = .;
+        src/arm9/ui/settings_ui.o(.bss)
+        src/arm9/ui/settings_menu.o(.bss)
+        src/arm9/ui/gba_screen.o(.bss)
+        src/arm9/ui/language_menu.o(.bss)
+        src/arm9/ui/theme_menu.o(.bss)
+        src/arm9/ui/calibration.o(.bss)
+        src/arm9/ui/setup_dialogs.o(.bss)
+        src/arm9/ui/name_editor.o(.bss)
+        src/arm9/ui/message_editor.o(.bss)
+        src/arm9/ui/profile_input.o(.bss)
+        src/arm9/ui/alarm_editor.o(.bss)
+        src/arm9/ui/time_editor.o(.bss)
+        src/arm9/ui/date_editor.o(.bss)
+        src/arm9/ui/birthday.o(.bss)
+        src/arm9/ui/boot_mode.o(.bss)
+        src/arm9/ui/setup_intro.o(.bss)
+        src/arm9/ui/setup_steps.o(.bss)
+        src/arm9/ui/chat_effects.o(.bss)
+        src/arm9/ui/ui_heap.o(.bss)
+        src/arm9/ui/keyboard_ui.o(.bss)
+        src/arm9/ui/room_blend.o(.bss)
+        src/arm9/ui/room_list.o(.bss)
+        src/arm9/ui/chat_keys.o(.bss)
+        src/arm9/ui/chat_canvas.o(.bss)
+        src/arm9/ui/pictochat.o(.bss)
+        src/arm9/ui/chat_history.o(.bss)
+        src/arm9/ui/chat_names.o(.bss)
+        src/arm9/ui/chat_members.o(.bss)
+        src/arm9/ui/chat_sound.o(.bss)
+        src/arm9/ui/chat_editor.o(.bss)
+        src/arm9/ui/chat_overlay.o(.bss)
+        src/arm9/ui/chat_peers.o(.bss)
+        src/arm9/ui/download_screen.o(.bss)
+        src/arm9/ui/download_events.o(.bss)
+        src/arm9/ui/download_dialog.o(.bss)
+        src/arm9/pictochat/room_wireless_state.o(.bss)
+        src/arm9/pictochat/room_scan_state.o(.bss)
+        src/arm9/pictochat/room_host_state.o(.bss)
+        src/arm9/pictochat/room_packets_state.o(.bss)
+        src/arm9/radio_pxi.o(.bss)
+        src/arm9/radio.o(.bss)
+        src/arm9/download/download_scan.o(.bss)
+        src/arm9/download/download_transfer.o(.bss)
+        src/arm9/download/download_session.o(.bss)
+        UiBootZeroBytes = . - UiBootZeroStart;
+    } > ui
+
+    /* P5 - shared resources */
+    .rodata :
+    {
+        data/ui/buttons.o(.data)
+        data/graphics/cell_layouts.o(.rodata)
+        data/graphics/health_cells.o(.rodata)
+        data/ui/text_layouts.o(.rodata)
+        data/ui/health_text.o(.rodata)
+        data/fonts/font_map_ko_00.o(.rodata)
+        data/fonts/font_map_01.o(.rodata)
+        data/fonts/font_map_ko_02.o(.rodata)
+        data/fonts/font_map_zh_02.o(.rodata)
+        data/fonts/font_map_ko_03.o(.rodata)
+        data/fonts/font_map_zh_03.o(.rodata)
+        data/fonts/font_ko_00.o(.rodata)
+        data/fonts/font_01.o(.rodata)
+        data/fonts/font_ko_02.o(.rodata)
+        data/fonts/font_zh_02.o(.rodata)
+        data/fonts/font_ko_03.o(.rodata)
+        data/fonts/font_zh_03.o(.rodata)
+        strings/keyboard_chars.o(.rodata)
+        data/sounds/sound_archive.o(.data)
+        data/boot/boot_sequence.o(.rodata)
+        data/boot/boot_sequence_ique.o(.rodata)
+        data/graphics/background_tiles.o(.rodata)
+        BgTiles0_End = .;
+        data/graphics/panel_tiles.o(.rodata)
+        BgTiles2_End = .;
+        data/graphics/menu_background_maps.o(.rodata)
+        BgMap0_End = .;
+        data/graphics/menu_background_maps.o(.data)
+        BgMap1_End = .;
+        data/graphics/background_maps.o(.rodata)
+        data/graphics/chat_maps.o(.rodata)
+        BgMap5_End = .;
+        data/graphics/panel_map.o(.rodata)
+        BgMap6_End = .;
+        data/graphics/menu_map.o(.rodata)
+        data/graphics/history_map.o(.rodata)
+        data/graphics/background_palettes.o(.rodata)
+        Palette1_End = .;
+        data/graphics/theme_palettes.o(.rodata)
+        Palette2_End = .;
+        data/graphics/keyboard_palettes.o(.rodata)
+        data/graphics/ui_palettes.o(.rodata)
+        Palette5_End = .;
+        data/graphics/sprite_palettes.o(.rodata)
+        Palette7_End = .;
+        data/graphics/object_palette.o(.rodata)
+        Palette8_End = .;
+        data/keyboard/keys_ascii.o(.rodata)
+        AsciiKeys_End = .;
+        data/keyboard/keys_kana.o(.rodata)
+        KanaKeys_End = .;
+        data/keyboard/keys_symbol.o(.rodata)
+        SymbolKeys_End = .;
+        data/graphics/chat_cells.o(.rodata)
+        data/graphics/menu_cells.o(.rodata)
+        data/graphics/menu_overlay.o(.rodata)
+        data/graphics/download_cells.o(.rodata)
+        data/graphics/download_cells_ique.o(.rodata)
+        strings/messages/messages_ja.o(.rodata)
+        strings/messages/messages_en.o(.rodata)
+        strings/messages/messages_fr.o(.rodata)
+        strings/messages/messages_de.o(.rodata)
+        strings/messages/messages_ko.o(.rodata)
+        strings/messages/messages_es.o(.rodata)
+        strings/messages/messages_it.o(.rodata)
+        strings/messages/messages_zh.o(.rodata)
+        . = ALIGN(32);
+        P345DecodeWorkspaceEnd = .;
+    } > p5
+
+    .bss :
+    {
+        src/arm9/decode_workspace.o(.bss)
+    } > decode
+
+    /* 单独清零的工作区位于 P4 与 P1 之间，不占用固件镜像字节。 */
+    .bss :
+    {
+        Arm9WorkStart = .;
+        src/arm9/signature_heap.o(.bss)
+        Arm9WorkBytes = . - Arm9WorkStart;
+    } > work
+
+}
