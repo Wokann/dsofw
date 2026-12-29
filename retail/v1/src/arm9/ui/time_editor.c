@@ -192,6 +192,12 @@ void InitTimeMenu(void)
 
     MIi_CpuClearFast(clear, &TimeMenu, sizeof(TimeMenu));
     ReadCurrentTime(&TimeMenu.time);
+#if FW_REGION == IQUE || FW_REGION == KOR
+    if (!IsValidRtcTime(&TimeMenu.time)) {
+        TimeMenu.time.hour = 0;
+        TimeMenu.time.minute = 0;
+    }
+#endif
     TimeMenu.time.second = 0;
     TimeMenu.palette[0] = 2;
     TimeMenu.palette[1] = 2;

@@ -3,7 +3,11 @@
 
 #include "types.h"
 
-enum { BANNER_LANGUAGES = 6 };
+#if FW_REGION == INTL
+    enum { BANNER_LANGUAGES = 6 };
+#elif FW_REGION == IQUE
+    enum { BANNER_LANGUAGES = 7 };
+#endif
 
 struct BannerContent {
     u8 tiles[512];

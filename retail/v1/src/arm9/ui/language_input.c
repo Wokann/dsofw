@@ -49,7 +49,16 @@ void HandleLanguageInput(void)
         int language = FindLanguage(LanguageMenu.selected);
         BOOT_SHARED->settingsInvalid = 0;
 
+    #if FW_REGION == INTL
         USER_SETTINGS->language = language;
+    #elif FW_REGION == IQUE
+        ExtendedLanguage.language = language;
+        ExtendedLanguage.supported = SUPPORTED_LANGUAGES;
+        if (language == CHINESE)
+            USER_SETTINGS->language = ENGLISH;
+        else
+            USER_SETTINGS->language = language;
+    #endif
 
         SaveUserSettings(USER_SETTINGS);
         SetMessageLanguage(language);

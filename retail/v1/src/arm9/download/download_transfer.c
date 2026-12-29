@@ -436,7 +436,11 @@ u16 FindMissingBlock(void)
 void ClearDownloadMemory(void)
 {
     volatile u32 zero1 = 0;
+#if FW_REGION == INTL
     MIi_CpuClearFast(zero1, DOWNLOAD_AREA, 0x2c0000);
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    MIi_CpuClearFast(zero1, DOWNLOAD_AREA, 0x280000);
+#endif
     volatile u32 zero2 = 0;
     MIi_CpuClearFast(zero2, STAGING_AREA, 0x40000);
     volatile u16 zero3 = 0;

@@ -645,14 +645,22 @@ void ApplyDownloadState(struct DownloadUi *ui)
         ui->state = WAIT_FOR_REPLY;
         break;
     case WAIT_FOR_DATA:
+    #if FW_REGION == INTL
         if (!ReadDownloadDigest(DownloadDigest, &DownloadReply))
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        if (!ReadDownloadDigest(DownloadDigest, &DownloadReply, VERIFY_DOWNLOAD))
+    #endif
             ui->ready = 0;
         PopDownloadEvent();
         AcceptDownloadReply();
         ui->state = WAIT_FOR_DATA;
         break;
     case BEGIN:
+    #if FW_REGION == INTL
         if (ui->ready && !CheckDownloadDigest(DownloadDigest, &DownloadReply))
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        if (ui->ready && !CheckDownloadDigest(DownloadDigest, &DownloadReply, VERIFY_DOWNLOAD))
+    #endif
             ui->ready = 0;
         PopDownloadEvent();
         ui->state = BEGIN;

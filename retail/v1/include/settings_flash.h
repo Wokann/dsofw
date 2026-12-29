@@ -8,7 +8,12 @@ struct SettingsRecord {
     struct UserSettings settings;
     u16 sequence;
     u16 crc;
+#if FW_REGION == INTL
     u8 unused[12];
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    struct LanguageSettings extended;
+    u16 extendedCrc;
+#endif
 };
 
 extern struct SettingsRecord SettingsBuffer[2];

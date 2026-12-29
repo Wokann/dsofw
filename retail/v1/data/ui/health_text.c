@@ -44,6 +44,7 @@ const struct HealthText HealthText = {
         .text4 = HEALTH_ITALIAN_4
     },
 
+#if FW_REGION == INTL || FW_REGION == KOR
     .primary = { "JNLL", 30347, COUNT(primary), {
         { AXIS(67, 0, 1), AXIS(16, 0, 0), 1, 0, STYLE(3, 0, 5), STRING(primary, text0) },
         { AXIS(130, 1, 0), AXIS(49, 0, 0), 1, 10, STYLE(0, 0, 5), STRING(primary, text1) },
@@ -91,6 +92,15 @@ const struct HealthText HealthText = {
         .text20 = HEALTH_JAPANESE_20,
         .text21 = HEALTH_JAPANESE_21
     },
+#elif FW_REGION == IQUE
+    .primary = { "JNLL", 32669, COUNT(primary), {
+        { AXIS(130, 1, 1), AXIS(80, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(primary, text0) },
+        { AXIS(129, 1, 1), AXIS(166, 0, 0), 1, 0, STYLE(0, 0, 8), STRING(primary, text1) },
+    },
+        .text0 = HEALTH_CHINESE_0,
+        .text1 = HEALTH_CHINESE_1,
+    },
+#endif
     .spanish = { "JNLL", 15, COUNT(spanish), {
         { AXIS(128, 1, 1), AXIS(119, 0, 0), 1, 6, STYLE(1, 0, 5), STRING(spanish, text0) },
         { AXIS(129, 1, 1), AXIS(42, 0, 0), 1, 6, STYLE(0, 0, 5), STRING(spanish, text1) },

@@ -17,6 +17,15 @@
     #else
         #error Unsupported international firmware version
     #endif
+#elif FW_REGION == IQUE
+    #if defined(FW_INTL_VERSION) || defined(FW_KOR_VERSION)
+        #error Version macro does not match the firmware region
+    #endif
+    #if FW_IQUE_VERSION == 1
+        #define NTR 1
+    #else
+        #error Unsupported iQue firmware version
+    #endif
 #else
     #error Unsupported firmware region
 #endif

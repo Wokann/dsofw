@@ -171,6 +171,14 @@ void CopyMenuCardTitle(u16 *dst)
     const struct BannerContent *content = &BootMenu.banner.content;
     int count = BANNER_LANGUAGES;
 
+#if FW_REGION == IQUE
+    if (BootMenu.banner.version < 2) {
+        if (language > SPANISH)
+            language = ENGLISH;
+        count = 6;
+    }
+#endif
+
     /* Search only when the selected language has no title.
      * 仅在所选语言的标题为空时，才按顺序查找其他语言。 */
     if (!content->titles[language][0]) {
@@ -179,6 +187,10 @@ void CopyMenuCardTitle(u16 *dst)
             order = JapaneseFallback;
         else if (language == ENGLISH)
             order = EnglishFallback;
+    #if FW_REGION == IQUE
+        else if (language == CHINESE)
+            order = ChineseFallback;
+    #endif
         else
             order = OtherFallback;
         for (i = 0; i < count; i++) {

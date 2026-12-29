@@ -1,8 +1,14 @@
 #include "text_layouts.h"
 
-#define FONT_Y(y) (y)
-#define SETTINGS_X 129
-#define NETWORK_LAYOUT_ID 63456
+#if FW_REGION == INTL
+    #define FONT_Y(y) (y)
+    #define SETTINGS_X 129
+    #define NETWORK_LAYOUT_ID 63456
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    #define FONT_Y(y) ((y) + 1)
+    #define SETTINGS_X 128
+    #define NETWORK_LAYOUT_ID 63568
+#endif
 
 #define COUNT(name) (sizeof(TextLayouts.name.entries) / sizeof(struct TextEntry))
 #define STRING(name, field) (OFFSET(TextLayouts, name.field) - OFFSET(TextLayouts, name))

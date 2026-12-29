@@ -219,6 +219,12 @@ static int EditDate(struct TouchButtons *buttons)
         struct Time time;
 
         ReadCurrentTime(&time);
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        if (!IsValidRtcTime(&time)) {
+            time.hour = 0;
+            time.minute = 0;
+        }
+    #endif
         time.second = 0;
         /* The RTC counts from 2000. Keep the four-digit year for the saved dialog.
          * RTC 年份从 2000 起算，确认框显示期间仍需绘制四位年份。 */
@@ -264,12 +270,23 @@ void InitDateMenu(void)
 
     ReadCurrentDate(&date);
 
+#if FW_REGION == IQUE || FW_REGION == KOR
+    if (!IsValidRtcDate(&date)) {
+        date.year = 0;
+        date.month = 1;
+        date.day = 1;
+    }
+#endif
+
     clear = 0;
     MIi_CpuClearFast(clear, &DateMenu, sizeof(DateMenu));
     DateMenu.date = date;
     DateMenu.date.year += 2000;
 
     if (SYSTEM_LANGUAGE == JAPANESE
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        || SYSTEM_LANGUAGE == REGION_LANGUAGE
+    #endif
     ) {
         DateMenu.fieldX[YEAR] = DateFieldX[0];
         DateMenu.fieldX[MONTH] = DateFieldX[1];

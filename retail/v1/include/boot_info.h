@@ -25,7 +25,11 @@ struct BootScratch {
 struct LaunchWork {
     const struct UiEntrypoints *entries;
 
+#if FW_REGION == INTL
     u8 reserved[0x14];
+#elif FW_REGION == IQUE
+    u8 reserved[0xc];
+#endif
 
     struct GbaHeader gba;
 };

@@ -11,7 +11,11 @@
 #define LANGUAGE_NAME_KOREAN   "한국어"
 
 /* Language pairs that share a slot. / 共用同一位置的语言。 */
-#define JAPANESE_OR_CHINESE(ja, zh) ja
+#if FW_REGION == INTL || FW_REGION == KOR
+    #define JAPANESE_OR_CHINESE(ja, zh) ja
+#elif FW_REGION == IQUE
+    #define JAPANESE_OR_CHINESE(ja, zh) zh
+#endif
 
 #define ITALIAN_OR_KOREAN(it, ko) it
 

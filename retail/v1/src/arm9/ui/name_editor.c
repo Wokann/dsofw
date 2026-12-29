@@ -67,6 +67,9 @@ int UpdateNameEditor(void)
 
         USER_SETTINGS->profile.name.length = GetProfileInputLength();
         SaveUserSettings(USER_SETTINGS);
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        GetFrameState()->namePreviewDrawn = 0;
+    #endif
         if (GetFrameState()->allowShortcut)
             StartStepAnimationBefore(STEP_DATE);
         if (GetFrameState()->allowShortcut)

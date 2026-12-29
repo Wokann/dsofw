@@ -317,7 +317,14 @@ static void UpdatePreviews(void)
         if (PreviewReady(&Previews[i])) {
             switch (i + STEP_NAME) {
             case STEP_NAME:
+            #if FW_REGION == INTL
                 DrawMessageText(&Previews[i].label, CopyUserName());
+            #elif FW_REGION == IQUE || FW_REGION == KOR
+                if (GetFrameState()->namePreviewDrawn)
+                    break;
+                DrawMessageText(&Previews[i].label, CopyUserName());
+                GetFrameState()->namePreviewDrawn = 1;
+            #endif
 
                 break;
             case STEP_DATE:

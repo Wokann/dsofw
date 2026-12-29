@@ -48,12 +48,22 @@ struct ChatPacket {
     };
 };
 
-int JoinStatus;
-volatile int ChatReceivedBytes;
-struct ChatAddress RoomAddresses[PEER_LIMIT];
-struct ChatPeer ChatPeers[PEER_LIMIT];
-u32 ChatSendBuffer[BUFFER_BYTES / sizeof(u32)];
-struct ChatPacket ChatReceiveBuffer[1];
+#if FW_REGION == INTL
+    int JoinStatus;
+    volatile int ChatReceivedBytes;
+    struct ChatAddress RoomAddresses[PEER_LIMIT];
+    struct ChatPeer ChatPeers[PEER_LIMIT];
+    u32 ChatSendBuffer[BUFFER_BYTES / sizeof(u32)];
+    struct ChatPacket ChatReceiveBuffer[1];
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    struct ChatPacket *ChatReceiveBuffer;
+    u32 *ChatSendBuffer;
+    struct ChatPeer *ChatPeers;
+    struct ChatAddress *RoomAddresses;
+    volatile int ChatReceivedBytes;
+    int JoinStatus;
+    void CleanEntireDataCacheByIndex(void);
+#endif
 
 u32 Arm9DisableIrqReturnPriorMask(void);
 u32 Arm9RestoreIrqMask(u32 mask);
@@ -130,8 +140,26 @@ void FormatChatText(u16 *out, unsigned room, const u16 *name, int message)
     }
 }
 
+#if FW_REGION == IQUE || FW_REGION == KOR
+static inline void ClearRoomAddresses(void)
+{
+    volatile u32 zero = 0;
+    MIi_CpuClearFast(zero, RoomAddresses, PEER_LIMIT * sizeof(*RoomAddresses));
+}
+#endif
+
 void InitChatNetwork(void)
 {
+#if FW_REGION == IQUE || FW_REGION == KOR
+    ChatPeers = AllocAlignedUiMemory(PEER_LIMIT * sizeof(*ChatPeers), 4);
+    ChatSendBuffer = AllocAlignedUiMemory(BUFFER_BYTES, 4);
+    ChatReceiveBuffer = AllocAlignedUiMemory(sizeof(*ChatReceiveBuffer), 4);
+    RoomAddresses = AllocAlignedUiMemory(PEER_LIMIT * sizeof(*RoomAddresses), 4);
+    ClearPacket((struct ChatPacket *)ChatSendBuffer);
+    ClearPacket(ChatReceiveBuffer);
+    ClearRoomAddresses();
+    CleanEntireDataCacheByIndex();
+#endif
 
     InitRoomWireless(2, AllocAlignedUiMemory, FreeUiMemory);
     SetRoomReceiveHandler(ReceiveChatPacket);

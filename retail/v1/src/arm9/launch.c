@@ -96,7 +96,11 @@ void ConstrainNdsHeaderImageLoadRanges(void)
                     ARM7_IMAGE->length -= end - UI_RAM;
             }
         }
+    #if FW_REGION == INTL
         ClipMemoryRangeToBounds(ARM9_IMAGE, MAIN_RAM, STAGING);
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        ClipMemoryRangeToBounds(ARM9_IMAGE, MAIN_RAM, 0x02280000);
+    #endif
     }
 }
 
@@ -199,6 +203,9 @@ int UpdateBootState(void)
 
     case LOAD_UI:
         if (BOOT_FLAGS & BOOT_UI_STAGED) {
+        #if FW_REGION == IQUE || FW_REGION == KOR
+            VerifyStagedFirmware();
+        #endif
             DecompressAndCheckP3P4();
             Arm9OrSharedEventFlags(BOOT_UI_READY);
             ClearMemory((void *)MAIN_RAM, UI_RAM - MAIN_RAM);

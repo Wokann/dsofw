@@ -16,6 +16,9 @@ struct FrameState {
             unsigned long allowShortcut : 1;
             unsigned long backlightEnabled : 1;
             unsigned long backlightOn : 1;
+        #if FW_REGION == IQUE || FW_REGION == KOR
+            unsigned long namePreviewDrawn : 1;
+        #endif
         };
     };
     unsigned long frame;

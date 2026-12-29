@@ -71,6 +71,14 @@ void LoadBootSettings(void)
         USER_SETTINGS->profile.birthday.month = 1;
         USER_SETTINGS->profile.birthday.day = 1;
 
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        u32 clearLanguage = 0;
+        Arm9SwiCpuFastSet(&clearLanguage, &ExtendedLanguage,
+                          (1UL << 24) | (sizeof(ExtendedLanguage) / 4));
+        ExtendedLanguage.version = 1;
+        ExtendedLanguage.language = ENGLISH;
+        ExtendedLanguage.supported = SUPPORTED_LANGUAGES;
+    #endif
     }
     /* Bit 0 requests clearing the saved RTC offset. / 位 0 置位时清除 RTC 偏移。 */
 #if FW_REGION == INTL && FW_INTL_VERSION < 4
@@ -136,7 +144,16 @@ void CacheCardBanner(void)
         FreeLockId(id);
     }
     /* A zero ID skips the read but still tests the cache. / 锁 ID 为零时仍校验缓存。 */
+    #if FW_REGION == INTL
     if (banner->crc != Arm9SwiGetCrc16(0xffff, &banner->content, sizeof(banner->content))) {
+    #elif FW_REGION == IQUE
+    u16 crc = banner->crc;
+    if (crc != Arm9SwiGetCrc16(0xffff, &banner->content, sizeof(banner->content) - sizeof(banner->content.titles[CHINESE]))) {
+        BannerAvailable = 0;
+        return;
+    }
+    if (banner->version >= 2 && banner->chineseCrc != Arm9SwiGetCrc16(crc, banner->content.titles[CHINESE], sizeof(banner->content.titles[CHINESE]))) {
+    #endif
         BannerAvailable = 0;
         return;
     }
@@ -285,3 +302,25 @@ void DecompressAndCheckP3P4(void)
     else
         Arm9OrSharedEventFlags(BOOT_UI_READY | BOOT_UI_CRC_ERROR);
 }
+
+#if FW_REGION == IQUE || FW_REGION == KOR
+void ReadFirmwareRange(u32 offset, void *out, u32 size);
+
+/* Authenticate both staged streams before decompression.
+ * 解压前校验两个暂存流的签名。 */
+void VerifyStagedFirmware(void)
+{
+    struct FileDescription file;
+    u8 digest[DIGEST_SIZE];
+
+    ReadFirmwareRange(0x200, (u8 *)&file.proof + sizeof(file.proof.reserved), sizeof(file.proof.signature));
+    file.segment[0].bufferAddress = 0;
+    file.segment[1].bufferAddress = (u32)STAGING;
+    file.segment[2].bufferAddress = (u32)BOOT_SHARED->arm7Staging;
+    file.segment[1].size = (u32)BOOT_SHARED->arm7Staging - (u32)STAGING;
+    file.segment[2].size = BOOT_SHARED->stagedBytes;
+    if (!ReadDownloadDigest(digest, &file, VERIFY_FIRMWARE) ||
+        !CheckDownloadDigest(digest, &file, VERIFY_FIRMWARE))
+        for (;;) {}
+}
+#endif

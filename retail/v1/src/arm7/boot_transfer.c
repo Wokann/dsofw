@@ -149,6 +149,9 @@ void LoadFirmwareHeaderAndSettingsOffset(void)
     SubmitTransferRequest(0, &Transfer, sizeof(Transfer.header) + sizeof(u32), sizeof(Transfer.header) + sizeof(u32), 0);
 #endif
     BOOT_SHARED->settingsOffset = Transfer.header.settings << 3;
+#if FW_REGION == IQUE || FW_REGION == KOR
+    BOOT_SHARED->console = Transfer.header.console;
+#endif
 }
 
 void LoadFirmwarePart5ToStaging(void)
@@ -182,11 +185,18 @@ void LoadSecondaryFirmwarePartsToStaging(void)
     BOOT_SHARED->arm7Destination = WirelessImageStart;
     SubmitTransferRequest(menu, STAGING, 0, MAIN_HIGH - (u32)STAGING, 1);
     BOOT_SHARED->arm7Staging = STAGING + BootRead.size;
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        AlignStagedStream(&BOOT_SHARED->arm7Staging);
+    #endif
     {
         u8 *dst = (u8 *)BOOT_SHARED->arm7Staging;
         SubmitTransferRequest(wireless, dst, 0, MAIN_HIGH - (u32)dst, 1);
     }
     BOOT_SHARED->stagingEnd = (const u8 *)BOOT_SHARED->arm7Staging + BootRead.size;
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        AlignStagedStream(&BOOT_SHARED->stagingEnd);
+        BOOT_SHARED->stagedBytes = (const u8 *)BOOT_SHARED->stagingEnd - (const u8 *)BOOT_SHARED->arm7Staging;
+    #endif
 #endif
     Arm7OrSharedEventFlags(BOOT_UI_STAGED);
 }

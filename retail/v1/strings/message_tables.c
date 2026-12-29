@@ -14,8 +14,14 @@ u16 EmptyMessageText[] = UTF16("X");
 u16 FallbackCharacter[] = UTF16("@");
 
 struct BankList MessageBanks = {{
+#if FW_REGION == INTL
     &Messages_Japanese, &Messages_English, &Messages_French,
     &Messages_German, &Messages_Italian, &Messages_Spanish,
+#elif FW_REGION == IQUE
+    &Messages_Chinese, &Messages_English, &Messages_French,
+    &Messages_German, &Messages_Italian, &Messages_Spanish,
+    &Messages_Chinese,
+#endif
 }};
 
 /* Message ID to layout entry. / 消息编号对应的布局条目。 */

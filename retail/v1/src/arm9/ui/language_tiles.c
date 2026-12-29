@@ -25,9 +25,14 @@ const struct LanguageOption LanguageOptions[LANGUAGE_COUNT] = {
 static const struct {
     int language, index;
 } LanguageOrder[LANGUAGE_COUNT] = {
+#if FW_REGION == INTL
     { JAPANESE, 5 },
+#endif
     { ENGLISH, 0 }, { GERMAN, 1 }, { FRENCH, 2 }, { SPANISH, 3 },
     { ITALIAN, 4 },
+    #if FW_REGION == IQUE
+        { CHINESE, 5 },
+    #endif
 };
 
 static int NextLanguageScreen(void)
@@ -53,7 +58,11 @@ int FindLanguageIndex(int language)
 int FindLanguage(int index)
 {
     int i;
+#if FW_REGION == INTL
     int language = LANGUAGE_COUNT;
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    int language = REGION_LANGUAGE + 1;
+#endif
     for (i = 0; i < LANGUAGE_COUNT; i++) {
         if (index == LanguageOrder[i].index) {
             language = LanguageOrder[i].language;

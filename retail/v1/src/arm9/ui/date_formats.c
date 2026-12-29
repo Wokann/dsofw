@@ -71,6 +71,9 @@ void CopyDateFormat(u16 *dst)
 {
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
+#if FW_REGION == IQUE || FW_REGION == KOR
+    case REGION_LANGUAGE:
+#endif
     default:
         Utf16StrCpy(dst, DatePatterns.yearMonthDay);
         break;
@@ -92,6 +95,9 @@ void CopyMonthDayFormat(u16 *dst)
 {
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
+#if FW_REGION == IQUE || FW_REGION == KOR
+    case REGION_LANGUAGE:
+#endif
     case ENGLISH:
     default:
         Utf16StrCpy(dst, DatePatterns.monthDay);

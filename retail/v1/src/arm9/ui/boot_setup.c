@@ -188,6 +188,9 @@ void InitBootMenu(void)
         const void *text = 0;
         switch (BootMenu.language) {
         case JAPANESE:
+    #if FW_REGION == IQUE
+        case CHINESE:
+    #endif
             text = &HealthText.primary;
             BootMenu.layout = &HealthCells.primary;
             break;

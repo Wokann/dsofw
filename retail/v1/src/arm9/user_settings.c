@@ -11,7 +11,11 @@ static u16 activeCopy = NO_COPY;
 #if FW_REGION == INTL && FW_INTL_VERSION < 3
     static u16 nextSequence;
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #if FW_REGION == INTL
         static u16 nextSequence __attribute__((aligned(4)));
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        extern u16 nextSequence;
+    #endif
     volatile int flashReplyReady;
     void Arm9SwiWaitByLoop(u32 count);
 #endif
@@ -24,6 +28,14 @@ int SelectValidUserSettingsCopy(const struct SettingsRecord *copies);
 static void SanitizeUserSettings(struct UserSettings *settings);
 #elif FW_REGION == INTL && FW_INTL_VERSION >= 3
 static int ValidSettingsFields(const struct UserSettings *settings);
+#elif FW_REGION == IQUE || FW_REGION == KOR
+struct LanguageSettings ExtendedLanguage __attribute__((aligned(4)));
+static int ValidSettingsFields(const struct SettingsRecord *copy);
+static inline int HasLanguageExtension(void)
+{
+        unsigned console = BOOT_SHARED->console;
+        return console != 0xff && (console & 0x40);
+}
 #endif
 
 static inline u8 NextSequence(u16 sequence)
@@ -46,6 +58,10 @@ int LoadAndSelectUserSettings(struct UserSettings *settings)
     while (!TransferSettings(FLASH_READ, SETTINGS_OFFSET, sizeof(*copies), copies)) {}
     while (!TransferSettings(FLASH_READ, SETTINGS_OFFSET + PAGE_SIZE, sizeof(*copies), &copies[1])) {}
     InvalidateDataCacheRange(copies, sizeof(SettingsBuffer));
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    InvalidateDataCacheRange(copies, sizeof(SettingsBuffer));
+    while (!TransferSettings(FLASH_READ, SETTINGS_OFFSET, sizeof(*copies), copies)) {}
+    while (!TransferSettings(FLASH_READ, SETTINGS_OFFSET + PAGE_SIZE, sizeof(*copies), &copies[1])) {}
 #endif
 
     if (SelectValidUserSettingsCopy(copies)) {
@@ -58,12 +74,15 @@ int LoadAndSelectUserSettings(struct UserSettings *settings)
             Arm9SwiCpuSet(copy, settings, sizeof(*settings) / 2);
         #if FW_REGION == INTL && FW_INTL_VERSION < 3
             SanitizeUserSettings(settings);
+        #elif FW_REGION == IQUE || FW_REGION == KOR
+            Arm9SwiCpuSet(&copies[activeCopy].extended, &ExtendedLanguage, sizeof(ExtendedLanguage) / 2);
         #endif
         }
     }
     return failed;
 }
 
+#if FW_REGION == INTL
     #if FW_REGION == INTL && FW_INTL_VERSION < 3
 static void SanitizeUserSettings(struct UserSettings *settings)
 {
@@ -101,6 +120,7 @@ static int ValidSettingsFields(const struct UserSettings *settings)
     return 1;
 }
     #endif
+#endif
 
 void SaveUserSettings(struct UserSettings *settings)
 {
@@ -110,13 +130,21 @@ void SaveUserSettings(struct UserSettings *settings)
     u32 offset;
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
     int attempts;
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        u32 writeSize = 0x80;
+    #endif
 #endif
 
     if (activeCopy == NO_COPY && LoadAndSelectUserSettings(0))
         activeCopy = 0;
 
+#if FW_REGION == INTL
     settings->version = SETTINGS_VERSION;
     copy->settings = *settings;
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    copy->settings = *settings;
+    copy->settings.version = SETTINGS_VERSION;
+#endif
 
     copy->crc = Arm9SwiGetCrc16(0xffff, copy, sizeof(*settings));
     copy->sequence = nextSequence;
@@ -128,17 +156,30 @@ void SaveUserSettings(struct UserSettings *settings)
     CleanAndInvalidateDataCacheRange(copy, sizeof(*copy));
     WriteFlash(offset, sizeof(*copy), copy);
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        if (HasLanguageExtension()) {
+            copy->extended = ExtendedLanguage;
+            copy->extended.version = 1;
+            copy->extendedCrc = Arm9SwiGetCrc16(0xffff, &copy->extended, sizeof(copy->extended));
+            writeSize = sizeof(*copy);
+        }
+    #endif
     CleanAndInvalidateDataCacheRange(copy, sizeof(*copy));
     attempts = 8;
     while (attempts--) {
         activeCopy ^= 1;
+    #if FW_REGION == INTL
         if (TransferSettings(FLASH_WRITE, SETTINGS_OFFSET + activeCopy * PAGE_SIZE, sizeof(*copy), copy))
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        if (TransferSettings(FLASH_WRITE, SETTINGS_OFFSET + activeCopy * PAGE_SIZE, writeSize, copy))
+    #endif
             break;
         Arm9SwiWaitByLoop(0x4000);
     }
 #endif
 }
 
+#if FW_REGION == INTL
 int SelectValidUserSettingsCopy(const struct SettingsRecord *copies)
 {
     u16 valid = 0;
@@ -173,3 +214,60 @@ int SelectValidUserSettingsCopy(const struct SettingsRecord *copies)
     }
     return 0;
 }
+#elif FW_REGION == IQUE || FW_REGION == KOR
+int SelectValidUserSettingsCopy(const struct SettingsRecord *copies)
+{
+    u16 valid = 0;
+    u16 i;
+    for (i = 0; i < 2; i++) {
+        int invalid = 0;
+        const struct SettingsRecord *copy = &copies[i];
+        u32 crc = Arm9SwiGetCrc16(0xffff, copy, sizeof(copy->settings));
+        if (crc != copy->crc ||
+            copy->settings.version != SETTINGS_VERSION || copy->sequence >= 128)
+            invalid = 1;
+        if (HasLanguageExtension()) {
+            crc = Arm9SwiGetCrc16(0xffff, &copy->extended, sizeof(copy->extended));
+            if (crc != copy->extendedCrc || copy->extended.version != 1)
+                invalid = 1;
+        }
+        if (!invalid && ValidSettingsFields(copy)) {
+            valid |= 1 << i;
+            activeCopy = i;
+        }
+    }
+    if (!valid)
+        return 1;
+    if (valid == 3) {
+        u8 next = NextSequence(copies[0].sequence);
+        if (next != copies[1].sequence)
+            activeCopy = 0;
+    }
+    return 0;
+}
+
+static int ValidSettingsFields(const struct SettingsRecord *copy)
+{
+    const struct UserSettings *settings = &copy->settings;
+    const struct LanguageSettings *ext = &copy->extended;
+        if (settings->option13) {
+            if (settings->language >= (unsigned)LANGUAGE_COUNT)
+                return 0;
+            if (HasLanguageExtension() &&
+                (ext->language >= (unsigned)REGION_LANGUAGE + 1 || ext->supported != SUPPORTED_LANGUAGES ||
+                 !((1 << settings->language) & ext->supported) ||
+                 !((1 << ext->language) & ext->supported)))
+                return 0;
+        }
+    if (settings->option10 &&
+        (settings->profile.birthday.month > 12 || settings->profile.birthday.day > 31))
+        return 0;
+    if (settings->option15 && settings->profile.name.length > 10)
+        return 0;
+    if (settings->profile.message.length > 26)
+        return 0;
+    if (settings->alarm.hour > 23 || settings->alarm.minute > 59)
+        return 0;
+    return 1;
+}
+#endif

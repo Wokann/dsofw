@@ -9,6 +9,12 @@
 Arm7ResetStart:
 	mov r11,lr
 	ldr r0,MainClearStart
+#if FW_REGION == IQUE || FW_REGION == KOR
+    @ Leave the staging buffer intact. / 保留暂存区。
+    add r1,r0,#0x40000
+    bl ClearArm7Range
+    add r0,r0,#0x40000
+#endif
 	ldr r1,MainClearEnd
 	bl ClearArm7Range
 	ldr r0,SharedClearStart
@@ -33,7 +39,11 @@ Arm7ResetStart:
 ReturnFromArm7Reset:
 	bx r11
 MainClearStart:
-.word 0x02300000
+#if FW_REGION == INTL
+    .word 0x02300000
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    .word 0x02280000
+#endif
 MainClearEnd:	.word 0x023FE800
 SharedClearStart:	.word SharedWramStart
 SharedClearEnd:	.word PxiStart

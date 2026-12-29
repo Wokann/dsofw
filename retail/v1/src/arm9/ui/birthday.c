@@ -248,6 +248,9 @@ void InitBirthdayMenu(void)
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
     case ENGLISH:
+#if FW_REGION == IQUE || FW_REGION == KOR
+    case REGION_LANGUAGE:
+#endif
         BirthdayMenu.fieldX[MONTH] = BirthdayFieldX[0];
         BirthdayMenu.fieldX[DAY] = BirthdayFieldX[1];
         BirthdayMenu.digitX[MONTH] = BirthdayDigitX[0];

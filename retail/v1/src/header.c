@@ -9,7 +9,11 @@ typedef struct {
 } FirmwareHeader;
 
 enum {
+#if FW_REGION == INTL
     SIZE_FIELD = 0x2000,
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    SIZE_FIELD = 0x4000,
+#endif
     ARM9_ROM_SHIFT = 2, ARM9_RAM_SHIFT = 6,
     ARM7_ROM_SHIFT = 2, ARM7_RAM_SHIFT = 6
 };
@@ -20,6 +24,7 @@ enum {
 
 const FirmwareHeader header = {
     .boot = {
+    #if FW_REGION == INTL
         #if FW_INTL_VERSION < 4
             .id = "MACP",
         #elif defined(NTR)
@@ -27,12 +32,16 @@ const FirmwareHeader header = {
         #elif defined(USG)
             .id = "MACh",
         #endif
+    #elif FW_REGION == IQUE && defined(NTR)
+        .id = "MAC\xc2",
+    #endif
         .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
         .arm7Ram = (0x03810000 - 0x037FA800) >> (2 + ARM7_RAM_SHIFT),
         .shifts = SIZE_FIELD | ARM9_ROM_SHIFT | (ARM9_RAM_SHIFT << 3)
                          | (ARM7_ROM_SHIFT << 6) | (ARM7_RAM_SHIFT << 9),
 
         /* Build time in BCD. / 编译时间使用 BCD 编码。 */
+    #if FW_REGION == INTL
         #if FW_INTL_VERSION == 1
             .minute = 0x07, .hour = 0x11, .day = 0x05, .month = 0x10, .year = 0x04,
             .console = 0xFF, .reserved = 0xFFFF,
@@ -62,6 +71,11 @@ const FirmwareHeader header = {
             .console = 0x20, .reserved = 0xFFFF,
             .unknown1 = 0x0B51, .unknown2 = 0x0DB3,
         #endif
+    #elif FW_REGION == IQUE
+            .minute = 0x15, .hour = 0x21, .day = 0x09, .month = 0x06, .year = 0x05,
+            .console = 0x43, .reserved = 0xFFFF,
+            .unknown1 = 0x0aae, .unknown2 = 0x18a9,
+    #endif
     },
     .unused = 0xFFFF,
     .wifiCrc = 0xFFFF,

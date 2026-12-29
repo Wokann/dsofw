@@ -13,7 +13,12 @@
 #elif (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
     #include "timer.h"
 
+    #if FW_REGION == INTL
         static volatile u16 flashResult;
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        static volatile u16 flashResult __attribute__((aligned(4)));
+        u16 nextSequence __attribute__((aligned(4)));
+    #endif
     extern volatile int flashReplyReady;
 
 #endif
@@ -161,6 +166,9 @@ int TransferSettings(int operation, u32 offset, u32 size, void *buffer)
     enum { BUSY = 1, WRITE_ENABLED = 2, PROGRAM_ERROR = 0x20 };
     u64 start;
     int sent = 0;
+    #if FW_REGION == IQUE || FW_REGION == KOR
+        Arm9SetPxiReceiveCallback(FLASH_TAG, ReceiveFlashReply);
+    #endif
     /* Send one request, then advance only after the ARM7 reply.
      * 发出请求后等待 ARM7 应答，再推进当前操作。 */
     for (;;) {
@@ -232,5 +240,14 @@ void ReceiveFlashReply(u32 tag, u32 data, int error)
     if (error)
         flashResult = 0xff;
     (void)flashResult;
+}
+#endif
+
+#if FW_REGION == IQUE || FW_REGION == KOR
+void ReadFirmwareRange(u32 offset, void *out, u32 size)
+{
+    InvalidateDataCacheRange(SettingsBuffer, size);
+    while (!TransferSettings(FLASH_READ, offset, size, SettingsBuffer)) {}
+    MI_CpuCopy8(SettingsBuffer, out, size);
 }
 #endif

@@ -1,6 +1,10 @@
 #include "download_transfer.h"
 
-#define DOWNLOAD_LIMIT 0x022c0000
+#if FW_REGION == INTL
+    #define DOWNLOAD_LIMIT 0x022c0000
+#elif FW_REGION == IQUE || FW_REGION == KOR
+    #define DOWNLOAD_LIMIT 0x02280000
+#endif
 
 enum SegmentKind { ARM9_DATA, ARM7_DATA, HEADER_DATA };
 const u32 DownloadSegments[3] = { HEADER_DATA, ARM9_DATA, ARM7_DATA };
@@ -113,7 +117,11 @@ int IsDownloadBuffer(int segment, const void *address, u32 size)
     case ARM7_DATA:
         if (start >= 0x022c0000 && start + size <= 0x02300000)
             return 1;
+    #if FW_REGION == INTL
         if (start >= 0x02000000 && start + size <= 0x02300000)
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        if (start >= 0x02000000 && start + size <= DOWNLOAD_LIMIT)
+    #endif
             return 1;
         break;
     default:
@@ -133,7 +141,11 @@ static int IsDownloadDestination(int segment, u32 start, u32 size)
             u32 end = start + size;
             if (start < 0x02300000 && end > 0x02300000)
                 return 0;
+        #if FW_REGION == INTL
             if (end <= 0x02300000)
+        #elif FW_REGION == IQUE || FW_REGION == KOR
+            if (end <= DOWNLOAD_LIMIT)
+        #endif
                 return 1;
             if (end < 0x023fe800 && size <= 0x40000)
                 return 1;

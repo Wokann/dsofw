@@ -15,8 +15,13 @@
 
 FONT_DATA(0, 59, 11, 15);
 FONT_DATA(1, 26, 7, 8);
-FONT_DATA(2, 580, 9, 12);
-FONT_DATA(3, 464, 7, 8);
+#if FW_REGION == INTL
+    FONT_DATA(2, 580, 9, 12);
+    FONT_DATA(3, 464, 7, 8);
+#elif FW_REGION == IQUE
+    FONT_DATA(2, 7226, 11, 12);
+    FONT_DATA(3, 680, 9, 9);
+#endif
 
 #undef FONT_DATA
 #endif

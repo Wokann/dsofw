@@ -2,13 +2,30 @@
 #include "boot_menu.h"
 
 /* The table order affects the linked layout. / 各机型的表声明顺序影响链接布局。 */
-const short EnglishFallback[6] = { ENGLISH, FRENCH, SPANISH, GERMAN, ITALIAN, JAPANESE };
-#if defined(NTR)
-    const short OtherFallback[6] = { ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE };
-    const short JapaneseFallback[6] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN };
-#elif defined(USG)
-    const short JapaneseFallback[6] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN };
-    const short OtherFallback[6] = { ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE };
+#if FW_REGION == INTL
+    const short EnglishFallback[6] = { ENGLISH, FRENCH, SPANISH, GERMAN, ITALIAN, JAPANESE };
+    #if defined(NTR)
+        const short OtherFallback[6] = { ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE };
+        const short JapaneseFallback[6] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN };
+    #elif defined(USG)
+        const short JapaneseFallback[6] = { JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN };
+        const short OtherFallback[6] = { ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE };
+    #endif
+
+#elif FW_REGION == IQUE
+        const short OtherFallback[7] __attribute__((aligned(4))) = {
+            ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE, CHINESE
+        };
+        const short JapaneseFallback[7] __attribute__((aligned(4))) = {
+            JAPANESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, CHINESE
+        };
+        const short ChineseFallback[7] __attribute__((aligned(4))) = {
+            CHINESE, ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, JAPANESE
+        };
+    const short EnglishFallback[7] __attribute__((aligned(4))) = {
+        ENGLISH, FRENCH, SPANISH, GERMAN, ITALIAN, JAPANESE, CHINESE
+    };
+
 #endif
 
 const int FocusCells[4] = { 9, 10, 11, 12 };

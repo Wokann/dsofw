@@ -10,7 +10,11 @@ struct TextContext {
 };
 struct MessageBank;
 
-enum { MESSAGE_BANK_COUNT = 6 };
+#if FW_REGION == INTL
+    enum { MESSAGE_BANK_COUNT = 6 };
+#elif FW_REGION == IQUE
+    enum { MESSAGE_BANK_COUNT = 7 };
+#endif
 
 struct BankList {
     const struct MessageBank *bank[MESSAGE_BANK_COUNT];

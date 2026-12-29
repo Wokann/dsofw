@@ -41,6 +41,7 @@ struct HealthText {
         char magic[4];
         u16 id, count;
 
+    #if FW_REGION == INTL || FW_REGION == KOR
         struct TextEntry entries[22];
         u16 text0[LENGTH(HEALTH_JAPANESE_0)];
         u16 text1[LENGTH(HEALTH_JAPANESE_1)];
@@ -64,6 +65,11 @@ struct HealthText {
         u16 text19[LENGTH(HEALTH_JAPANESE_19)];
         u16 text20[LENGTH(HEALTH_JAPANESE_20)];
         u16 text21[LENGTH(HEALTH_JAPANESE_21)];
+    #elif FW_REGION == IQUE
+        struct TextEntry entries[2];
+        u16 text0[LENGTH(HEALTH_CHINESE_0)];
+        u16 text1[LENGTH(HEALTH_CHINESE_1)];
+    #endif
     } primary;
     struct {
         char magic[4];

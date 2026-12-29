@@ -86,6 +86,9 @@ static void DrawCalendar(struct Calendar *calendar)
     WriteTwoDigits(month, date.month);
     switch (SYSTEM_LANGUAGE) {
     case JAPANESE:
+#if FW_REGION == IQUE || FW_REGION == KOR
+    case REGION_LANGUAGE:
+#endif
     default:
         Utf16StrCpy(text, FormatYearMonth);
         break;
@@ -122,7 +125,11 @@ static void DrawCalendar(struct Calendar *calendar)
         int column = day % 7;
         WriteDecimal(text, (u16)(i + 1));
         x.position = 136 + column * 16;
+    #if FW_REGION == INTL
         y.position = 55 + (day / 7 + 1) * 16;
+    #elif FW_REGION == IQUE || FW_REGION == KOR
+        y.position = 56 + (day / 7 + 1) * 16;
+    #endif
         DrawMultilineText(GetSmallFont(), &surface, x, y, 1, 0, text, colors.value[column]);
     }
     if (NeedsSixWeeks(date.year, date.month, 0))
