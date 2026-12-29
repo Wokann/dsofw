@@ -260,14 +260,14 @@ static int ValidSettingsFields(const struct SettingsRecord *copy)
                 return 0;
             if (HasLanguageExtension() &&
                 (ext->language >= (unsigned)REGION_LANGUAGE + 1 || ext->supported != SUPPORTED_LANGUAGES ||
-                 !((1 << settings->language) & ext->supported) ||
-                 !((1 << ext->language) & ext->supported)))
+                 !(LANGUAGE_BIT(settings->language) & ext->supported) ||
+                 !(LANGUAGE_BIT(ext->language) & ext->supported)))
                 return 0;
         }
     #elif FW_REGION == KOR
-        if ((1u << settings->language) & ~(SUPPORTED_LANGUAGES & 0x3f))
+        if (LANGUAGE_BIT(settings->language) & ~(SUPPORTED_LANGUAGES & INTL_LANGUAGES))
             return 0;
-        if (((1u << ext->language) & ~SUPPORTED_LANGUAGES) || ext->supported != SUPPORTED_LANGUAGES)
+        if ((LANGUAGE_BIT(ext->language) & ~SUPPORTED_LANGUAGES) || ext->supported != SUPPORTED_LANGUAGES)
             return 0;
     #endif
     if (settings->option10 &&

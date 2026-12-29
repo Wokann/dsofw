@@ -6,10 +6,20 @@
 #if FW_REGION == INTL
     #define SYSTEM_LANGUAGE USER_SETTINGS->language
 #elif FW_REGION == IQUE || FW_REGION == KOR
+    /* Flash stores one bit per language ID. / 每个语言编号对应一个支持位。 */
+    #define LANGUAGE_BIT(id) (1u << (id))
+    #define INTL_LANGUAGES (LANGUAGE_BIT(JAPANESE) | LANGUAGE_BIT(ENGLISH) | \
+                            LANGUAGE_BIT(FRENCH)   | LANGUAGE_BIT(GERMAN)  | \
+                            LANGUAGE_BIT(ITALIAN)  | LANGUAGE_BIT(SPANISH))
+    #define IQUE_LANGUAGES ((INTL_LANGUAGES & ~LANGUAGE_BIT(JAPANESE)) | LANGUAGE_BIT(CHINESE))
+    #define KOR_LANGUAGES  ((INTL_LANGUAGES & ~LANGUAGE_BIT(ITALIAN))  | LANGUAGE_BIT(KOREAN))
+
     #if FW_REGION == IQUE
-        enum { REGION_LANGUAGE = CHINESE, SUPPORTED_LANGUAGES = 0x7e };
+        enum { REGION_LANGUAGE = CHINESE };
+        #define SUPPORTED_LANGUAGES IQUE_LANGUAGES
     #elif FW_REGION == KOR
-        enum { REGION_LANGUAGE = KOREAN, SUPPORTED_LANGUAGES = 0xaf };
+        enum { REGION_LANGUAGE = KOREAN };
+        #define SUPPORTED_LANGUAGES KOR_LANGUAGES
     #endif
 
     struct LanguageSettings {
