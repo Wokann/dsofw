@@ -372,6 +372,9 @@ void ReadFirmwareRange(u32 offset, void *out, u32 size);
  * 解压前校验两个暂存流的签名。 */
 void VerifyStagedFirmware(void)
 {
+#ifdef EXTEND_RSAPATCH
+    return;
+#else
     struct FileDescription file;
     u8 digest[DIGEST_SIZE];
 
@@ -384,5 +387,6 @@ void VerifyStagedFirmware(void)
     if (!ReadDownloadDigest(digest, &file, VERIFY_FIRMWARE) ||
         !CheckDownloadDigest(digest, &file, VERIFY_FIRMWARE))
         for (;;) {}
+#endif
 }
 #endif
