@@ -1,8 +1,12 @@
+#define COMPACT_ARM9
 #include "boot.h"
 #include "streams.h"
 _Static_assert(sizeof(Model) <= 0xb0000 && sizeof(StreamWork) <= 0xb0000,
                "scratch overlaps stack");
 
+_Static_assert((u32)SCRATCH == 0x02040000 && MAX_PACKED <= (u32)SCRATCH - (u32)ARCHIVE &&
+               sizeof(Model) <= 0x4000 && __builtin_offsetof(StreamWork, last) == 0 &&
+               sizeof(((StreamWork *)0)->last) == 0x4000, "DTCM layout");
 void EnableDecoderCache(void);
 
 void stage(void)
@@ -22,7 +26,7 @@ void stage(void)
         stop();
     u8 *p3 = EXPANDED + h->size[0] + h->size[1];
     u8 *p4 = p3 + h->size[2];
-    copyWords(ORIGINAL9, EXPANDED, h->size[0]);
+    copyBody(ORIGINAL9, EXPANDED, h->size[0]);
     // Keep both streams outside the cartridge load and clear ranges.
     // 卡带预装载和清零均在此暂存区下方结束。
     for (u32 i = 0; i < 0x20000; i += 4)

@@ -44,6 +44,34 @@ static inline int checkArchive(const Header *h)
     return h->fontFormat != FONT_RANGE || h->fontBytes < 4;
 }
 
+#ifdef COMPACT_ARM9
+// Copy whole bursts only when both pointers are word aligned. A halfword
+// at either boundary stays on the ARM9 side of the ARM7 bitmap interval.
+// 两端均按字对齐后再批量搬运。首尾的半字必须避开 ARM7 正在写入的点阵。
+static void copyBody(u8 *dst, const u8 *src, u32 n)
+{
+    if (n && ((u32)dst & 2)) {
+        *(u16 *)dst = *(const u16 *)src;
+        dst += 2;
+        src += 2;
+        n -= 2;
+    }
+    while (n >= 32 && !((u32)src & 3)) {
+        __asm__ volatile("ldmia %1!, {r2-r9}\n"
+                         "stmia %0!, {r2-r9}"
+                         : "+&r"(dst), "+&r"(src)
+                         : : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "memory");
+        n -= 32;
+    }
+    while (n >= 2) {
+        *(u16 *)dst = *(const u16 *)src;
+        dst += 2;
+        src += 2;
+        n -= 2;
+    }
+}
+#endif
+
 // ARM9 unpacks the non-bitmap data into temporary RAM. The two copies must
 // leave the complete bitmap interval to ARM7, even at halfword boundaries.
 // ARM9 暂存非点阵数据。字形边界可能只按半字对齐，前后两段均不能写入 ARM7 的范围。
@@ -64,12 +92,25 @@ static inline int expandBody(Header *h, u8 *dst, u8 *resources, Model *model)
     p += 2;
     for (int i = 0; i < count; i++, p++)
         *p += p[-1];
+#ifdef COMPACT_ARM9
+    copyBody(resources, dst, h->fontOffset);
+    copyBody(resources + h->fontOffset + pixels, dst + h->fontOffset, other - h->fontOffset);
+#else
     for (u32 i = 0; i < h->fontOffset; i += 2)
         *(u16 *)(resources + i) = *(const u16 *)(dst + i);
     for (u32 i = h->fontOffset; i < other; i += 2)
         *(u16 *)(resources + pixels + i) = *(const u16 *)(dst + i);
+#endif
     return 0;
 }
+
+#ifdef COMPACT_ARM7
+_Static_assert(GLYPH_BITS == 132 && GLYPH_BYTES == 18 &&
+               __builtin_offsetof(GlyphModel, position) == 512 &&
+               sizeof(((GlyphModel *)0)->position[0]) == 16 && sizeof(GlyphModel) == 2624,
+               "update ARM7 glyph offsets");
+u32 decodeGlyphs(u8 *dst, const u8 *src, u32 bytes, GlyphModel *model, u32 glyphs);
+#endif
 
 // Called only after ARM9 has checked the archive. / ARM9 校验通过后才可调用。
 static inline int expandFont(Header *h, u8 *resources)
@@ -82,5 +123,11 @@ static inline int expandFont(Header *h, u8 *resources)
         return 0;
     }
     GlyphModel model;
+#ifdef COMPACT_ARM7
+    for (unsigned i = 0; i < sizeof(model) / 2; i++)
+        ((u16 *)&model)[i] = 0;
+    return decodeGlyphs(dst, src, h->fontBytes, &model, h->glyphs) != h->fontBytes;
+#else
     return fontcodec(dst, src, h->fontBytes, &model, 0, h->glyphs) != h->fontBytes;
+#endif
 }

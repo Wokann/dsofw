@@ -44,11 +44,14 @@ The matching `.sym` describes the restored components. See `stage9.elf` and
 The archive at `0x2000` contains the programs, resources and main font bitmaps.
 The packer stores the bitmaps directly when they fit (Korean). Otherwise (iQue),
 it predicts each pixel from its neighbors and position and applies lossless range coding.
-After ARM7 reads the archive, ARM9 enables the instruction cache and limits data
-caching to the first MiB of main RAM. Once ARM9 validates the archive, ARM7
+ARM7 starts each SPI read before storing the previous byte. After the last read,
+ARM9 enables the instruction cache and maps the first 16 KiB of scratch to DTCM.
+The decoder model and match table use it in turn. Data caching covers the rest
+of the first MiB and the read-only bootstrap constants. Shared output stays
+uncached. Once ARM9 validates the archive, ARM7
 restores the P5 bitmaps while ARM9 unpacks the other data. ARM9 writes only
 the resources before and after the bitmaps in P5. ARM7 reserves 4 KiB for its
-font model and stack. ARM9 reuses about 558 KiB of scratch space to unpack the
+font model and stack. ARM9 reuses about 516 KiB of scratch space to unpack the
 archive and restore the retail P3 and P4 streams at `0x02300000`. Both CPUs
 finish before the original firmware takes over. The build checks all five
 components in both completion orders and compares both streams byte for byte.

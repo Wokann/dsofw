@@ -2,18 +2,22 @@
 /* Restore the two retail streams, including their original padding, for the
  * firmware's ordinary staging and verification path.
  * 按零售格式重建两段压缩流及填充，交给原固件暂存、校验和解压。 */
+// A leaf needs its code only after tree construction is complete.
+// 叶子节点在建树完成后才用编码覆盖权重。
 typedef struct {
-    u32 weight;
-    u16 left, right;
+    union { u32 weight, code; };
+    union { u16 left, width; };
+    u16 right;
 } Node;
 typedef struct {
+    // Reuse DTCM after tokenization. / 分词结束后，哈夫曼节点复用哈希表的 DTCM。
+    union {
+        u32 last[4096];
+        Node nodes[4096];
+    };
     u32 input[0x18000 / 4];
-    u32 last[8192];
     u16 previous[0x18000], tokens[0x18000];
-    Node nodes[4096];
     u16 heap[2049];
-    u32 code[2048];
-    u8 width[2048];
 } StreamWork;
 typedef struct {
     u8 *dst;
@@ -22,6 +26,9 @@ typedef struct {
 
 // Keep the last 32 bits in a register and emit each complete word only once.
 // 暂存最近 32 位，凑齐一个字后只写入一次。
+#ifdef COMPACT_ARM9
+__attribute__((always_inline))
+#endif
 static inline void putbits(Writer *w, u32 value, unsigned width)
 {
     u32 pos = w->pos, used = pos & 31;
@@ -56,8 +63,8 @@ static void paths(StreamWork *w, Writer *bits, int id, int width, u32 path, int 
     }
     if (id < (1 << width)) {
         putbits(bits, id, width + 1);
-        w->code[id] = path;
-        w->width[id] = depth;
+        w->nodes[id].code = path;
+        w->nodes[id].width = depth;
     } else {
         putbits(bits, 1, 1);
         paths(w, bits, w->nodes[id].left, width, path * 2, depth + 1);
@@ -93,29 +100,39 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *input, u
     for (u32 i = 0; i < size / 4; i++)
         w->input[i] = ((const u32 *)input)[i];
     const u8 *data = (const u8 *)w->input;
-    for (int i = 0; i < 8192; i++)
-        w->last[i] = 0;
-    for (u32 i = 0; i < size; i++) {
-        u32 offset = 2049;
-        if (i + 2 < size) {
-            int key = (data[i] * 251 + data[i + 1] * 17 + data[i + 2]) & 8191;
-            u32 prev = w->last[key];
-            if (prev && i + 1 - prev <= 2048)
-                offset = i + 1 - prev;
-            w->last[key] = i + 1;
-        }
-        w->previous[i] = offset;
+    for (int i = 0; i < 4096; i++)
+        w->last[i] = -2049u;
+    // The low eight zero bits in the multiplier discard bytes older than
+    // the current triple. All matches are still checked byte for byte.
+    // 乘数低八位为零，哈希只取最近三个字节。匹配仍须逐字节确认。
+    u32 window = data[0] * 256u + data[1];
+    for (u32 i = 0; i < size - 2; i++) {
+        window = (window << 8) | data[i + 2];
+        u32 key = (window * 0x9e377900u) >> 20;
+        u32 offset = i - w->last[key];
+        w->last[key] = i;
+        w->previous[i] = offset <= 2048 ? offset : 2049;
     }
-    int count = 0, committed = 0;
+    w->previous[size - 2] = w->previous[size - 1] = 2049;
+    int count = 0;
     for (u32 i = 0; i < size;) {
-        int distance = 0, next;
-        int n = longest(w, data, i, size, &distance);
-        if (n >= 3 && !committed && longest(w, data, i + 1, size, &next) > n + 1) {
-            committed = 1;
+        int distance = 0;
+        if (w->previous[i] > 2048) {
             w->tokens[count++] = data[i++];
             continue;
         }
-        committed = 0;
+        int n = longest(w, data, i, size, &distance);
+        // Reuse the next match when lazy parsing emits a literal. No match
+        // can beat 257 by two. / 延迟匹配命中后复用结果。最长匹配只有 258 字节。
+        if (n >= 3 && n < 257) {
+            int next = 0;
+            int len = longest(w, data, i + 1, size, &next);
+            if (len > n + 1) {
+                w->tokens[count++] = data[i++];
+                distance = next;
+                n = len;
+            }
+        }
         if (n < 3)
             w->tokens[count++] = data[i++];
         else {
@@ -161,7 +178,7 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *input, u
         for (int i = 0; i < count; i++) {
             unsigned sym = w->tokens[i] - base;
             if (sym < (unsigned)limit)
-                putbits(&bits, w->code[sym], w->width[sym]);
+                putbits(&bits, w->nodes[sym].code, w->nodes[sym].width);
         }
         putbits(&bits, 0, (0u - bits.pos) & 31);
         if (!stream)

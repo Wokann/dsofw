@@ -31,6 +31,13 @@ static inline __attribute__((always_inline)) int get(RC *s, u16 *p)
     *p -= *p >> s->rate;
     return 1;
 }
+#ifdef COMPACT_ARM9
+_Static_assert(sizeof(RC) == 16 && __builtin_offsetof(RC, r) == 0 &&
+               __builtin_offsetof(RC, c) == 4 && __builtin_offsetof(RC, rate) == 8 &&
+               __builtin_offsetof(RC, p) == 12, "update ARM9 range decoder offsets");
+int tree(RC *s, u16 *p, int n, int reverse);
+u8 readLiteral(RC *s, u16 *lit, unsigned match);
+#else
 static int tree(RC *s, u16 *p, int n, int reverse)
 {
     int i = 1, t = 0;
@@ -41,6 +48,7 @@ static int tree(RC *s, u16 *p, int n, int reverse)
     }
     return reverse ? t : i - (1 << n);
 }
+#endif
 static int length(RC *s, Length *m, int k)
 {
     if (!get(s, m->flag))
@@ -62,6 +70,10 @@ static int unpack(u8 *out, int end, const u8 *src, Model *m, int cpu)
         int k = i & 1, n = 1;
         if (!get(s, &m->match[st][k])) {
             u16 *lit = m->lit[cpu ? (k << 2) + (i ? out[i - 1] >> 6 : 0) : 0];
+#ifdef COMPACT_ARM9
+            out[i] = readLiteral(s, lit, st >= 7 ? out[i - d] : 256);
+            i++;
+#else
             int t = 1;
             if (st >= 7) {
                 int prev = out[i - d];
@@ -77,6 +89,7 @@ static int unpack(u8 *out, int end, const u8 *src, Model *m, int cpu)
             while (t < 256)
                 t = t * 2 + get(s, lit + t);
             out[i++] = t;
+#endif
             st = st < 4 ? 0 : st < 10 ? st - 3 : st - 6;
             continue;
         }
@@ -133,6 +146,28 @@ static int unpack(u8 *out, int end, const u8 *src, Model *m, int cpu)
     copy:
         if (d <= 0 || d > i || n > end - i)
             return -1;
+#ifdef COMPACT_ARM9
+        // Distances 1 and 2 repeat a fixed word. For larger aligned
+        // distances copy forward, since source and destination can overlap.
+        // 距离 1、2 可展开为固定字。更大的对齐距离按正序复制，允许重叠。
+        if (n >= 8 && (d == 1 || d == 2 || !(d & 3))) {
+            while ((uintptr_t)(out + i) & 3) {
+                out[i] = out[i - d];
+                i++;
+                n--;
+            }
+            u32 pattern = 0;
+            if (d == 1)
+                pattern = out[i - 1] * 0x01010101u;
+            if (d == 2)
+                pattern = *(const u16 *)(out + i - 2) * 0x10001u;
+            while (n >= 4) {
+                *(u32 *)(out + i) = d < 4 ? pattern : *(const u32 *)(out + i - d);
+                i += 4;
+                n -= 4;
+            }
+        }
+#endif
         while (n--) {
             out[i] = out[i - d];
             i++;

@@ -1,3 +1,4 @@
+#define COMPACT_ARM7
 #include "boot.h"
 _Static_assert(sizeof(GlyphModel) + 1024 <= 0x1000, "font model exceeds ARM7 stack budget");
 #define CONTROL (*(volatile u16 *)0x040001c0)
@@ -20,11 +21,22 @@ static void readArchive(void)
     transfer(PAYLOAD >> 16);
     transfer((PAYLOAD >> 8) & 255);
     transfer(PAYLOAD & 255);
-    for (u32 i = 0; i < MAX_PACKED; i++) {
-        if (i == MAX_PACKED - 1)
+    // Start the next byte before storing the previous one in main RAM.
+    // Keep chip select asserted until the final byte, as in transfer().
+    // 先启动下一字节，再写回前一字节。最后一字节才释放片选。
+    DATA = 0;
+    for (u32 i = 0; i < MAX_PACKED - 1; i++) {
+        while (CONTROL & 0x80) {
+        }
+        u8 value = DATA;
+        if (i == MAX_PACKED - 2)
             CONTROL = 0x8100;
-        dst[i] = transfer(0);
+        DATA = 0;
+        dst[i] = value;
     }
+    while (CONTROL & 0x80) {
+    }
+    dst[MAX_PACKED - 1] = DATA;
     CONTROL = 0;
 }
 
