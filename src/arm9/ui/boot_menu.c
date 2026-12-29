@@ -153,6 +153,34 @@ static void BeginSelection(void)
     BootMenu.state = SLIDE_SELECTION;
 }
 
+#ifdef EXTEND_BACKLIGHT5
+static void CycleBacklight(void)
+{
+    struct FrameState *frame = GetFrameState();
+    enum BacklightMode mode = BOOT_SHARED->backlightLevels;
+
+    if (mode == LIGHT_SWITCH) {
+        frame->backlightEnabled = !frame->backlightEnabled;
+        SetBacklight(2, frame->backlightEnabled);
+    } else if (!frame->backlightEnabled) {
+        frame->backlightEnabled = 1;
+        RestoreBacklight();
+    } else {
+        USER_SETTINGS->brightness = (USER_SETTINGS->brightness + 1) & 3;
+        /* CPU-20 off is temporary. Save level 1 for the next boot.
+         * CPU-20 无光只在本次运行有效，重启时使用一级亮度。 */
+        if (mode == LIGHT_CPU20 && USER_SETTINGS->brightness == 0) {
+            frame->backlightEnabled = 0;
+            SetBacklight(2, 0);
+        } else {
+            RestoreBacklight();
+        }
+        SaveUserSettings(USER_SETTINGS);
+    }
+    PlayUiSound(frame->backlightEnabled ? SFX_LIGHT_ON : SFX_LIGHT_OFF);
+}
+#endif
+
 static void HandleMenuInput(struct CardButtons *buttons)
 {
     int selected;
@@ -181,7 +209,9 @@ static void HandleMenuInput(struct CardButtons *buttons)
         BootMenu.openingAlarm = 1;
         BootMenu.state = SLIDE_TO_ALARM;
     } else if (CardButtonPressed(buttons, 6) || (KeysPressed(KEY_A) && selected == BACKLIGHT)) {
-    #if defined(NTR)
+    #ifdef EXTEND_BACKLIGHT5
+        CycleBacklight();
+    #elif defined(NTR)
         GetFrameState()->backlightEnabled = !GetFrameState()->backlightEnabled;
         if (GetFrameState()->backlightEnabled) {
             PlayUiSound(SFX_LIGHT_ON);

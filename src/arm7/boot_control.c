@@ -58,6 +58,28 @@ void Arm7SwiWaitByLoop(u32 count);
     void CardBlockReady(void);
 #endif
 
+#ifdef EXTEND_BACKLIGHT5
+#include "backlight.h"
+/* Wi-Fi identifies the board family, PMIC identifies the dimmer.
+ * 无线芯片区分机型，电源芯片决定能否调光。 */
+static enum BacklightMode DetectBacklight(void)
+{
+    u16 power, wait, chip;
+
+    if ((ReadPmicRegister(4) & 0xf0) != 0x40)
+        return LIGHT_SWITCH;
+
+    power = POWER_CONTROL;
+    wait = WIFI_WAIT;
+    POWER_CONTROL = power | 2;
+    WIFI_WAIT = 0x30;
+    chip = *(volatile u16 *)0x04808000;
+    WIFI_WAIT = wait;
+    POWER_CONTROL = power;
+    return chip == 0x1440 ? LIGHT_CPU20 : LIGHT_LITE;
+}
+#endif
+
 void RunBootTransferStateMachine(void)
 {
     const volatile struct BootShared *shared = BOOT_SHARED;
@@ -76,7 +98,11 @@ void RunBootTransferStateMachine(void)
 #elif defined(USG)
     SetPmicControlBits(1);
     #if FW_REGION == KOR
-        u32 levels = ReadPmicRegister(4) & 0x40;
+        #ifdef EXTEND_BACKLIGHT5
+            u32 levels = DetectBacklight();
+        #else
+            u32 levels = ReadPmicRegister(4) & 0x40;
+        #endif
     #endif
 #endif
     POWER_CONTROL = 1;

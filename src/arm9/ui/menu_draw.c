@@ -97,6 +97,8 @@ void DrawBootMenu(void)
     DrawCellEx(list, &MenuCells, &CellLayouts.boot, 8,
         #if defined(NTR)
                0, y, LightPalettes[GetFrameState()->backlightEnabled], 1, 1);
+        #elif defined(EXTEND_BACKLIGHT5)
+               0, y, GetFrameState()->backlightEnabled, 1, 1);
         #elif defined(USG)
                0, y, 1, 1, 1);
         #endif
