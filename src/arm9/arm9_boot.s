@@ -43,7 +43,7 @@ Arm9ResetBootstrap:
 	mov r0,#0x1f
 	msr cpsr_cxsf,r0
 	sub sp,r1,#0x4
-#if defined(EXTEND_VERSION) && FW_REGION != INTL
+#if defined(EXTEND_HOTPLUG) && FW_REGION != INTL
 	bl InitializeResidentCode
 #else
 	bl Arm9InitializeDataAndBss

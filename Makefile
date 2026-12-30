@@ -6,14 +6,18 @@ FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
 
 include tools.mk
 
-COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
-.PHONY: extend all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter extend $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
-.NOTPARALLEL:
+EXTEND_HOTPLUG ?= 1
+ifneq ($(EXTEND_HOTPLUG),0)
+ifneq ($(EXTEND_HOTPLUG),1)
+$(error EXTEND_HOTPLUG must be 0 or 1)
+endif
 endif
 
-extend:
-	$(MAKE) FIRMWARE=extend all
+COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
+.PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
+ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+.NOTPARALLEL:
+endif
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -21,14 +25,14 @@ $(FIRMWARES):
 # Compare retail layouts even when LAYOUT=auto is set. / 原版校验始终使用固定布局。
 compare_all: $(COMPARE_TARGETS)
 $(COMPARE_TARGETS): compare_%:
-	$(MAKE) FIRMWARE=$* LAYOUT=fixed all
+	$(MAKE) FIRMWARE=$* LAYOUT=fixed EXTEND_HOTPLUG=0 all
 
 clean: clean-tools
 	rm -rf build
-	rm -f custom_extend.bin custom_extend.sym $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
+	rm -f $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := extend tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
@@ -37,34 +41,21 @@ FIRMWARE ?= v$(or $(VERSION),1)
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
-ifeq ($(filter $(FIRMWARES) extend,$(FIRMWARE)),)
+ifeq ($(filter $(FIRMWARES),$(FIRMWARE)),)
 $(error $(FIRMWARE) is not a supported firmware)
 endif
 
+override BUILD := build/$(FIRMWARE)
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
-ifeq ($(FIRMWARE),extend)
-ifeq ($(EXTEND_HOTPLUG),0)
-EXTEND_STOCK := 1
-# A disabled profile reproduces the original image, including its fixed layout.
-# 关闭独立功能时，直接使用所选原版的固定布局。
-all:
-	$(MAKE) FIRMWARE=$(BASE) LAYOUT=fixed all
-	cp official_$(BASE).bin custom_extend.bin
-	cp official_$(BASE).sym custom_extend.sym
-else
-override BUILD := build/extend/$(BASE)
-PROFILE_RULES := versions/$(BASE)/config.mk $(VERSION_DIR)/checks.mk
-include $(VERSION_DIR)/checks.mk
-endif
-else
-override BUILD := build/$(FIRMWARE)
+
+ifeq ($(EXTEND_HOTPLUG),1)
+FEATURE_RULES := extensions/hotplug/rules.mk
+include $(FEATURE_RULES)
 endif
 
-ifndef EXTEND_STOCK
-REVISION := $(if $(filter extend,$(FIRMWARE)),$(BASE),$(FIRMWARE))
-LCF7 := versions/$(REVISION)/arm7.lcf
-LCF9 := versions/$(REVISION)/arm9.lcf
+LCF7 := $(VERSION_DIR)/arm7.lcf
+LCF9 := $(VERSION_DIR)/arm9.lcf
 ifneq ($(words $(wildcard $(LCF7) $(LCF9))),2)
 $(error $(FIRMWARE) requires $(LCF7) and $(LCF9))
 endif
@@ -86,10 +77,12 @@ $(error LAYOUT must be fixed or auto)
 endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
-ifeq ($(FIRMWARE),extend)
-# The root output name is stable, so repack it for each selected configuration.
-.PHONY: extend-output-force
-$(OUTPUT) $(SYMBOLS): extend-output-force
+
+# Plain auto builds and feature builds share the custom output names.
+# 自动布局和启用功能时共用输出名，切换配置后重新生成镜像和符号表。
+ifeq ($(LAYOUT),auto)
+.PHONY: force-custom
+$(OUTPUT) $(SYMBOLS): force-custom
 endif
 
 # --- Source selection / 源文件选择 --------------------------------------------
@@ -143,7 +136,7 @@ FW_TARGET := $(EXTRA_DEFINES) -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VE
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
-MW_DIR := $(if $(filter v1 v2,$(REVISION)),$(MW56_DIR),$(MW72_DIR))
+MW_DIR := $(if $(filter v1 v2,$(FIRMWARE)),$(MW56_DIR),$(MW72_DIR))
 MWCC := $(MW_DIR)/mwccarm.exe
 MWASM := $(MW_DIR)/mwasmarm-incbin.exe
 MWLD := $(MW_DIR)/mwldarm.exe
@@ -154,7 +147,7 @@ OBJ_DIRS := $(sort $(patsubst %/,%,$(dir $(OBJECTS))))
 $(sort $(BUILD) $(OBJ_DIRS)):
 	mkdir -p $@
 
-$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk $(PROFILE_RULES) | $(OBJ_DIRS)
+$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk $(FEATURE_RULES) | $(OBJ_DIRS)
 
 # --- CPU and file options / CPU 与文件编译选项 --------------------------------
 
@@ -173,7 +166,7 @@ $(ARM7_C): CPU := arm7tdmi
 $(ARM7_C): private FW_CFLAGS += -DARM7 -opt space
 
 # Later builds still use b56 for these files. / 后续版本中的这些文件仍用 b56。
-ifeq ($(filter v1 v2,$(REVISION)),)
+ifeq ($(filter v1 v2,$(FIRMWARE)),)
 MW56_OBJECTS := $(call arm9,ui/boot_animation ui/chat_history ui/chat_overlay font_render layout \
     month_view sound/sound_alarm_slots ui/sprite_layout ui/text_render) $(call arm7,sound/sequence_player sound/sound_%)
 $(MW56_OBJECTS): private MWCC := $(MW56_DIR)/mwccarm.exe
@@ -254,13 +247,10 @@ include assets.mk
 # MWLD uses basenames. Strip directories only from the linker input.
 # MWLD 按文件名索引，源码中的目录仅在传入链接器时去掉。
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
-$(BUILD)/arm7.lcf: $(LCF7) Makefile
-$(BUILD)/arm9.lcf: $(LCF9) Makefile
-ifeq ($(FIRMWARE),extend)
-$(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: versions/extend/layout.py $(VERSION_DIR)/config.mk | $(BUILD)
-	$(PYTHON) -B versions/extend/layout.py versions/$(REVISION)/$(@F) $@ $(FW_REGION)
+$(BUILD)/arm%.lcf: $(VERSION_DIR)/arm%.lcf Makefile $(LAYOUT_SCRIPT) $(FEATURE_RULES) | $(BUILD)
+ifeq ($(EXTEND_HOTPLUG),1)
+	$(PYTHON) -B $(LAYOUT_SCRIPT) $< $@ $(FW_REGION)
 else
-$(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: | $(BUILD)
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
 endif
 
@@ -286,7 +276,7 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 
 $(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
 ifeq ($(COMPACT_BOOT),1)
-	$(PYTHON) -B versions/extend/compact/pack.py $(BUILD) "$(DSFWTOOL)" "$(ARM_PREFIX)" $@
+	$(PYTHON) -B extensions/hotplug/compact/pack.py $(BUILD) "$(DSFWTOOL)" "$(ARM_PREFIX)" $@
 else
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
 		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
@@ -312,8 +302,6 @@ ifeq ($(LAYOUT),fixed)
 	"$(CRC_TOOL)" crc32-official --warn-mismatch --image "$(OUTPUT)" --range-end "$(CRC32_END)" \
 		--private-fill-start "$(OFFICIAL_PRIVATE_FILL_START)" --private-fill-end "$(OFFICIAL_PRIVATE_FILL_END)" \
 		--expected "$(CRC32_EXPECTED)"
-endif
-
 endif
 
 endif

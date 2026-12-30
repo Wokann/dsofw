@@ -13,14 +13,18 @@
 | `make v3 ique_v2` | 构建指定的一个或多个版本 |
 | `make compare_v3` | 按原版布局构建并校验 V3 |
 | `make compare_all` | 依次构建并校验全部十个版本 |
-| `make v3 LAYOUT=auto` | 根据压缩后的组件大小自动排布 |
+| `make v3` | 默认启用[卡槽热拔插](extensions/hotplug/README.zh-cn.md)，生成 `custom_v3.bin` 和 `custom_v3.sym` |
+| `make v3 EXTEND_HOTPLUG=0` | 构建固定布局的原版 V3 |
+| `make v3 EXTEND_HOTPLUG=0 LAYOUT=auto` | 关闭卡槽热拔插，根据压缩后的组件大小自动排布 |
 | `make clean` | 清理构建产物，保留编译器及参考校验文件 |
 
 可选版本为 `v1` 至 `v7`、`ique_v1`、`ique_v2` 和 `kor_v1`。使用 `mingw32-make` 的环境中，将命令中的 `make` 换成 `mingw32-make`。
 
-镜像和同名符号表生成在仓库根目录，中间文件位于 `build/<版本>/`。
-默认构建生成 `official_v3.bin` 和 `official_v3.sym` 等文件，按对应的只读 `.crc32` 文件校验。
+`EXTEND_HOTPLUG` 默认为 `1`。`compare_*` 始终关闭卡槽热拔插。
+
+镜像和同名符号表生成在仓库根目录，原版中间文件位于 `build/<版本>/`。
+关闭功能并使用固定布局时生成 `official_v3.bin` 和 `official_v3.sym` 等文件，按对应的只读 `.crc32` 文件校验。
 CRC32 不匹配时会提示差异并保留镜像，组件越界会导致打包失败。
 
-自定义构建生成 `custom_v3.bin` 和 `custom_v3.sym` 等文件，跳过原版 CRC32 比较。
+关闭功能并选择自动布局时跳过原版 CRC32 比较，生成的 `custom_v3.bin` 和 `custom_v3.sym` 会覆盖同版本的功能构建产物。
 自动布局只调整组件在 Flash 中的位置，镜像容量和运行内存限制仍然适用。

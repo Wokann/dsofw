@@ -14,7 +14,7 @@ BootProcedureMask:
 Arm7CrtDataInitTable:
 	.word Arm7CopyTable, Arm7CopyTableEnd
 	.word Arm7BssStart
-#if defined(EXTEND_VERSION) && FW_REGION != INTL
+#if defined(EXTEND_HOTPLUG) && FW_REGION != INTL
 	.word Arm7BssStart, Arm7ResidentEnd
 #else
 	.word Arm7BssStart, Arm7BssEnd
