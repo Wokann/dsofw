@@ -1,5 +1,10 @@
 #include "types.h"
 #include "system_work.h"
+#ifdef EXTEND_TVOUT
+#include "boot_shared.h"
+/* ARM9 owns the remaining main RAM. Keep the ARM7 mirror empty. */
+#define MAIN_ARM7_BOUNDARY ((u8 *)(MAIN_LIMIT + 0x00400000))
+#endif
 
 enum ArenaId { MAIN_ARM7 = 1, SHARED_ARM7 = 7, PRIVATE_ARM7 = 8 };
 
@@ -48,7 +53,11 @@ u8 *Arm7GetArenaLow(unsigned id)
 u8 *Arm7GetInitialArenaHigh(unsigned id)
 {
     switch (id) {
+#ifdef EXTEND_TVOUT
+    case MAIN_ARM7: return MAIN_ARM7_BOUNDARY;
+#else
     case MAIN_ARM7: return (u8 *)0x027ff000;
+#endif
     case SHARED_ARM7: return PRIVATE_BASE;
     case PRIVATE_ARM7: {
         u8 *top = STACK_TOP - (u32)Arm7IrqStackSize;
@@ -67,7 +76,11 @@ u8 *Arm7GetInitialArenaHigh(unsigned id)
 u8 *Arm7GetInitialArenaLow(unsigned id)
 {
     switch (id) {
+#ifdef EXTEND_TVOUT
+    case MAIN_ARM7: return MAIN_ARM7_BOUNDARY;
+#else
     case MAIN_ARM7: return (u8 *)0x027c0000;
+#endif
     case SHARED_ARM7: return (u32)SharedWramEnd > (u32)PRIVATE_BASE ? PRIVATE_BASE : SharedWramEnd;
     /* Keep the heap above the shared WRAM image. / 堆起点不能落在共享 WRAM 镜像内。 */
     case PRIVATE_ARM7: {

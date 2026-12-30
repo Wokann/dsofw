@@ -49,8 +49,7 @@ F-Writer 将其刷写为当时的最新固件，目的可能是封锁这些主�
 
 ## 构建
 
-在 [`retail/`](retail/) 目录运行 `make` 可重建全部已收录固件变体；进入某个版本目录后运行
-`make` 则只构建该版本。运行 `make verify-firmware` 可将重建镜像与记录的归一化 CRC32 比较。
+本分支在 DS Lite 的 `v6`、`v7`、`ique_v2` 和 `kor_v1` 中提供电视输出开关。在主菜单长按 **L + X** 两秒切换，开机默认双屏。运行 `make v6` 构建，运行 `make compare_all` 校验十个原版。详见[构建说明](INSTALL.zh-cn.md)。
 
 ## 关联项目
 

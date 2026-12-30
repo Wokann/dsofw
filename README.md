@@ -60,10 +60,7 @@ Nintendo policy or motive.
 
 ## Building
 
-Run `make` in [`retail/`](retail/) to rebuild every listed firmware variant,
-or enter a version directory to build that version alone.  Run
-`make verify-firmware` to compare rebuilt images with the recorded normalised
-CRC32 values.
+This branch adds a TV-out switch to the DS Lite revisions `v6`, `v7`, `ique_v2` and `kor_v1`. Hold **L + X** in the main menu for two seconds to toggle it. Each boot starts in dual-screen mode. Use `make v6` to build or `make compare_all` to check all ten original versions. See the [build instructions](INSTALL.md).
 
 ## Related project
 

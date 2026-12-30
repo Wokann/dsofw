@@ -1,5 +1,8 @@
 #include "backlight.h"
 #include "boot_menu.h"
+#ifdef EXTEND_TVOUT
+    #include "boot_shared.h"
+#endif
 #include "ui_sound.h"
 #include "dialog.h"
 #include "system_frame.h"
@@ -300,6 +303,22 @@ static void SlideBackToMenu(void)
     }
 }
 
+#ifdef EXTEND_TVOUT
+static void UpdateTvOut(void)
+{
+    enum { KEY_LX = 0x0200 | 0x0400, HOLD_FRAMES = 120 };
+
+    /* Count consecutive menu frames. Saturate until either key is released.
+     * 只计主菜单内的连续帧，持续按住不会重复触发。 */
+    if (BootMenu.state != BROWSE_MENU || BootMenu.alarm.state != ALARM_IDLE ||
+        KeysHeld(KEY_LX) != KEY_LX) {
+        BootMenu.tvOutHold = 0;
+    } else if (BootMenu.tvOutHold < HOLD_FRAMES && ++BootMenu.tvOutHold == HOLD_FRAMES) {
+        BOOT_SHARED->tvOutEnabled ^= 1;
+    }
+}
+#endif
+
 int UpdateBootMenu(void)
 {
     int result = STAY_IN_MENU;
@@ -307,6 +326,9 @@ int UpdateBootMenu(void)
     struct AlarmUi *alarm = &BootMenu.alarm;
 
     UpdateInputState();
+#ifdef EXTEND_TVOUT
+    UpdateTvOut();
+#endif
     ResetSpriteLists();
     if (BootMenu.showPanels && !BootMenu.hidePanels)
         UpdateMenuPanels();

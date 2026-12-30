@@ -18,7 +18,7 @@ $(FIRMWARES):
 # Compare retail layouts even when LAYOUT=auto is set. / 原版校验始终使用固定布局。
 compare_all: $(COMPARE_TARGETS)
 $(COMPARE_TARGETS): compare_%:
-	$(MAKE) FIRMWARE=$* LAYOUT=fixed all
+	$(MAKE) FIRMWARE=$* LAYOUT=fixed EXTEND_TVOUT=0 all
 
 clean: clean-tools
 	rm -rf build
@@ -41,6 +41,18 @@ endif
 override BUILD := build/$(FIRMWARE)
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
+
+EXTEND_TVOUT ?= 0
+ifneq ($(EXTEND_TVOUT),0)
+ifneq ($(EXTEND_TVOUT),1)
+$(error EXTEND_TVOUT must be 0 or 1)
+endif
+ifeq ($(filter v6 v7 ique_v2 kor_v1,$(FIRMWARE)),)
+$(error EXTEND_TVOUT requires a USG firmware)
+endif
+FEATURE_RULES := extensions/tvout/rules.mk
+include $(FEATURE_RULES)
+endif
 
 LCF7 := $(VERSION_DIR)/arm7.lcf
 LCF9 := $(VERSION_DIR)/arm9.lcf
@@ -66,6 +78,13 @@ endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
 
+# Plain auto builds and feature builds share the custom output names.
+# 自动布局和启用功能时共用输出名，切换配置后重新生成镜像和符号表。
+ifeq ($(LAYOUT),auto)
+.PHONY: force-custom
+$(OUTPUT) $(SYMBOLS): force-custom
+endif
+
 # --- Source selection / 源文件选择 --------------------------------------------
 
 # The layouts select objects. Wildcards identify their source language.
@@ -74,8 +93,8 @@ vpath %.c src
 
 lcf_files = $(sort $(foreach sec,text rodata data bss,\
     $(patsubst %.o(.$(sec)),%.o,$(filter %.o(.$(sec)),$(file <$(1))))))
-INPUT7 := $(call lcf_files,$(LCF7))
-INPUT9 := $(call lcf_files,$(LCF9))
+INPUT7 := $(sort $(call lcf_files,$(LCF7)) $(EXTRA_ARM7))
+INPUT9 := $(sort $(call lcf_files,$(LCF9)) $(EXTRA_ARM9))
 INPUTS := $(INPUT7) $(INPUT9)
 ARM7_INPUTS := $(notdir $(INPUT7))
 ARM9_INPUTS := $(notdir $(INPUT9))
@@ -113,7 +132,7 @@ ARM9_OBJS := $(filter $(addprefix %/,$(ARM9_INPUTS)),$(OBJECTS))
 
 INCLUDE_DIRS := include src sounds strings $(BUILD)
 VERSION_MACRO := FW_$(FW_REGION)_VERSION
-FW_TARGET := -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
+FW_TARGET := $(EXTRA_DEFINES) -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
@@ -128,7 +147,7 @@ OBJ_DIRS := $(sort $(patsubst %/,%,$(dir $(OBJECTS))))
 $(sort $(BUILD) $(OBJ_DIRS)):
 	mkdir -p $@
 
-$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk | $(OBJ_DIRS)
+$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk $(FEATURE_RULES) | $(OBJ_DIRS)
 
 # --- CPU and file options / CPU 与文件编译选项 --------------------------------
 
@@ -228,8 +247,12 @@ include assets.mk
 # MWLD uses basenames. Strip directories only from the linker input.
 # MWLD 按文件名索引，源码中的目录仅在传入链接器时去掉。
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
-$(BUILD)/arm%.lcf: $(VERSION_DIR)/arm%.lcf Makefile | $(BUILD)
+$(BUILD)/arm%.lcf: $(VERSION_DIR)/arm%.lcf Makefile $(LAYOUT_SCRIPT) $(FEATURE_RULES) | $(BUILD)
+ifeq ($(EXTEND_TVOUT),1)
+	$(PYTHON) -B $(LAYOUT_SCRIPT) $< $@ $(FW_REGION)
+else
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
+endif
 
 # MWLD appends each output section with >>. Start every link with empty components.
 # MWLD 用 >> 逐段追加，重新链接前需清空各组件。
@@ -253,8 +276,8 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 
 $(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
-		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
-		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
+		-p1 -comp $(EXTEND_P12) -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp $(EXTEND_P12) -encrypt $(BUILD)/p2.bin \
+		-p3 -comp $(EXTEND_P345) $(BUILD)/p3.bin -p4 -comp $(EXTEND_P345) $(BUILD)/p4.bin -p5 -comp $(EXTEND_P345) $(BUILD)/p5.bin
 
 # --- Image checks / 镜像校验 --------------------------------------------------
 

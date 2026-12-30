@@ -9,6 +9,11 @@
 
 #define DISPSTAT (*(volatile u16 *)0x04000004)
 #define NITRO2_REGCNT (*(volatile u16 *)0x04001080)
+#ifdef EXTEND_TVOUT
+#define NITRO2_DISPCNT2 (*(volatile u16 *)0x04001090)
+#define NITRO2_DISPSW   (*(volatile u16 *)0x040010a0)
+enum { TV_OUT = 1 << 14 };
+#endif
 #define SIOCNT (*(volatile u16 *)0x04000128)
 #define SIOCNT32 (*(volatile u32 *)0x04000128)
 #define SIODATA32 (*(volatile u32 *)0x04000120)
@@ -62,10 +67,22 @@ void RunBootTransferStateMachine(void)
 {
     const volatile struct BootShared *shared = BOOT_SHARED;
     u32 zero = 0;
+#ifdef EXTEND_TVOUT
+    u32 tvOut = 0;
+#endif
 
     Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #ifdef EXTEND_TVOUT
+    /* Keep only the two display controls accessible. Start with both LCDs.
+     * 只开放两个显示寄存器，每次开机均使用正常双屏。 */
+    NITRO2_REGCNT = 0xfcfc;
+    NITRO2_DISPSW = 0;
+    NITRO2_DISPCNT2 = 0;
+    BOOT_SHARED->tvOutEnabled = 0;
+    #else
     NITRO2_REGCNT = 0xffff;
+    #endif
 #endif
     SIOCNT = 0x1000;
     SIODATA32 = 0;
@@ -121,6 +138,20 @@ void RunBootTransferStateMachine(void)
 
     for (;;) {
         Arm7WaitForIrq(1, 1);
+#ifdef EXTEND_TVOUT
+        /* Only touch the routing on a menu request, once per change.
+         * 收到菜单切换请求后在垂直消隐期更新一次，平时不重写。 */
+        if (shared->tvOutEnabled != tvOut) {
+            tvOut = shared->tvOutEnabled;
+            if (tvOut) {
+                NITRO2_DISPCNT2 = 1;
+                NITRO2_DISPSW = TV_OUT;
+            } else {
+                NITRO2_DISPSW = 0;
+                NITRO2_DISPCNT2 = 0;
+            }
+        }
+#endif
 
         if (shared->arm7State == WAIT_DEVICES) {
             if (BOOT_FLAGS & BOOT_DEVICES_READY) {

@@ -11,7 +11,12 @@ struct BootShared {
     void *arm7Destination;
     const void *arm7Staging;
     u16 resourceCrc, programCrc;
+#ifdef EXTEND_TVOUT
+    /* Offset 0x1a is PATCH_MODE. / 0x1a 已由游戏启动逻辑使用。 */
+    unsigned char console, backlightLevels, patchMode, tvOutEnabled;
+#else
     unsigned char console, backlightLevels, reserved1a[2];
+#endif
     union {
         const void *stagingEnd;
         u32 stagedBytes;
@@ -21,6 +26,9 @@ struct BootShared {
 
 /* Both startup stubs use these offsets. / 双 CPU 启动汇编依赖这些偏移。 */
 CHECK_SIZE(BootShared, 0x28);
+#ifdef EXTEND_TVOUT
+CHECK_OFFSET(BootShared, tvOutEnabled, 0x1b);
+#endif
 CHECK_OFFSET(BootShared, settingsOffset, 0x08);
 CHECK_OFFSET(BootShared, arm7Destination, 0x0c);
 CHECK_OFFSET(BootShared, arm7Staging, 0x10);

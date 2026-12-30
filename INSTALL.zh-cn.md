@@ -18,6 +18,14 @@
 
 可选版本为 `v1` 至 `v7`、`ique_v1`、`ique_v2` 和 `kor_v1`。使用 `mingw32-make` 的环境中，将命令中的 `make` 换成 `mingw32-make`。
 
+## DS Lite 电视输出
+
+`v6`、`v7`、`ique_v2` 和 `kor_v1` 默认启用 `EXTEND_TVOUT`。例如，`make v6` 生成 `custom_v6.bin` 和 `custom_v6.sym`，中间文件位于 `build/tvout/v6/`。`make v6 EXTEND_TVOUT=0` 或 `make compare_v6` 构建原版。NTR 固件不支持该选项。
+
+每次开机均使用普通双屏。在主菜单连续按住 **L + X** 约两秒（120 帧）切换电视输出。松开任一键再按住两秒可切回双屏。组合键仅在主菜单生效，选择不写入用户设置。电视输出需要对应硬件，开启时上屏信号线改作视频输出，原装上屏可能显示黄色。固件不调整背光。
+
+## 原版构建
+
 镜像和同名符号表生成在仓库根目录，中间文件位于 `build/<版本>/`。
 默认构建生成 `official_v3.bin` 和 `official_v3.sym` 等文件，按对应的只读 `.crc32` 文件校验。
 CRC32 不匹配时会提示差异并保留镜像，组件越界会导致打包失败。
