@@ -6,14 +6,18 @@ FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
 
 include tools.mk
 
-COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
-.PHONY: extend all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter extend $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
-.NOTPARALLEL:
+EXTEND_RSAPATCH ?= 1
+ifneq ($(EXTEND_RSAPATCH),0)
+ifneq ($(EXTEND_RSAPATCH),1)
+$(error EXTEND_RSAPATCH must be 0 or 1)
+endif
 endif
 
-extend:
-	$(MAKE) FIRMWARE=extend all
+COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
+.PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
+ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+.NOTPARALLEL:
+endif
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -21,14 +25,14 @@ $(FIRMWARES):
 # Compare retail layouts even when LAYOUT=auto is set. / 原版校验始终使用固定布局。
 compare_all: $(COMPARE_TARGETS)
 $(COMPARE_TARGETS): compare_%:
-	$(MAKE) FIRMWARE=$* LAYOUT=fixed all
+	$(MAKE) FIRMWARE=$* LAYOUT=fixed EXTEND_RSAPATCH=0 all
 
 clean: clean-tools
 	rm -rf build
-	rm -f custom_extend.bin custom_extend.sym $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
+	rm -f $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := extend tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
@@ -37,18 +41,17 @@ FIRMWARE ?= v$(or $(VERSION),1)
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
-ifeq ($(filter $(FIRMWARES) extend,$(FIRMWARE)),)
+ifeq ($(filter $(FIRMWARES),$(FIRMWARE)),)
 $(error $(FIRMWARE) is not a supported firmware)
 endif
 
+override BUILD := build/$(FIRMWARE)
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
-ifeq ($(FIRMWARE),extend)
-# Keep objects for different feature selections apart. / 各功能组合使用独立对象缓存。
-override BUILD := build/extend/$(EXTEND_8_LANGUAGES)$(EXTEND_HOTPLUG)$(EXTEND_BACKLIGHT5)$(EXTEND_PASSME)$(EXTEND_RSAPATCH)
-include $(VERSION_DIR)/checks.mk
-else
-override BUILD := build/$(FIRMWARE)
+
+ifeq ($(EXTEND_RSAPATCH),1)
+FEATURE_RULES := extensions/rsapatch/rules.mk
+include $(FEATURE_RULES)
 endif
 
 LCF7 := $(VERSION_DIR)/arm7.lcf
@@ -74,10 +77,12 @@ $(error LAYOUT must be fixed or auto)
 endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
-ifeq ($(FIRMWARE),extend)
-# The root output name is stable, so repack it for each selected configuration.
-.PHONY: extend-output-force
-$(OUTPUT) $(SYMBOLS): extend-output-force
+
+# Plain auto builds and feature builds share the custom output names.
+# 自动布局和启用功能时共用输出名，切换配置后重新生成镜像和符号表。
+ifeq ($(LAYOUT),auto)
+.PHONY: force-custom
+$(OUTPUT) $(SYMBOLS): force-custom
 endif
 
 # --- Source selection / 源文件选择 --------------------------------------------
@@ -88,8 +93,8 @@ vpath %.c src
 
 lcf_files = $(sort $(foreach sec,text rodata data bss,\
     $(patsubst %.o(.$(sec)),%.o,$(filter %.o(.$(sec)),$(file <$(1))))))
-INPUT7 := $(call lcf_files,$(LCF7))
-INPUT9 := $(call lcf_files,$(LCF9))
+INPUT7 := $(sort $(call lcf_files,$(LCF7)) $(EXTRA_ARM7))
+INPUT9 := $(sort $(call lcf_files,$(LCF9)) $(EXTRA_ARM9))
 INPUTS := $(INPUT7) $(INPUT9)
 ARM7_INPUTS := $(notdir $(INPUT7))
 ARM9_INPUTS := $(notdir $(INPUT9))
@@ -142,7 +147,7 @@ OBJ_DIRS := $(sort $(patsubst %/,%,$(dir $(OBJECTS))))
 $(sort $(BUILD) $(OBJ_DIRS)):
 	mkdir -p $@
 
-$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk | $(OBJ_DIRS)
+$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk $(FEATURE_RULES) | $(OBJ_DIRS)
 
 # --- CPU and file options / CPU 与文件编译选项 --------------------------------
 
@@ -242,10 +247,12 @@ include assets.mk
 # MWLD uses basenames. Strip directories only from the linker input.
 # MWLD 按文件名索引，源码中的目录仅在传入链接器时去掉。
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
-$(BUILD)/arm7.lcf: $(LCF7) Makefile
-$(BUILD)/arm9.lcf: $(LCF9) Makefile
-$(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: | $(BUILD)
+$(BUILD)/arm%.lcf: $(VERSION_DIR)/arm%.lcf Makefile $(LAYOUT_SCRIPT) $(FEATURE_RULES) | $(BUILD)
+ifeq ($(EXTEND_RSAPATCH),1)
+	$(PYTHON) -B $(LAYOUT_SCRIPT) $< $@ $(FW_REGION)
+else
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
+endif
 
 # MWLD appends each output section with >>. Start every link with empty components.
 # MWLD 用 >> 逐段追加，重新链接前需清空各组件。
@@ -269,8 +276,8 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 
 $(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
-		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
-		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
+		-p1 -comp $(EXTEND_P12) -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp $(EXTEND_P12) -encrypt $(BUILD)/p2.bin \
+		-p3 -comp $(EXTEND_P345) $(BUILD)/p3.bin -p4 -comp $(EXTEND_P345) $(BUILD)/p4.bin -p5 -comp $(EXTEND_P345) $(BUILD)/p5.bin
 
 # --- Image checks / 镜像校验 --------------------------------------------------
 
