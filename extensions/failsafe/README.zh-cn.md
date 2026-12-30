@@ -15,16 +15,19 @@
 
 先按[原版构建说明](../../INSTALL.zh-cn.md)配置工具。开启救砖时另需带 zlib 的 Python 3，以及 `arm-none-eabi-gcc`、`arm-none-eabi-objcopy`、`arm-none-eabi-nm`。可通过 `ARM_PREFIX` 指定工具链前缀。
 
-| 命令 | 目标 |
+直接选择 `v1` 至 `v7`（256 KiB）或 `ique_v1`、`ique_v2`、`kor_v1`（512 KiB）。本分支默认开启双槽救砖（`EXTEND_FAILSAFE=1`）。设为 `0` 可关闭。
+
+| 命令 | 结果 |
 | --- | --- |
-| `make extend` 或 `make -j8 FIRMWARE=extend all` | 默认韩版 `kor_v1` |
-| `make -j8 extend BASE=ique_v2` | 神游 DS Lite，512 KiB |
-| `make extend BASE=v5` | 国际版 v5，256 KiB |
-| `make extend BASE=ique_v2 EXTEND_FAILSAFE=0` | 关闭救砖，输出原版神游 DS Lite 镜像 |
+| `make v6` 或 `make v6 EXTEND_FAILSAFE=1` | 启用双槽救砖的 `custom_v6.bin` 和 `custom_v6.sym` |
+| `make v6 EXTEND_FAILSAFE=0` | 原版 `official_v6.bin` 和 `official_v6.sym` |
+| `make -j8 ique_v2` | 神游 DS Lite，512 KiB |
+| `make -j8 FIRMWARE=kor_v1 all` | 韩版，512 KiB |
+| `make compare_all` | 按固定布局校验十个原版，强制关闭双槽救砖 |
 
-`BASE` 可选 `v1` 至 `v7`（256 KiB）及 `ique_v1`、`ique_v2`、`kor_v1`（512 KiB）。保持原版容量，请按机型选择。原版的构建命令仍可单独使用。
+构建先生成固定布局的原版，再用它打包救砖镜像。`custom_<版本>.sym` 对应二级原版程序，一级引导的 `stage7.elf`、`stage9.elf` 和最终镜像 `failsafe.bin` 位于 `build/failsafe/<版本>/`。如需逐字节复现压缩结果，请使用相同的 Python 和 zlib 版本。
 
-输出为根目录的 `custom_extend.bin` 和原版符号表 `custom_extend.sym`。开启救砖时，`build/extend/<BASE>/` 中另有一级引导的 `stage7.elf`、`stage9.elf` 和该版本的 `failsafe.bin`。构建不写入个人设置。
+`custom_<版本>.bin` 和 `custom_<版本>.sym` 也用于指定 `EXTEND_FAILSAFE=0 LAYOUT=auto` 的构建。两种构建会覆盖同名输出。构建不写入个人设置。
 
 ## 布局与校验
 

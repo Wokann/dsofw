@@ -6,14 +6,18 @@ FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
 
 include tools.mk
 
-COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
-.PHONY: extend all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter extend $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
-.NOTPARALLEL:
+EXTEND_FAILSAFE ?= 1
+ifneq ($(EXTEND_FAILSAFE),0)
+ifneq ($(EXTEND_FAILSAFE),1)
+$(error EXTEND_FAILSAFE must be 0 or 1)
+endif
 endif
 
-extend:
-	$(MAKE) FIRMWARE=extend all
+COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
+.PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
+ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+.NOTPARALLEL:
+endif
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -21,23 +25,19 @@ $(FIRMWARES):
 # Compare retail layouts even when LAYOUT=auto is set. / 原版校验始终使用固定布局。
 compare_all: $(COMPARE_TARGETS)
 $(COMPARE_TARGETS): compare_%:
-	$(MAKE) FIRMWARE=$* LAYOUT=fixed all
+	$(MAKE) FIRMWARE=$* LAYOUT=fixed EXTEND_FAILSAFE=0 all
 
 clean: clean-tools
 	rm -rf build
-	rm -f custom_extend.bin custom_extend.sym
 	rm -f $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := extend tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
 
 FIRMWARE ?= v$(or $(VERSION),1)
-ifeq ($(FIRMWARE),extend)
-include versions/extend/config.mk
-else
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
@@ -48,6 +48,11 @@ endif
 override BUILD := build/$(FIRMWARE)
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
+
+ifeq ($(EXTEND_FAILSAFE),1)
+override LAYOUT := fixed
+include extensions/failsafe/rules.mk
+endif
 
 LCF7 := $(VERSION_DIR)/arm7.lcf
 LCF9 := $(VERSION_DIR)/arm9.lcf
@@ -72,6 +77,13 @@ $(error LAYOUT must be fixed or auto)
 endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
+
+# Plain auto builds and feature builds share the custom output names.
+# 自动布局和启用功能时共用输出名，切换配置后重新生成镜像和符号表。
+ifeq ($(LAYOUT),auto)
+.PHONY: force-custom
+$(OUTPUT) $(SYMBOLS): force-custom
+endif
 
 # --- Source selection / 源文件选择 --------------------------------------------
 
@@ -284,5 +296,4 @@ ifeq ($(LAYOUT),fixed)
 		--expected "$(CRC32_EXPECTED)"
 endif
 
-endif
 endif

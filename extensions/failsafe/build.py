@@ -6,7 +6,7 @@ import subprocess
 import sys
 import zlib
 
-SOURCE = Path("versions/extend")
+SOURCE = Path(__file__).resolve().parent
 SECONDARY = 0x1000
 
 
@@ -43,12 +43,12 @@ def compile_stage(cpu, folder, prefix, settings):
     return entry
 
 
-def build(base, prefix, tool, crc_end):
-    stock = Path("build") / base
-    dst = Path("build/extend") / base
+def build(revision, prefix, tool, crc_end, output):
+    stock = Path("build") / revision
+    dst = Path("build/failsafe") / revision
     dst.mkdir(parents=True, exist_ok=True)
-    original = Path("official_" + base + ".bin").read_bytes()
-    expected = int(Path("official_" + base + ".crc32").read_text().strip(), 0)
+    original = Path("official_" + revision + ".bin").read_bytes()
+    expected = int(Path("official_" + revision + ".crc32").read_text().strip(), 0)
     check(zlib.crc32(original[:int(crc_end, 0)]) == expected, "retail reference CRC32")
     settings = len(original) - 0x200
     h = unpack_from("<20H", original)
@@ -80,7 +80,7 @@ def build(base, prefix, tool, crc_end):
 
     # Only P2 placement is automatic. All other physical addresses stay fixed.
     # 只让一级 P2 自动排列，原版其余组件的物理起点均不变。
-    layout = (Path("versions") / base / "layout.ld").read_text(encoding="utf-8")
+    layout = (Path("versions") / revision / "layout.ld").read_text(encoding="utf-8")
     lines = ["P2 auto" if line.startswith("P2 fixed ") else line for line in layout.splitlines()]
     (dst / "layout.ld").write_text("\n".join(lines) + "\n", encoding="utf-8")
     header = bytearray((stock / "h.bin").read_bytes())
@@ -119,9 +119,9 @@ def build(base, prefix, tool, crc_end):
     for cpu in (7, 9):
         check((dst / ("start%d.bin" % cpu)).read_bytes() ==
               (dst / ("stage%d.bin" % cpu)).read_bytes(), "bootstrap round trip")
-    shutil.copyfile(image, "custom_extend.bin")
+    shutil.copyfile(image, output)
     print("failsafe %s: boot end %#x, secondary [%#x, %#x), stock tail %#x, settings %#x" %
-          (base, end7, SECONDARY, SECONDARY + len(padded), first, settings))
+          (revision, end7, SECONDARY, SECONDARY + len(padded), first, settings))
 
 
 if __name__ == "__main__":
