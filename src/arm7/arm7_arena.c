@@ -1,6 +1,6 @@
 #include "types.h"
 #include "system_work.h"
-#ifdef EXTEND_VERSION
+#ifdef EXTEND_PASSME
 #include "boot_shared.h"
 /* ARM9 owns the remaining main RAM. Keep the ARM7 mirror empty. */
 #define MAIN_ARM7_BOUNDARY ((u8 *)(MAIN_LIMIT + 0x00400000))
@@ -53,7 +53,7 @@ u8 *Arm7GetArenaLow(unsigned id)
 u8 *Arm7GetInitialArenaHigh(unsigned id)
 {
     switch (id) {
-#ifdef EXTEND_VERSION
+#ifdef EXTEND_PASSME
     case MAIN_ARM7: return MAIN_ARM7_BOUNDARY;
 #else
     case MAIN_ARM7: return (u8 *)0x027ff000;
@@ -76,7 +76,7 @@ u8 *Arm7GetInitialArenaHigh(unsigned id)
 u8 *Arm7GetInitialArenaLow(unsigned id)
 {
     switch (id) {
-#ifdef EXTEND_VERSION
+#ifdef EXTEND_PASSME
     case MAIN_ARM7: return MAIN_ARM7_BOUNDARY;
 #else
     case MAIN_ARM7: return (u8 *)0x027c0000;
