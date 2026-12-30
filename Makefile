@@ -7,10 +7,13 @@ FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
 include tools.mk
 
 COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
-.PHONY: all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+.PHONY: extend all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
+ifneq ($(filter extend $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
 .NOTPARALLEL:
 endif
+
+extend:
+	$(MAKE) FIRMWARE=extend all
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -22,15 +25,19 @@ $(COMPARE_TARGETS): compare_%:
 
 clean: clean-tools
 	rm -rf build
+	rm -f custom_extend.bin custom_extend.sym
 	rm -f $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := extend tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
 
 FIRMWARE ?= v$(or $(VERSION),1)
+ifeq ($(FIRMWARE),extend)
+include versions/extend/config.mk
+else
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
@@ -277,4 +284,5 @@ ifeq ($(LAYOUT),fixed)
 		--expected "$(CRC32_EXPECTED)"
 endif
 
+endif
 endif
