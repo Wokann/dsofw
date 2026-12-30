@@ -52,8 +52,10 @@ int Arm7ReleaseCard(u16 id);
 void StartWirelessRuntime(void);
 void Arm7SwiWaitByLoop(u32 count);
 
-#if FW_REGION == KOR
+#if FW_REGION == KOR || defined(EXTEND_BACKLIGHT5)
     u8 ReadPmicRegister(u16 reg);
+#endif
+#if FW_REGION == KOR
     int StartCardTransfer(void);
     void CardBlockReady(void);
 #endif
@@ -97,13 +99,11 @@ void RunBootTransferStateMachine(void)
     SetPmicControlBits(13);
 #elif defined(USG)
     SetPmicControlBits(1);
-    #if FW_REGION == KOR
-        #ifdef EXTEND_BACKLIGHT5
-            u32 levels = DetectBacklight();
-        #else
-            u32 levels = ReadPmicRegister(4) & 0x40;
-        #endif
-    #endif
+#endif
+#ifdef EXTEND_BACKLIGHT5
+    u32 levels = DetectBacklight();
+#elif FW_REGION == KOR
+    u32 levels = ReadPmicRegister(4) & 0x40;
 #endif
     POWER_CONTROL = 1;
     SwiSoundBiasIncrease(16);
@@ -111,7 +111,7 @@ void RunBootTransferStateMachine(void)
     Arm7InitServices();
     InitPxiChannel1Callback(PxiChannel1UserCallback);
     InitRadioPower();
-#if FW_REGION == KOR
+#if FW_REGION == KOR || defined(EXTEND_BACKLIGHT5)
     BOOT_SHARED->backlightLevels = levels;
 #endif
     Arm7SetArenaLow(8, Arm7BssEnd);
@@ -214,4 +214,3 @@ void RunBootTransferStateMachine(void)
         }
     }
 }
-

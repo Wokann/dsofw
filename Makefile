@@ -44,15 +44,27 @@ endif
 VERSION_DIR := versions/$(FIRMWARE)
 include $(VERSION_DIR)/config.mk
 ifeq ($(FIRMWARE),extend)
-# Keep objects for different feature selections apart. / 各功能组合使用独立对象缓存。
-override BUILD := build/extend/$(EXTEND_8_LANGUAGES)$(EXTEND_HOTPLUG)$(EXTEND_BACKLIGHT5)$(EXTEND_PASSME)$(EXTEND_RSAPATCH)
+ifeq ($(EXTEND_BACKLIGHT5),0)
+EXTEND_STOCK := 1
+# A disabled profile reproduces the original image, including its fixed layout.
+# 关闭独立功能时，直接使用所选原版的固定布局。
+all:
+	$(MAKE) FIRMWARE=$(BASE) LAYOUT=fixed all
+	cp official_$(BASE).bin custom_extend.bin
+	cp official_$(BASE).sym custom_extend.sym
+else
+override BUILD := build/extend/$(BASE)
+PROFILE_RULES := versions/$(BASE)/config.mk $(VERSION_DIR)/checks.mk
 include $(VERSION_DIR)/checks.mk
+endif
 else
 override BUILD := build/$(FIRMWARE)
 endif
 
-LCF7 := $(VERSION_DIR)/arm7.lcf
-LCF9 := $(VERSION_DIR)/arm9.lcf
+ifndef EXTEND_STOCK
+REVISION := $(if $(filter extend,$(FIRMWARE)),$(BASE),$(FIRMWARE))
+LCF7 := versions/$(REVISION)/arm7.lcf
+LCF9 := versions/$(REVISION)/arm9.lcf
 ifneq ($(words $(wildcard $(LCF7) $(LCF9))),2)
 $(error $(FIRMWARE) requires $(LCF7) and $(LCF9))
 endif
@@ -88,8 +100,8 @@ vpath %.c src
 
 lcf_files = $(sort $(foreach sec,text rodata data bss,\
     $(patsubst %.o(.$(sec)),%.o,$(filter %.o(.$(sec)),$(file <$(1))))))
-INPUT7 := $(call lcf_files,$(LCF7))
-INPUT9 := $(call lcf_files,$(LCF9))
+INPUT7 := $(sort $(call lcf_files,$(LCF7)) $(EXTRA_ARM7))
+INPUT9 := $(sort $(call lcf_files,$(LCF9)) $(EXTRA_ARM9))
 INPUTS := $(INPUT7) $(INPUT9)
 ARM7_INPUTS := $(notdir $(INPUT7))
 ARM9_INPUTS := $(notdir $(INPUT9))
@@ -131,7 +143,7 @@ FW_TARGET := $(EXTRA_DEFINES) -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VE
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
-MW_DIR := $(if $(filter v1 v2,$(FIRMWARE)),$(MW56_DIR),$(MW72_DIR))
+MW_DIR := $(if $(filter v1 v2,$(REVISION)),$(MW56_DIR),$(MW72_DIR))
 MWCC := $(MW_DIR)/mwccarm.exe
 MWASM := $(MW_DIR)/mwasmarm-incbin.exe
 MWLD := $(MW_DIR)/mwldarm.exe
@@ -142,7 +154,7 @@ OBJ_DIRS := $(sort $(patsubst %/,%,$(dir $(OBJECTS))))
 $(sort $(BUILD) $(OBJ_DIRS)):
 	mkdir -p $@
 
-$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk | $(OBJ_DIRS)
+$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk $(PROFILE_RULES) | $(OBJ_DIRS)
 
 # --- CPU and file options / CPU 与文件编译选项 --------------------------------
 
@@ -161,7 +173,7 @@ $(ARM7_C): CPU := arm7tdmi
 $(ARM7_C): private FW_CFLAGS += -DARM7 -opt space
 
 # Later builds still use b56 for these files. / 后续版本中的这些文件仍用 b56。
-ifeq ($(filter v1 v2,$(FIRMWARE)),)
+ifeq ($(filter v1 v2,$(REVISION)),)
 MW56_OBJECTS := $(call arm9,ui/boot_animation ui/chat_history ui/chat_overlay font_render layout \
     month_view sound/sound_alarm_slots ui/sprite_layout ui/text_render) $(call arm7,sound/sequence_player sound/sound_%)
 $(MW56_OBJECTS): private MWCC := $(MW56_DIR)/mwccarm.exe
@@ -244,8 +256,13 @@ include assets.mk
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
 $(BUILD)/arm7.lcf: $(LCF7) Makefile
 $(BUILD)/arm9.lcf: $(LCF9) Makefile
+ifeq ($(FIRMWARE),extend)
+$(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: versions/extend/layout.py $(VERSION_DIR)/config.mk | $(BUILD)
+	$(PYTHON) -B versions/extend/layout.py versions/$(REVISION)/$(@F) $@ $(FW_REGION)
+else
 $(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: | $(BUILD)
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
+endif
 
 # MWLD appends each output section with >>. Start every link with empty components.
 # MWLD 用 >> 逐段追加，重新链接前需清空各组件。
@@ -269,8 +286,8 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 
 $(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
-		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
-		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
+		-p1 -comp $(EXTEND_P12) -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp $(EXTEND_P12) -encrypt $(BUILD)/p2.bin \
+		-p3 -comp $(EXTEND_P345) $(BUILD)/p3.bin -p4 -comp $(EXTEND_P345) $(BUILD)/p4.bin -p5 -comp $(EXTEND_P345) $(BUILD)/p5.bin
 
 # --- Image checks / 镜像校验 --------------------------------------------------
 
@@ -291,6 +308,8 @@ ifeq ($(LAYOUT),fixed)
 	"$(CRC_TOOL)" crc32-official --warn-mismatch --image "$(OUTPUT)" --range-end "$(CRC32_END)" \
 		--private-fill-start "$(OFFICIAL_PRIVATE_FILL_START)" --private-fill-end "$(OFFICIAL_PRIVATE_FILL_END)" \
 		--expected "$(CRC32_EXPECTED)"
+endif
+
 endif
 
 endif

@@ -6,7 +6,7 @@
 #include "text_layouts.h"
 #include "ui_flags.h"
 
-#ifdef USG
+#if defined(USG) || defined(EXTEND_BACKLIGHT5)
     #include "user_settings.h"
     void SaveUserSettings(struct UserSettings *settings);
 #endif
