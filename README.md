@@ -60,10 +60,15 @@ Nintendo policy or motive.
 
 ## Building
 
-Run `make` in [`retail/`](retail/) to rebuild every listed firmware variant,
-or enter a version directory to build that version alone.  Run
-`make verify-firmware` to compare rebuilt images with the recorded normalised
-CRC32 values.
+Run `make v6` or another revision target from the repository root. `make eight`
+produces the 512 KiB eight-language image. `make eight_256` compresses the
+same revision into 256 KiB.
+
+Each of the eleven revisions has a `versions/<revision>/config.mk` that enables
+card hotplug, PassMe, five-level backlight control, RSA patch and failsafe recovery by
+default. USG revisions also support toggling TV output with a two-second hold of **L + X** in the main menu. Override individual switches on the command line. `make compare_all`
+checks the ten original images with extensions disabled. See the
+[build instructions](INSTALL.md).
 
 ## Related project
 

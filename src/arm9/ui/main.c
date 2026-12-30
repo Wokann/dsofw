@@ -10,7 +10,7 @@
 #include "settings_pages.h"
 #include "system_frame.h"
 
-#ifdef USG
+#if defined(USG) || defined(EXTEND_BACKLIGHT5)
     #include "user_settings.h"
     #include "boot_info.h"
 #endif
@@ -93,12 +93,18 @@ void FirmwareMainLoop(void)
     ReadBootOptions();
     CheckSlot2Boot();
 
-#ifdef USG
+#if defined(EXTEND_BACKLIGHT5) && defined(NTR)
+    if (BOOT_SHARED->backlightLevels != LIGHT_SWITCH)
+        WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+#elif defined(USG)
     {
         int screen = 2;
         if (GetFrameState()->bootSlot2)
             screen = USER_SETTINGS->gbaOnTouchScreen;
-    #if FW_REGION == INTL || FW_REGION == IQUE
+    #if defined(EXTEND_BACKLIGHT5)
+        if (BOOT_SHARED->backlightLevels != LIGHT_SWITCH)
+            WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+    #elif FW_REGION == INTL || FW_REGION == IQUE
         WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
     #elif FW_REGION == KOR
         if (HAS_LIGHT_LEVELS)

@@ -58,6 +58,14 @@ int SampleSlot2Nds(u16 *crc)
     return 1;
 }
 
+/* Read the live header at every checkpoint.
+ * 每个检查点均重新读取卡头。 */
+static int SameImage(u16 expected)
+{
+    u16 crc;
+    return SampleSlot2Nds(&crc) && crc == expected;
+}
+
 /* Request a reversible ARM7 check before touching the live program or UI.
  * ARM7 normally wakes once per frame. Restore only the Slot-2 owner bit. */
 static int TestHandoff(u32 request)
@@ -115,11 +123,8 @@ static void CopyProgram(u32 offset, u32 dst, u32 length)
  * or one when both CPUs can commit to the handoff. */
 int StageSlot2Nds(int pass, u16 expected)
 {
-    u16 crc;
-
     if (pass) {
-        ReadSlot2Bytes(0, (void *)SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
-        CleanDataCacheRange((void *)SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
+        CopyProgram(0, SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
         DrainWriteBuffer();
         if (Arm9SwiGetCrc16(0xffff, (void *)SLOT2_WORK_ADDRESS, sizeof(struct GbaHeader)) != expected ||
             !TestHandoff(SLOT2_TEST_CARD))
@@ -127,20 +132,18 @@ int StageSlot2Nds(int pass, u16 expected)
         Slot2BootRequest = SLOT2_CARD_BOOT;
     } else {
         u32 dst, size = Slot2TailEnd - Slot2TailStart;
-        if (!SampleSlot2Nds(&crc) || crc != expected)
-            return 0;
-        if (!TestHandoff(SLOT2_TEST_IMAGE))
+        if (!SameImage(expected) || !TestHandoff(SLOT2_TEST_IMAGE))
             return 0;
         dst = sample.arm7.start;
         if (dst >= SLOT2_STAGE_END)
             dst = SLOT2_STAGE_BASE;
         CopyProgram(sample.arm9Offset, sample.arm9.start, sample.arm9.length);
         CopyProgram(sample.arm7Offset, dst, sample.arm7.length);
-        if (!SampleSlot2Nds(&crc) || crc != expected)
+        if (!SameImage(expected))
             return -1;
         if (!VerifyProgram(sample.arm9Offset, sample.arm9.start, sample.arm9.length) ||
             !VerifyProgram(sample.arm7Offset, dst, sample.arm7.length) ||
-            !SampleSlot2Nds(&crc) || crc != expected)
+            !SameImage(expected))
             return -1;
         /* Keep the real destination in the header. ARM7 copies the staged
          * words only after ARM9 has left P1 and ARM7 has left its C stack. */

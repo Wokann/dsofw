@@ -15,7 +15,9 @@ IrqWaitQueue:
 Arm9CopyRegions:
     .word ItcmRuntimeStart, ItcmInitSize, 0
     .word DtcmRuntimeStart, DtcmInitSize, 0
-#ifdef EXTEND_VERSION
+#if defined(FW_RESIDENT_ABI)
+    .word Extension9Start, Extension9Bytes, Extension9Zero
+#elif defined(EXTEND_VERSION)
     .word Arm9WorkStart, 0, Arm9WorkBytes
 #endif
 .size Arm9CopyRegions, . - Arm9CopyRegions

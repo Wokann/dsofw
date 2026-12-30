@@ -9,7 +9,7 @@
 #include <vector>
 using namespace std;
 using Bytes = vector<u8>;
-Bytes encode(Bytes, bool);
+Bytes encode(Bytes, bool, bool);
 static Workspace workspace;
 static void require(bool ok, const string &message)
 {
@@ -30,8 +30,83 @@ static void save(string path, const Bytes &data)
     require(bool(f), path);
 }
 static void append(Bytes &a, const Bytes &b) { a.insert(a.end(), b.begin(), b.end()); }
-static void pack(string root, string symbols, string file)
+// Reuse consecutive 11x12 bitmaps and omit blank top rows. Metrics
+// and character maps stay local to each language.
+// 只合并相同点阵并省略空白首行，不合并字宽和字符映射。
+static Bytes planGlyphs(const u8 *pixels, u32 count, const u8 *native, u32 available, bool dense)
 {
+    map<string, u32> index;
+    auto key = [](const u8 *p) { return string((const char *)p, 18); };
+    for (u32 i = 0; i < available; i++)
+        index.emplace(key(native + 18 * i), i);
+    Bytes runs(2);
+    auto emit = [&](u32 n) {
+        require(n <= 65535, "glyph run overflow");
+        runs.push_back(n);
+        runs.push_back(n >> 8);
+    };
+    u32 copied = 0, blank = 0;
+    for (u32 g = 0; g < count;) {
+        const u8 *p = pixels + 18 * g;
+        auto found = index.find(key(p));
+        u32 end = g + 1;
+        if (found != index.end()) {
+            u32 k = found->second;
+            while (end < count && k + end - g < available &&
+                   !memcmp(pixels + end * 18, native + (k + end - g) * 18, 18))
+                end++;
+            emit(end);
+            emit(k + 2);
+            copied += end - g;
+        } else {
+            auto empty = [](const u8 *a) { return a[0] == 255 && (a[1] & 7) == 7; };
+            bool first = empty(p);
+            while (end < count && empty(pixels + end * 18) == first &&
+                   !index.count(key(pixels + end * 18)))
+                end++;
+            // Join short runs to save two 4-byte records. Never merge reference runs.
+            // 短段空白首行随相邻的整字形编码，不合并引用字形。
+            if (dense && first && g && end < count && end - g <= 8)
+                first = false;
+            if (!first && g && read16(runs.data() + runs.size() - 2) == 0)
+                runs.resize(runs.size() - 4);
+            emit(end);
+            emit(first);
+            if (first)
+                blank += end - g;
+        }
+        g = end;
+    }
+    require(runs.size() <= 65535, "glyph run table overflow");
+    runs[0] = runs.size();
+    runs[1] = runs.size() >> 8;
+    cout << "Shared: " << copied << ", blank top: " << blank << ", runs: " << runs.size() / 4 << endl;
+    runs.resize(runs.size() + 32 * (count - copied) + 16);
+    return runs;
+}
+
+// ARM9 indexes the curve from its midpoint without clipping. Bound the
+// three terms independently, including combinations absent from this ROM.
+// ARM9 从曲线中点直接查表。逐项检查上界，覆盖当前镜像未出现的组合。
+static void checkLiteralWeights()
+{
+    int base = 0, score = 0;
+    for (int value : odds)
+        base = max(base, abs(value));
+    for (int a : lg)
+        for (int b : lg)
+            score = max(score, abs(a - b));
+    require(CONTEXTS * 32768 * score <= 750 * 16384, "glyph score exceeds ARM9 probability table");
+    for (auto &stream : literalWeights)
+        for (auto &lane : stream)
+            for (auto &w : lane)
+                require(abs(w[0]) * base + (abs(w[1]) + abs(w[2])) * score <= 128 * 16384,
+                        "literal score exceeds ARM9 probability table");
+}
+
+static void pack(string root, string symbols, string file, bool dense)
+{
+    checkLiteralWeights();
     Header h = {};
     h.magic = MAGIC;
     Bytes program, original;
@@ -44,6 +119,7 @@ static void pack(string root, string symbols, string file)
     require(h.size[0] <= COMPACT_STREAMS - 0x02320000 && h.size[1] <= 0x13800 &&
                 h.size[2] <= COMPACT_CAPACITY && h.size[3] <= 0x14000,
             "program exceeds RAM");
+    require(h.size[1] >= sizeof(StreamWork), "P2 must cover the temporary ARM7 stream tables");
     original = program;
     // Group Thumb call targets by absolute halfword address. / 将 Thumb
     // 调用目标转换为绝对半字地址。
@@ -73,6 +149,40 @@ static void pack(string root, string symbols, string file)
                 h.resourceAddress + h.size[4] <= 0x023f8000 &&
                 h.resourceAddress + h.size[4] == address.at("P345DecodeWorkspaceEnd"),
             "P5 outside resource region");
+    // Use the last word as a forward halfword offset only when the iQue
+    // bitmap lowered by one row reproduces the entire Korean bitmap.
+    // 下移神游字形一行后须逐位匹配韩版点阵，才能在末半字记录引用。
+    if (address.count("FontResourceZh3")) {
+        auto small = [&](const string &suffix, u32 count) {
+            u32 f = address.at("FontResource" + suffix) - h.resourceAddress;
+            require(resources.size() >= 10 && f <= resources.size() - 10 && !(f & 1) &&
+                    f + 10 + 14 * count <= resources.size(), "small font bounds");
+            const auto *header = (const u16 *)(resources.data() + f);
+            require(header[3] == count && (header[4] & 1023) == (9 | 9 << 5), "expected 9x9");
+            return f + 10 + 2 * count;
+        };
+        h.small = small("3", 503);
+        u32 zh = small("Zh3", 680);
+        require(h.small + 503 * 12 <= zh, "small font order");
+        int shared = 0;
+        for (int i = 0; i < 503; i++) {
+            auto *p = (u16 *)(resources.data() + h.small + 12 * i);
+            require(p[5] <= 1, "nonzero small font padding");
+            for (int j = 0; j < 680; j++) {
+                auto *q = (u16 *)(resources.data() + zh + 12 * j);
+                u16 restored[6];
+                lowerGlyph(restored, q);
+                if (!memcmp(p, restored, 12)) {
+                    require(q - p <= 65535, "small font offset");
+                    memset(p, 0, 12);
+                    p[5] = q - p;
+                    shared++;
+                    break;
+                }
+            }
+        }
+        cout << "9x9 references: " << shared << endl;
+    }
     Bytes glyph;
     for (unsigned i = 0; i < 2; i++) {
         const string suffix = i ? "Zh2" : "2";
@@ -91,9 +201,13 @@ static void pack(string root, string symbols, string file)
                 (!i || plane.pixels >= h.fonts[0].pixels + 18 * h.fonts[0].glyphs), "font bounds");
         for (u32 j = plane.pixels; j < end; j += 18)
             require(!(r[j + 16] & 240) && !r[j + 17], "nonzero glyph padding");
-        Bytes bits(32 * plane.glyphs + 16);
+        auto native = r.data() + h.fonts[0].pixels;
+        u32 available = i ? h.fonts[0].glyphs : 0;
+        auto bits = planGlyphs(r.data() + plane.pixels, plane.glyphs, native, available, dense);
         memset(&workspace, 0, sizeof workspace);
-        plane.bytes = fontcodec(r.data() + plane.pixels, bits.data(), &workspace.work, 1, plane.glyphs);
+        plane.bytes = fontcodec(r.data() + plane.pixels, bits.data(), &workspace.work, 1,
+                                plane.glyphs, native, available, bits.size());
+        require(plane.bytes && plane.bytes <= bits.size(), "invalid glyph plan");
         bits.resize(plane.bytes);
         append(glyph, bits);
         cout << (i ? "iQue" : "Korean") << ": " << plane.glyphs << " glyphs -> " << plane.bytes << endl;
@@ -110,8 +224,9 @@ static void pack(string root, string symbols, string file)
         auto &g = h.fonts[i];
         resources.erase(resources.begin() + g.pixels, resources.begin() + g.pixels + 18 * g.glyphs);
     }
-    auto code = encode(move(program), true);
-    auto data = encode(move(resources), false);
+    messageOffsets(resources.data(), resources.size(), 1);
+    auto code = encode(move(program), true, dense);
+    auto data = encode(move(resources), false, dense);
     code.resize((code.size() + 7) & ~size_t(7), 0);
     h.codeBytes = code.size();
     h.dataBytes = data.size();
@@ -124,6 +239,10 @@ static void pack(string root, string symbols, string file)
          << " capacity " << MAX_PACKED << endl;
     require(result.size() <= MAX_PACKED, "payload overlaps settings");
     h.bytes = result.size();
+    memcpy(result.data(), &h, sizeof h);
+    require(h.bytes >= PREFIX_BYTES, "archive smaller than the SPI prefix");
+    h.directoryCrc = checksum(result.data() + 12, DIRECTORY_END - 12);
+    h.prefixCrc = checksum(result.data() + sizeof(Header), PREFIX_BYTES - sizeof(Header));
     memcpy(result.data(), &h, sizeof h);
     h.crc = checksum(result.data() + 12, h.bytes - 12);
     memcpy(result.data(), &h, sizeof h);
@@ -145,12 +264,19 @@ static void assemble(string root, string output)
     auto *fields = (u16 *)rom.data();
     u32 start = fields[0] * 8, second = fields[1] * 8;
     require(start == PAYLOAD && second > start && second < rom.size(), "archive address");
+    // P2 is automatically placed and may spill past P3 when the bootstrap grows.
+    // 引导代码增大时，自动布局可能把 P2 放到压缩包内。
+    u32 boot9 = fields[6] << (2 + (fields[10] & 7));
+    u32 boot7 = fields[8] << (2 + ((fields[10] >> 6) & 7));
+    require(boot9 == 0x200 && boot9 < boot7 && boot7 < start,
+            "BIOS boot streams must start at 0x200 and fit before the archive");
     auto p3 = load(root + "/p3.bin"), p4 = load(root + "/p4.bin");
     static StreamWork work;
+    static StreamBuffer buffer;
     Bytes restored(COMPACT_CAPACITY);
-    u32 n = restoreStream(&work, restored.data(), 0, p3.data(), p3.size());
+    u32 n = restoreStream(&work, &buffer, restored.data(), 0, p3.data(), p3.size());
     require(n && n == second - start, "P3 span");
-    u32 end = restoreStream(&work, restored.data(), n, p4.data(), p4.size());
+    u32 end = restoreStream(&work, &buffer, restored.data(), n, p4.data(), p4.size());
     require(end && equal(restored.begin(), restored.begin() + end, rom.begin() + start),
             "staged P3/P4 differ from retail compression");
     require(h->magic == MAGIC && h->bytes == pack.size() &&
@@ -174,11 +300,12 @@ try {
         assemble(argv[2], argv[3]);
         return 0;
     }
-    if (argc == 5 && string(argv[1]) == "pack") {
-        pack(argv[2], argv[3], argv[4]);
+    bool dense = argc == 6 && string(argv[5]) == "--dense";
+    if ((argc == 5 || dense) && string(argv[1]) == "pack") {
+        pack(argv[2], argv[3], argv[4], dense);
         return 0;
     }
-    throw runtime_error("compact pack BUILD SYMBOLS OUTPUT");
+    throw runtime_error("compact pack BUILD SYMBOLS OUTPUT [--dense]");
 } catch (const exception &e) {
     cerr << "compact: " << e.what() << '\n';
     return 1;

@@ -167,7 +167,7 @@ void PrepareHandoff(void)
     ClearIrqFlags(~0UL);
 }
 
-#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+#if defined(EXTEND_PASSME) || (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
 void CheckProgramEntries(void)
 {
     if (CARD_HEADER->arm9Entry < 0x02000000 || CARD_HEADER->arm9Entry >= 0x02280000 ||

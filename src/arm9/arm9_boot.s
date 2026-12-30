@@ -43,7 +43,11 @@ Arm9ResetBootstrap:
 	mov r0,#0x1f
 	msr cpsr_cxsf,r0
 	sub sp,r1,#0x4
+#if defined(FW_RESIDENT_ABI)
+	bl InitializeResidentCode
+#else
 	bl Arm9InitializeDataAndBss
+#endif
 	mov r0,#0x0
 	ldr r1,DtcmBase
 	mov r2,#0x4000

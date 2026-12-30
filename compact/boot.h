@@ -1,7 +1,7 @@
 #pragma once
-#include "codec.h"
 #define SYNC (*(volatile u16 *)0x04000180)
 #define ARCHIVE ((Header *)0x02000000)
+#include "codec.h"
 #define SCRATCH ((void *)0x02040000)
 #define EXPANDED ((u8 *)0x02120000)
 #define SIGNED_STREAMS ((u8 *)COMPACT_STREAMS)

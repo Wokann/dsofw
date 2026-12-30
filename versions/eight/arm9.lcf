@@ -29,10 +29,6 @@ SECTIONS
         src/arm9/arm9_boot.o(.text)
         src/arm9/ui/main.o(.text)
         src/arm9/ui/boot_menu.o(.text)
-        src/arm9/ui/menu_cards.o(.text)
-        src/arm9/ui/menu_slot1.o(.text)
-        src/arm9/ui/menu_slot2.o(.text)
-        src/arm9/slot2_nds.o(.text)
         src/arm9/ui/menu_draw.o(.text)
         src/arm9/ui/boot_setup.o(.text)
         src/arm9/ui/menu_focus.o(.text)
@@ -198,9 +194,6 @@ SECTIONS
     .data :
     {
         src/arm9/ui/analog_clock.o(.data)
-        src/arm9/ui/menu_cards.o(.data)
-        src/arm9/ui/menu_slot1.o(.data)
-        src/arm9/ui/menu_slot2.o(.data)
         src/arm9/month_view.o(.data)
         strings/month_formats.o(.data)
         src/arm9/ui/status_bar.o(.data)
@@ -225,10 +218,6 @@ SECTIONS
     {
         Arm9BssStart = .;
         src/arm9/ui/boot_menu.o(.bss)
-        src/arm9/ui/menu_cards.o(.bss)
-        src/arm9/ui/menu_slot1.o(.bss)
-        src/arm9/ui/menu_slot2.o(.bss)
-        src/arm9/slot2_nds.o(.bss)
         src/arm9/ui/menu_panels.o(.bss)
         src/arm9/ui/analog_clock.o(.bss)
         src/arm9/month_view.o(.bss)

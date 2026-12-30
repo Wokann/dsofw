@@ -159,11 +159,37 @@ static int InitCardKeycode(u32 gameCode, int level)
     return 1;
 }
 
+/* Only the menu dummy read accepts a variable word count. Menu reads
+ * use the shorter deadline and never consume a pending load cancellation.
+ * 仅菜单的空读指令允许可变字数。菜单单独计时，不响应装载取消。 */
+static int ReceiveCardWords(u32 flags, volatile u32 *dst, unsigned words, int menu)
+{
+    unsigned seen = 0, timeout = menu ? 0x40000 : 0x800000;
+    CARD_ROM = flags;
+    while (timeout--) {
+        u32 status = CARD_ROM;
+        if (!menu && !(timeout & 0xff) && (BOOT_FLAGS & BOOT_CARD_CANCEL)) {
+            CARD_ROM = 0;
+            return 0;
+        }
+        if (status & CARD_DATA_READY) {
+            u32 word = *CARD_FIFO;
+            if (dst && seen < words)
+                dst[seen] = word;
+            seen++;
+        }
+        if (!(status & CARD_BUSY))
+            return (menu && !words) || seen == words;
+    }
+    CARD_ROM = 0;
+    return 0;
+}
+
 /* ARM9 holds CARD_LOCK without switching ownership. Poll one block at a
  * time, with card IRQ disabled so it cannot advance the program loader. */
 void ServeMenuCardRead(volatile struct MenuCardRead *read)
 {
-    unsigned i, seen = 0, words = 1, timeout = 0x40000;
+    unsigned i, words = 1;
     u32 offset = 0, flags = (read->timing & 0x083f1fffUL) | 0xa7000000;
     u8 command;
     if (read->result != MENU_PENDING)
@@ -204,26 +230,13 @@ void ServeMenuCardRead(volatile struct MenuCardRead *read)
         CARD_CMD[i] = offset >> (32 - i * 8);
     for (; i < 8; ++i)
         CARD_CMD[i] = 0;
-    CARD_ROM = flags;
-    while (timeout--) {
-        u32 status = CARD_ROM;
-        if (status & CARD_DATA_READY) {
-            u32 word = *CARD_FIFO;
-            if (seen < words)
-                read->data[seen] = word;
-            ++seen;
-        }
-        if (!(status & CARD_BUSY)) {
-            read->result = (!words || seen == words) ? MENU_OK : MENU_FAILED;
-            return;
-        }
-    }
-    CARD_ROM = 0;
+    read->result = ReceiveCardWords(flags, read->data, words, 1) ? MENU_OK : MENU_FAILED;
+    return;
 failed:
     read->result = MENU_FAILED;
 }
 
-static void WriteHotplugCommand(const u8 *command)
+static void WriteCommandBytes(const u8 *command)
 {
     int i;
     CARD_CTL = 0xc0;
@@ -233,26 +246,8 @@ static void WriteHotplugCommand(const u8 *command)
 
 static int TransferHotplugCommand(const u8 *command, u32 flags, u32 *dst, unsigned words)
 {
-    unsigned seen = 0, timeout = 0x800000;
-    WriteHotplugCommand(command);
-    CARD_ROM = flags;
-    while (timeout--) {
-        u32 status = CARD_ROM;
-        if (!(timeout & 0xff) && (BOOT_FLAGS & BOOT_CARD_CANCEL)) {
-            CARD_ROM = 0;
-            return 0;
-        }
-        if (status & CARD_DATA_READY) {
-            u32 word = *CARD_FIFO;
-            if (dst && seen < words)
-                dst[seen] = word;
-            seen++;
-        }
-        if (!(status & CARD_BUSY))
-            return seen == words;
-    }
-    CARD_ROM = 0;
-    return 0;
+    WriteCommandBytes(command);
+    return ReceiveCardWords(flags, dst, words, 0);
 }
 
 static void MakeEncryptedCommand(u8 *command, u8 opcode, u32 block, u32 *counter)
@@ -446,14 +441,9 @@ void AbortHotplugTransfer(void)
 /* Run the ID check between pages, outside the interrupt handler. */
 static void ResumeHotplugPages(void)
 {
-    u8 idCommand[8];
+    static const u8 idCommand[8] = {0, 0, 0, 0, 0, 0, 0, 0xb8};
     struct CardTransfer *t = TRANSFER;
     u32 id;
-    int i;
-
-    for (i = 0; i < 8; i++)
-        idCommand[i] = 0;
-    idCommand[7] = 0xb8;
 
     checkCardPending = 0;
     FinishCardTransfer();
@@ -601,6 +591,12 @@ void CardBlockReady(void)
 
 static void WriteCardCommand(struct CardCommand *cmd)
 {
+#ifdef EXTEND_HOTPLUG
+    /* Two little-endian words, sent most significant byte first.
+     * 两个小端字按高字节优先发送，与热插传输共用写入顺序。 */
+    WaitCard(cmd->dma);
+    WriteCommandBytes((const u8 *)cmd->words);
+#else
     int i;
     WaitCard(cmd->dma);
     CARD_CTL = 0xc0;
@@ -612,6 +608,7 @@ static void WriteCardCommand(struct CardCommand *cmd)
         dst[2] = word >> 8;
         dst[3] = word;
     }
+#endif
 }
 
 static void WaitCard(u32 dma)

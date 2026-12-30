@@ -192,7 +192,7 @@ static int ReadPowerRegister(u32 reg, u16 *value)
     return result;
 }
 
-#ifdef USG
+#if defined(USG) || defined(EXTEND_BACKLIGHT5)
 static int WritePowerRegisterAsync(u32 reg, u32 value, PowerCallback callback, void *arg)
 {
     if (!BeginPowerRequest())

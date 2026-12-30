@@ -13,8 +13,18 @@ struct MenuCardRead {
     u32 owner, reserved[3];
     u32 data[128];
 };
+/* Keep the mailbox within the active ARM9 BSS window.
+ * 按当前布局限制 ARM9 邮箱的地址范围。 */
+#if defined(FW_RESIDENT_ABI)
+#define MENU_IO_MIN 0x023e0000UL
+#define MENU_IO_LIMIT 0x023f8000UL
+#elif FW_REGION == INTL
+#define MENU_IO_MIN 0x02320000UL
+#define MENU_IO_LIMIT 0x02360000UL
+#else
 #define MENU_IO_MIN 0x02320000UL
 #define MENU_IO_LIMIT 0x02362000UL
+#endif
 
 void ServeMenuCardRead(volatile struct MenuCardRead *read);
 int LockShared(u16 id, struct BusLock *lock, BusCallback acquire);

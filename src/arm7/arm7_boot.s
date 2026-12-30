@@ -14,4 +14,8 @@ BootProcedureMask:
 Arm7CrtDataInitTable:
 	.word Arm7CopyTable, Arm7CopyTableEnd
 	.word Arm7BssStart
+#if defined(FW_RESIDENT_ABI)
+	.word Arm7BssStart, Arm7ResidentEnd
+#else
 	.word Arm7BssStart, Arm7BssEnd
+#endif

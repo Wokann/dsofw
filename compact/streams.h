@@ -2,30 +2,48 @@
 /* Restore the two retail streams, including their original padding, for the
  * firmware's ordinary staging and verification path.
  * 按零售格式重建两段压缩流及填充，交给原固件暂存、校验和解压。 */
+// A leaf needs its code only after tree construction is complete.
+// 叶子节点在建树完成后才用编码覆盖权重。
 typedef struct {
-    u32 weight;
-    u16 left, right;
+    union { u32 weight, code; };
+    union { u16 left, width; };
+    u16 right;
 } Node;
+// Beyond each block keep 2048 bytes of history and enough lookahead
+// for a 258-byte match one byte ahead. Block starts stay word-aligned.
+// 每块保留 2048 字节历史及延迟匹配所需的前瞻，下一块从字对齐处开始。
+enum { WINDOW = 8192, LOOKAHEAD = 260, STRIDE = WINDOW - 2048 - LOOKAHEAD };
 typedef struct {
-    u32 last[8192];
-    u16 previous[COMPACT_CAPACITY], tokens[COMPACT_CAPACITY];
-    Node nodes[4096];
+    u32 last[4096], input[WINDOW / 4];
+    u16 previous[WINDOW];
+} MatchWindow;
+typedef struct {
+    // Matching and tree construction never overlap. / 分词与建树复用同一块内存。
+    union {
+        MatchWindow match;
+        Node nodes[4096];
+    };
     u16 heap[2049];
-    u32 code[2048];
-    u8 width[2048];
 } StreamWork;
 typedef struct {
+    u16 tokens[COMPACT_CAPACITY];
+} StreamBuffer;
+typedef struct {
     u8 *dst;
-    u32 pos;
+    u32 pos, bits;
 } Writer;
 
-static void putbits(Writer *w, u32 value, int width)
+// Keep the last 32 bits in a register and emit each complete word only once.
+// 暂存最近 32 位，凑齐一个字后只写入一次。
+static inline void putbits(Writer *w, u32 value, unsigned width)
 {
-    while (width--) {
-        u32 i = w->pos++;
-        if (i < COMPACT_CAPACITY * 8 && (value >> width & 1))
-            w->dst[i >> 3] |= 128 >> (i & 7);
+    u32 pos = w->pos, used = pos & 31;
+    if (used + width >= 32 && pos < COMPACT_CAPACITY * 8) {
+        u32 word = (w->bits << (32 - used)) | (value >> (used + width - 32));
+        ((u32 *)w->dst)[pos >> 5] = __builtin_bswap32(word);
     }
+    w->bits = (w->bits << width) | value;
+    w->pos = pos + width;
 }
 
 static void sink(StreamWork *w, int count, int i)
@@ -45,10 +63,14 @@ static void sink(StreamWork *w, int count, int i)
 
 static void paths(StreamWork *w, Writer *bits, int id, int width, u32 path, int depth)
 {
+    if (depth >= 32) {
+        bits->pos = COMPACT_CAPACITY * 8 + 1;
+        return;
+    }
     if (id < (1 << width)) {
         putbits(bits, id, width + 1);
-        w->code[id] = path;
-        w->width[id] = depth;
+        w->nodes[id].code = path;
+        w->nodes[id].width = depth;
     } else {
         putbits(bits, 1, 1);
         paths(w, bits, w->nodes[id].left, width, path * 2, depth + 1);
@@ -58,7 +80,7 @@ static void paths(StreamWork *w, Writer *bits, int id, int width, u32 path, int 
 
 /* The retail encoder resolves ties in favor of the oldest match.
  * 长度相同时选择窗口中距离最远的匹配。 */
-static int longest(StreamWork *w, const u8 *data, int pos, int size, int *distance)
+static int longest(MatchWindow *w, const u8 *data, int pos, int size, int *distance)
 {
     int best = 2, end = size - pos;
     if (end > 258)
@@ -75,49 +97,79 @@ static int longest(StreamWork *w, const u8 *data, int pos, int size, int *distan
     return best;
 }
 
-static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u32 size)
+static int tokenize(MatchWindow *w, StreamBuffer *buf, const u8 *input, u32 bytes)
 {
-    if (!size || size > COMPACT_CAPACITY || start > COMPACT_CAPACITY - 16)
+    int count = 0;
+    u32 pos = 0;
+    for (;;) {
+        u32 size = bytes < WINDOW ? bytes : WINDOW;
+        u32 limit = bytes <= WINDOW ? size : size - LOOKAHEAD;
+        for (u32 j = 0; j < size / 4; j++)
+            w->input[j] = ((const u32 *)input)[j];
+        const u8 *data = (const u8 *)w->input;
+        for (int i = 0; i < 4096; i++)
+            w->last[i] = -2049u;
+        // The low eight zero bits in the multiplier discard bytes older than
+        // the current triple. All matches are still checked byte for byte.
+        // 乘数低八位为零，哈希只取最近三个字节。匹配仍须逐字节确认。
+        u32 window = data[0] * 256u + data[1];
+        for (u32 i = 0; i < size - 2; i++) {
+            window = (window << 8) | data[i + 2];
+            u32 key = (window * 0x9e377900u) >> 20;
+            u32 offset = i - w->last[key];
+            w->last[key] = i;
+            w->previous[i] = offset <= 2048 ? offset : 2049;
+        }
+        w->previous[size - 2] = w->previous[size - 1] = 2049;
+        while (pos < limit) {
+            int distance = 0;
+            if (w->previous[pos] > 2048) {
+                buf->tokens[count++] = data[pos++];
+                continue;
+            }
+            int n = longest(w, data, pos, size, &distance);
+            // Reuse the next match when lazy parsing emits a literal. No match
+            // can beat 257 by two. / 延迟匹配命中后复用结果。最长匹配只有 258 字节。
+            if (n >= 3 && n < 257) {
+                int next = 0;
+                int len = longest(w, data, pos + 1, size, &next);
+                if (len > n + 1) {
+                    buf->tokens[count++] = data[pos++];
+                    distance = next;
+                    n = len;
+                }
+            }
+            if (n < 3)
+                buf->tokens[count++] = data[pos++];
+            else {
+                buf->tokens[count++] = 256 + n - 3;
+                buf->tokens[count++] = 512 + distance - 1;
+                pos += n;
+            }
+        }
+        if (bytes <= WINDOW)
+            return count;
+        input += STRIDE;
+        bytes -= STRIDE;
+        // A match can cross the limit. Resume after it, keeping the full history.
+        // 匹配可跨越分块边界，下一块从匹配结束处继续，保留完整历史。
+        pos -= STRIDE;
+    }
+}
+
+static u32 restoreStream(StreamWork *w, StreamBuffer *buf, u8 *block, u32 start, const u8 *input, u32 size)
+{
+    if (!size || size > COMPACT_CAPACITY || ((size | start) & 3) || start > COMPACT_CAPACITY - 16)
         return 0;
-    for (int i = 0; i < 8192; i++)
-        w->last[i] = 0;
-    for (u32 i = 0; i < size; i++) {
-        u32 offset = 2049;
-        if (i + 2 < size) {
-            int key = (data[i] * 251 + data[i + 1] * 17 + data[i + 2]) & 8191;
-            u32 prev = w->last[key];
-            if (prev && i + 1 - prev <= 2048)
-                offset = i + 1 - prev;
-            w->last[key] = i + 1;
-        }
-        w->previous[i] = offset;
-    }
-    int count = 0, committed = 0;
-    for (u32 i = 0; i < size;) {
-        int distance = 0, next;
-        int n = longest(w, data, i, size, &distance);
-        if (n >= 3 && !committed && longest(w, data, i + 1, size, &next) > n + 1) {
-            committed = 1;
-            w->tokens[count++] = data[i++];
-            continue;
-        }
-        committed = 0;
-        if (n < 3)
-            w->tokens[count++] = data[i++];
-        else {
-            w->tokens[count++] = 256 + n - 3;
-            w->tokens[count++] = 512 + distance - 1;
-            i += n;
-        }
-    }
-    Writer bits = {block, (start + 12) * 8};
+    int count = tokenize(&w->match, buf, input, size);
+    Writer bits = {block, (start + 12) * 8, 0};
     u32 distanceStart = 0;
     for (int stream = 0; stream < 2; stream++) {
         int width = stream ? 11 : 9, limit = 1 << width, base = stream ? 512 : 0;
         for (int i = 0; i < limit; i++)
             w->nodes[i].weight = 0;
         for (int i = 0; i < count; i++) {
-            unsigned sym = w->tokens[i] - base;
+            unsigned sym = buf->tokens[i] - base;
             if (sym < (unsigned)limit)
                 w->nodes[sym].weight++;
         }
@@ -142,12 +194,14 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u3
             sink(w, n, 1);
         }
         paths(w, &bits, w->heap[1], width, 0, 0);
+        if (bits.pos > COMPACT_CAPACITY * 8)
+            return 0;
         for (int i = 0; i < count; i++) {
-            unsigned sym = w->tokens[i] - base;
+            unsigned sym = buf->tokens[i] - base;
             if (sym < (unsigned)limit)
-                putbits(&bits, w->code[sym], w->width[sym]);
+                putbits(&bits, w->nodes[sym].code, w->nodes[sym].width);
         }
-        bits.pos = (bits.pos + 31) & ~31u;
+        putbits(&bits, 0, (0u - bits.pos) & 31);
         if (!stream)
             distanceStart = bits.pos / 8 - start;
     }
@@ -155,8 +209,7 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *data, u3
         return 0;
     u32 length = bits.pos / 8 - start;
     *(u32 *)(block + start) = 0x80000000 | (length * 4);
-    Writer head = {block, (start + 4) * 8};
-    putbits(&head, 0x80000000 | size, 32);
-    putbits(&head, distanceStart, 32);
+    *(u32 *)(block + start + 4) = __builtin_bswap32(0x80000000 | size);
+    *(u32 *)(block + start + 8) = __builtin_bswap32(distanceStart);
     return (bits.pos / 8 + 7) & ~7u;
 }

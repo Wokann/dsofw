@@ -1,22 +1,20 @@
 # --- Build targets / 构建目标 -------------------------------------------------
 
-FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
+RETAIL_FIRMWARES := v1 v2 v3 v4 v5 v6 v7 ique_v1 ique_v2 kor_v1
+FIRMWARES := $(RETAIL_FIRMWARES) eight
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
 
 include tools.mk
 
-COMPARE_TARGETS := $(addprefix compare_,$(FIRMWARES))
-.PHONY: extend_256 extend all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
-ifneq ($(filter extend_256 extend $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
+COMPARE_TARGETS := $(addprefix compare_,$(RETAIL_FIRMWARES))
+.PHONY: eight_256 all $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean
+ifneq ($(filter eight_256 $(FIRMWARES) $(COMPARE_TARGETS) compare_all clean clean-tools,$(MAKECMDGOALS)),)
 .NOTPARALLEL:
 endif
 
-extend_256:
-	$(MAKE) FIRMWARE=extend LAYOUT=compact all
-
-extend:
-	$(MAKE) FIRMWARE=extend all
+eight_256:
+	$(MAKE) FIRMWARE=eight LAYOUT=compact all
 
 $(FIRMWARES):
 	$(MAKE) FIRMWARE=$@ all
@@ -24,14 +22,14 @@ $(FIRMWARES):
 # Compare retail layouts even when LAYOUT=auto is set. / 原版校验始终使用固定布局。
 compare_all: $(COMPARE_TARGETS)
 $(COMPARE_TARGETS): compare_%:
-	$(MAKE) FIRMWARE=$* LAYOUT=fixed all
+	$(MAKE) FIRMWARE=$* LAYOUT=fixed EXTEND_TVOUT=0 EXTEND_HOTPLUG=0 EXTEND_PASSME=0 EXTEND_BACKLIGHT5=0 EXTEND_RSAPATCH=0 EXTEND_FAILSAFE=0 all
 
 clean: clean-tools
 	rm -rf build
-	rm -f custom_extend_256.bin custom_extend_256.sym custom_extend.bin custom_extend.sym $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
+	rm -f custom_eight_256.bin custom_eight_256.sym $(foreach fw,$(FIRMWARES),$(foreach ext,bin sym,official_$(fw).$(ext) custom_$(fw).$(ext)))
 
 # Host-only commands need no firmware layout. / 主机工具和清理不依赖固件布局。
-DISPATCH := extend_256 extend tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
+DISPATCH := eight_256 tools clean-tools clean $(FIRMWARES) $(COMPARE_TARGETS) compare_all
 ifneq ($(filter-out $(DISPATCH),$(or $(MAKECMDGOALS),all)),)
 
 # --- Revision and layout / 版本与布局 -----------------------------------------
@@ -40,21 +38,99 @@ FIRMWARE ?= v$(or $(VERSION),1)
 ifneq ($(words $(FIRMWARE)),1)
 $(error Select one firmware)
 endif
-ifeq ($(filter $(FIRMWARES) extend,$(FIRMWARE)),)
+ifeq ($(filter $(FIRMWARES),$(FIRMWARE)),)
 $(error $(FIRMWARE) is not a supported firmware)
 endif
 
 VERSION_DIR := versions/$(FIRMWARE)
-include $(VERSION_DIR)/config.mk
-ifeq ($(FIRMWARE),extend)
-# Keep objects for different feature selections apart. / 各功能组合使用独立对象缓存。
-override BUILD := build/extend/$(EXTEND_8_LANGUAGES)$(EXTEND_HOTPLUG)$(EXTEND_BACKLIGHT5)$(EXTEND_PASSME)$(EXTEND_RSAPATCH)$(if $(filter compact,$(LAYOUT)),_256)
-else
-override BUILD := build/$(FIRMWARE)
-endif
-
 LCF7 := $(VERSION_DIR)/arm7.lcf
 LCF9 := $(VERSION_DIR)/arm9.lcf
+include $(VERSION_DIR)/config.mk
+CONFIG_FILES := $(filter versions/%/config.mk,$(MAKEFILE_LIST))
+override BUILD := build/$(FIRMWARE)
+
+# --- Feature selection / 功能开关由各版本 config.mk 定义 ----------------------
+ifeq ($(LAYOUT),compact)
+ifneq ($(FIRMWARE),eight)
+$(error The compact layout requires eight)
+endif
+endif
+FEATURE_OPTIONS := EXTEND_HOTPLUG EXTEND_PASSME EXTEND_BACKLIGHT5 EXTEND_RSAPATCH
+EXTEND_TVOUT ?= 0
+ifeq ($(EXTEND_TVOUT),1)
+ifeq ($(filter v6 v7 ique_v2 kor_v1 eight,$(FIRMWARE)),)
+$(error EXTEND_TVOUT requires a USG firmware)
+endif
+endif
+$(foreach opt,$(FEATURE_OPTIONS) EXTEND_FAILSAFE EXTEND_TVOUT,\
+    $(if $(and $(filter 1,$(words $($(opt)))),$(filter 0 1,$($(opt)))),,$(error $(opt) must be 0 or 1)))
+FEATURE_VALUES := $(foreach opt,$(FEATURE_OPTIONS),$($(opt)))
+ACTIVE_FEATURES := $(strip $(foreach opt,$(FEATURE_OPTIONS) EXTEND_TVOUT,$(if $(filter 1,$($(opt))),$(opt))))
+FEATURE_DEFINES := $(addprefix -D,$(addsuffix =1,$(ACTIVE_FEATURES)))
+ifeq ($(FIRMWARE),eight)
+FEATURE_DEFINES += -DEXTEND_8_LANGUAGES=1
+endif
+ARM_PREFIX ?= arm-none-eabi-
+STAGED_BOOT := 0
+
+ifneq ($(ACTIVE_FEATURES),)
+override BUILD := build/features/$(EXTEND_HOTPLUG)$(EXTEND_PASSME)$(EXTEND_BACKLIGHT5)$(EXTEND_RSAPATCH)$(if $(filter 1,$(EXTEND_TVOUT)),_tvout)/$(FIRMWARE)
+ifneq ($(LAYOUT),compact)
+override LAYOUT := auto
+endif
+LAYOUT_SCRIPT := tools/layout.py
+ifeq ($(EXTEND_HOTPLUG),1)
+EXTRA_ARM7 += src/arm7/card_transfer.o
+EXTRA_ARM9 += src/arm9/ui/menu_slot1.o
+endif
+ifneq ($(filter 1,$(EXTEND_HOTPLUG) $(EXTEND_PASSME)),)
+EXTRA_ARM9 += src/arm9/ui/menu_cards.o src/arm9/ui/menu_slot2.o
+endif
+ifeq ($(EXTEND_PASSME),1)
+EXTRA_ARM9 += src/arm9/slot2_nds.o
+endif
+
+ifeq ($(FW_REGION),INTL)
+ifneq ($(filter 1,$(EXTEND_HOTPLUG) $(EXTEND_PASSME)),)
+STAGED_BOOT := 1
+else
+PACK_BOOT := -tvout
+PACK_DATA := -flashme
+endif
+else ifneq ($(FIRMWARE),eight)
+# Preserve the published P3 and P4 entry points of the original 512 KiB revisions.
+# 保持原版 512 KiB 固件 P3、P4 引用的接口地址不变。
+FEATURE_DEFINES += -DFW_RESIDENT_ABI=1
+EXTRA_ARM7 += src/arm7/abi7.o
+EXTRA_ARM9 += src/arm9/abi9.o
+$(BUILD)/arm9/ui/main.o: private FW_CFLAGS += -DSignalVBlank=ExtendSignalVBlank
+ifeq ($(EXTEND_HOTPLUG),1)
+$(BUILD)/arm9/ui/lid.o: private FW_CFLAGS += -DSetLidOpenedCallback=ExtendSetLidOpenedCallback -DSetAfterSleepCallback=ExtendSetAfterSleepCallback -DSetBeforeSleepCallback=ExtendSetBeforeSleepCallback
+$(BUILD)/arm7/boot_transfer.o: private FW_CFLAGS += -DArm7OrSharedEventFlags=ExtendArm7OrSharedEventFlags
+endif
+ifneq ($(filter 1,$(EXTEND_HOTPLUG) $(EXTEND_BACKLIGHT5) $(EXTEND_RSAPATCH)),)
+$(BUILD)/arm9/boot_info.o: private FW_CFLAGS += $(if $(filter-out ique_v1,$(FIRMWARE)),-DRestoreBacklight=ExtendRestoreBacklight) -DMatchesBiosLogo=ExtendMatchesBiosLogo -DIsValidRtcTime=ExtendIsValidRtcTime -DIsValidRtcDate=ExtendIsValidRtcDate
+endif
+ifeq ($(EXTEND_BACKLIGHT5),1)
+$(BUILD)/arm9/power.o: private FW_CFLAGS += -DRequestPowerOff=ExtendRequestPowerOff $(if $(filter ique_v1,$(FIRMWARE)),-DSetBacklight=ExtendSetBacklight)
+endif
+endif
+endif
+
+ifneq ($(strip $(filter eight,$(FIRMWARE)) $(ACTIVE_FEATURES)),)
+FEATURE_DEFINES += -DEXTEND_VERSION=1
+STAGED_BOOT := $(if $(filter 1,$(EXTEND_FAILSAFE)),1,$(STAGED_BOOT))
+else ifeq ($(EXTEND_FAILSAFE),1)
+# Failsafe alone wraps the complete, checked retail image.
+override LAYOUT := fixed
+endif
+
+ifeq ($(LAYOUT),compact)
+# The 256 KiB bootstrap links recovery only when selected.
+# 256 KiB 一级引导按需链接救砖程序，避免切换开关时复用旧引导。
+override BUILD := build/compact/$(EXTEND_FAILSAFE)/$(patsubst build/%,%,$(BUILD))
+endif
+
 ifneq ($(words $(wildcard $(LCF7) $(LCF9))),2)
 $(error $(FIRMWARE) requires $(LCF7) and $(LCF9))
 endif
@@ -71,20 +147,19 @@ else ifeq ($(LAYOUT),auto)
 LAYOUT_FILE := layout_auto.ld
 OUTPUT := custom_$(FIRMWARE).bin
 P1_OFFSET := --offset $(if $(RSA_INPUT),0x280,0x200)
-else ifeq ($(FIRMWARE):$(LAYOUT),extend:compact)
-OUTPUT := custom_extend_256.bin
-EXTRA_DEFINES += -DCOMPACT_256
+else ifeq ($(LAYOUT),compact)
+OUTPUT := custom_eight_256.bin
+FEATURE_DEFINES += -DCOMPACT_256=1
 IMAGE_SIZE := 256K
 else
 $(error Unsupported layout $(LAYOUT))
 endif
 
 SYMBOLS := $(OUTPUT:.bin=.sym)
-ifeq ($(FIRMWARE),extend)
-include $(VERSION_DIR)/checks.mk
+ifneq ($(filter auto compact,$(LAYOUT)),)
 # The root output name is stable, so repack it for each selected configuration.
-.PHONY: extend-output-force
-$(OUTPUT) $(SYMBOLS): extend-output-force
+.PHONY: force-custom
+$(OUTPUT) $(SYMBOLS): force-custom
 endif
 
 # --- Source selection / 源文件选择 --------------------------------------------
@@ -95,8 +170,8 @@ vpath %.c src
 
 lcf_files = $(sort $(foreach sec,text rodata data bss,\
     $(patsubst %.o(.$(sec)),%.o,$(filter %.o(.$(sec)),$(file <$(1))))))
-INPUT7 := $(call lcf_files,$(LCF7))
-INPUT9 := $(call lcf_files,$(LCF9))
+INPUT7 := $(sort $(call lcf_files,$(LCF7)) $(EXTRA_ARM7))
+INPUT9 := $(sort $(call lcf_files,$(LCF9)) $(EXTRA_ARM9))
 INPUTS := $(INPUT7) $(INPUT9)
 ARM7_INPUTS := $(notdir $(INPUT7))
 ARM9_INPUTS := $(notdir $(INPUT9))
@@ -134,7 +209,7 @@ ARM9_OBJS := $(filter $(addprefix %/,$(ARM9_INPUTS)),$(OBJECTS))
 
 INCLUDE_DIRS := include src sounds strings $(BUILD)
 VERSION_MACRO := FW_$(FW_REGION)_VERSION
-FW_TARGET := $(EXTRA_DEFINES) -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
+FW_TARGET := $(FEATURE_DEFINES) -DFW_REGION=$(FW_REGION) -D$(VERSION_MACRO)=$($(VERSION_MACRO)) -include include/config.h
 FW_CFLAGS := $(FW_TARGET) $(foreach dir,$(INCLUDE_DIRS),-i $(dir))
 FW_ASFLAGS := $(FW_TARGET)
 
@@ -149,7 +224,7 @@ OBJ_DIRS := $(sort $(patsubst %/,%,$(dir $(OBJECTS))))
 $(sort $(BUILD) $(OBJ_DIRS)):
 	mkdir -p $@
 
-$(OBJECTS): $(MW_FILES) include/config.h Makefile $(VERSION_DIR)/config.mk | $(OBJ_DIRS)
+$(OBJECTS): $(MW_FILES) include/config.h Makefile $(CONFIG_FILES) | $(OBJ_DIRS)
 
 # --- CPU and file options / CPU 与文件编译选项 --------------------------------
 
@@ -249,10 +324,14 @@ include assets.mk
 # MWLD uses basenames. Strip directories only from the linker input.
 # MWLD 按文件名索引，源码中的目录仅在传入链接器时去掉。
 strip_dirs = $(if $(1),$(subst $(firstword $(1)),,$(call strip_dirs,$(wordlist 2,$(words $(1)),$(1)),$(2))),$(2))
-$(BUILD)/arm7.lcf: $(LCF7) Makefile
-$(BUILD)/arm9.lcf: $(LCF9) Makefile
+$(BUILD)/arm7.lcf: $(LCF7) Makefile $(LAYOUT_SCRIPT) $(CONFIG_FILES)
+$(BUILD)/arm9.lcf: $(LCF9) Makefile $(LAYOUT_SCRIPT) $(CONFIG_FILES)
 $(BUILD)/arm7.lcf $(BUILD)/arm9.lcf: | $(BUILD)
+ifneq ($(LAYOUT_SCRIPT),)
+	$(PYTHON) -B $(LAYOUT_SCRIPT) $< $@ $(FW_REGION) $(FIRMWARE) $(FEATURE_VALUES)
+else
 	$(file >$@,$(call strip_dirs,$(sort $(dir $(call lcf_files,$<))),$(file <$<)))
+endif
 
 # MWLD appends each output section with >>. Start every link with empty components.
 # MWLD 用 >> 逐段追加，重新链接前需清空各组件。
@@ -277,14 +356,45 @@ $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 ifeq ($(LAYOUT),compact)
 include compact.mk
 else
-$(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(VERSION_DIR)/config.mk | $(SYMBOLS)
+$(OUTPUT): $(COMPONENTS) $(LAYOUT_FILE) $(DSFWTOOL) Makefile $(CONFIG_FILES) | $(SYMBOLS)
+ifeq ($(STAGED_BOOT),1)
+	$(PYTHON) -B src/bootstrap/pack.py $(BUILD) "$(DSFWTOOL)" "$(ARM_PREFIX)" $@ $(EXTEND_FAILSAFE)
+else
 	"$(DSFWTOOL)" -c $@ --layout $(LAYOUT_FILE) -h $(BUILD)/h.bin $(if $(RSA_INPUT),-rsa $(RSA_INPUT)) -s $(IMAGE_SIZE) \
-		-p1 -comp -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp -encrypt $(BUILD)/p2.bin \
-		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
+		-p1 -comp $(PACK_BOOT) -encrypt $(P1_OFFSET) $(BUILD)/p1.bin -p2 -comp $(PACK_BOOT) -encrypt $(BUILD)/p2.bin \
+		-p3 -comp $(PACK_DATA) $(BUILD)/p3.bin -p4 -comp $(PACK_DATA) $(BUILD)/p4.bin -p5 -comp $(PACK_DATA) $(BUILD)/p5.bin
+endif
 
 endif
 
 # --- Image checks / 镜像校验 --------------------------------------------------
+
+ifeq ($(FIRMWARE),eight)
+CHECK_LAYOUT := $(VERSION_DIR)/check_layout.py
+else ifneq ($(ACTIVE_FEATURES),)
+CHECK_LAYOUT := tools/check_layout.py
+else ifeq ($(EXTEND_FAILSAFE),1)
+# Build the original image first. / 使用固定布局的原版作为二级固件。
+.PHONY: force-custom
+all: custom_$(FIRMWARE).bin custom_$(FIRMWARE).sym
+
+custom_$(FIRMWARE).bin: official_$(FIRMWARE).bin official_$(FIRMWARE).crc32 force-custom
+	$(PYTHON) -B src/bootstrap/failsafe/build.py $(FIRMWARE) "$(ARM_PREFIX)" "$(DSFWTOOL)" $(CRC32_END) $@
+
+custom_$(FIRMWARE).sym: official_$(FIRMWARE).sym force-custom
+	cp $< $@
+endif
+
+ifneq ($(CHECK_LAYOUT),)
+CHECK_ARGS := $(BUILD) $(FEATURE_VALUES) $(if $(filter compact,$(LAYOUT)),compact,$(STAGED_BOOT))
+.PHONY: check-layout check-image
+$(OUTPUT): | check-layout
+check-layout: $(BUILD)/arm9.elf.xMAP $(BUILD)/arm7.elf.xMAP $(COMPONENTS)
+	$(PYTHON) -B $(CHECK_LAYOUT) $(CHECK_ARGS)
+all: check-image
+check-image: $(OUTPUT)
+	$(PYTHON) -B $(CHECK_LAYOUT) $(CHECK_ARGS) $<
+endif
 
 ifeq ($(LAYOUT),fixed)
 # CRC differences are advisory. / CRC 不一致仅作提示。

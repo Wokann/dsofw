@@ -9,6 +9,11 @@
 
 #define DISPSTAT (*(volatile u16 *)0x04000004)
 #define NITRO2_REGCNT (*(volatile u16 *)0x04001080)
+#ifdef EXTEND_TVOUT
+#define NITRO2_DISPCNT2 (*(volatile u16 *)0x04001090)
+#define NITRO2_DISPSW   (*(volatile u16 *)0x040010a0)
+enum { TV_OUT = 1 << 14 };
+#endif
 #define SIOCNT (*(volatile u16 *)0x04000128)
 #define SIOCNT32 (*(volatile u32 *)0x04000128)
 #define SIODATA32 (*(volatile u32 *)0x04000120)
@@ -52,8 +57,10 @@ int Arm7ReleaseCard(u16 id);
 void StartWirelessRuntime(void);
 void Arm7SwiWaitByLoop(u32 count);
 
-#if FW_REGION == KOR
+#if FW_REGION == KOR || defined(EXTEND_BACKLIGHT5)
     u8 ReadPmicRegister(u16 reg);
+#endif
+#if FW_REGION == KOR || defined(EXTEND_HOTPLUG)
     int StartCardTransfer(void);
     void CardBlockReady(void);
 #endif
@@ -100,6 +107,9 @@ void RunBootTransferStateMachine(void)
 {
     const volatile struct BootShared *shared = BOOT_SHARED;
     u32 zero = 0;
+#ifdef EXTEND_TVOUT
+    u32 tvOut = 0;
+#endif
 #ifdef EXTEND_HOTPLUG
     unsigned hotplugFrames = 0;
     int hotplugLoading = 0;
@@ -107,7 +117,16 @@ void RunBootTransferStateMachine(void)
 
     Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
+    #ifdef EXTEND_TVOUT
+    /* Keep only the two display controls accessible. Start with both LCDs.
+     * 只开放两个显示寄存器，每次开机均使用正常双屏。 */
+    NITRO2_REGCNT = 0xfcfc;
+    NITRO2_DISPSW = 0;
+    NITRO2_DISPCNT2 = 0;
+    BOOT_SHARED->tvOutEnabled = 0;
+    #else
     NITRO2_REGCNT = 0xffff;
+    #endif
 #endif
     SIOCNT = 0x1000;
     SIODATA32 = 0;
@@ -117,13 +136,11 @@ void RunBootTransferStateMachine(void)
     SetPmicControlBits(13);
 #elif defined(USG)
     SetPmicControlBits(1);
-    #if FW_REGION == KOR
-        #ifdef EXTEND_BACKLIGHT5
-            u32 levels = DetectBacklight();
-        #else
-            u32 levels = ReadPmicRegister(4) & 0x40;
-        #endif
-    #endif
+#endif
+#ifdef EXTEND_BACKLIGHT5
+    u32 levels = DetectBacklight();
+#elif FW_REGION == KOR
+    u32 levels = ReadPmicRegister(4) & 0x40;
 #endif
     POWER_CONTROL = 1;
     SwiSoundBiasIncrease(16);
@@ -131,7 +148,7 @@ void RunBootTransferStateMachine(void)
     Arm7InitServices();
     InitPxiChannel1Callback(PxiChannel1UserCallback);
     InitRadioPower();
-#if FW_REGION == KOR
+#if FW_REGION == KOR || defined(EXTEND_BACKLIGHT5)
     BOOT_SHARED->backlightLevels = levels;
 #endif
     Arm7SetArenaLow(8, Arm7BssEnd);
@@ -167,6 +184,20 @@ void RunBootTransferStateMachine(void)
 
     for (;;) {
         Arm7WaitForIrq(1, 1);
+#ifdef EXTEND_TVOUT
+        /* Only touch the routing on a menu request, once per change.
+         * 收到菜单切换请求后在垂直消隐期更新一次，平时不重写。 */
+        if (shared->tvOutEnabled != tvOut) {
+            tvOut = shared->tvOutEnabled;
+            if (tvOut) {
+                NITRO2_DISPCNT2 = 1;
+                NITRO2_DISPSW = TV_OUT;
+            } else {
+                NITRO2_DISPSW = 0;
+                NITRO2_DISPCNT2 = 0;
+            }
+        }
+#endif
 
         if (shared->arm7State == WAIT_DEVICES) {
             if (BOOT_FLAGS & BOOT_DEVICES_READY) {
@@ -294,7 +325,7 @@ void RunBootTransferStateMachine(void)
             LoadSecondaryFirmwarePartsToStaging();
             BOOT_SHARED->arm7State = UI_STAGED;
         } else if (shared->arm7State == START_WIRELESS) {
-        #if FW_REGION == KOR
+        #if FW_REGION == KOR || defined(EXTEND_HOTPLUG)
             InitializeBootProcedureCallbacks();
         #endif
             BOOT_MODE = 6;
@@ -315,4 +346,3 @@ void RunBootTransferStateMachine(void)
         }
     }
 }
-

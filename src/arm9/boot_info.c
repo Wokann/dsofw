@@ -257,8 +257,13 @@ void CacheCardBanner(void)
 void ClassifyCardTrailer(void)
 {
 #ifdef EXTEND_HOTPLUG
-    static u32 trailer[128];
-    u8 *buffer = (u8 *)trailer;
+    #ifdef FW_RESIDENT_ABI
+        extern u32 MenuTrailer[128];
+        u8 *buffer = (u8 *)MenuTrailer;
+    #else
+        static u32 trailer[128];
+        u8 *buffer = (u8 *)trailer;
+    #endif
 #else
     /* Reuse the banner buffer before loading the icon. / 读取图标前复用横幅缓冲区。 */
     u8 *buffer = (u8 *)&CachedBanner;
@@ -372,11 +377,15 @@ void PublishBootInfo(void)
     BOOT_INFO->random = SCRATCH->rtc;
 }
 
-#ifdef USG
+#if defined(USG) || defined(EXTEND_BACKLIGHT5)
 
 void RestoreBacklight(void)
 {
-    #if FW_REGION == INTL || FW_REGION == IQUE
+    #ifdef EXTEND_BACKLIGHT5
+        if (BOOT_SHARED->backlightLevels != LIGHT_SWITCH)
+            WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
+        SetBacklight(2, 1);
+    #elif FW_REGION == INTL || FW_REGION == IQUE
         WritePowerRegister(4, (u16)(u32)USER_SETTINGS->brightness);
         SetBacklight(2, 1);
     #elif FW_REGION == KOR

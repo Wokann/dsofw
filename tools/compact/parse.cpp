@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstddef>
 #include <cstring>
 #include <fstream>
 #include <vector>
@@ -16,6 +17,7 @@ vector<u8> x, out;
 Model m, prior;
 static Mixer mixer;
 static int position;
+static bool estimateLiterals;
 int price[2049], freq[sizeof(Model) / 2][2];
 uint64_t low;
 u32 range_;
@@ -33,10 +35,12 @@ template <int mode> inline int bit(u16 &p, int b)
 {
     int cost = price[b ? 2048 - p : p];
     if (mode == 2) {
-        freq[((const u8 *)&p - (const u8 *)&m) / 2][b]++;
-        u32 prob = predict(&mixer, &m, &p, x.data(), position);
-        u32 cut = (u32)(((uint64_t)range_ * prob) >> 16);
-        observe(&mixer, b);
+        unsigned index = ((const u8 *)&p - (const u8 *)&m) / sizeof(u16);
+        constexpr unsigned first = offsetof(Model, lit) / sizeof(u16);
+        freq[index][b]++;
+        u32 cut = index < first ? (u32)(((uint64_t)range_ * p) >> 11)
+                                : mixCut(&mixer, (index - first) % 768, p, position & 1,
+                                         range_, 0, b);
         if (b)
             low += cut, range_ -= cut;
         else
@@ -104,7 +108,18 @@ template <int M> inline int token(State &a, int i, int op, int n)
         u16 *l = m.lit[cpu ? k * 4 + (i ? x[i - 1] >> 6 : 0) : 0];
         for (int j = 7; j >= 0; j--) {
             int b = (x[i] >> j) & 1, z = prev >> j & 1;
-            cost += bit<M>(l[t + (match ? 256 + z * 256 : 0)], b);
+            unsigned node = t + (match ? 256 + z * 256 : 0);
+            if (M == 0 && estimateLiterals) {
+                // Use the same counters as the encoder, without changing them
+                // while comparing alternatives at this position.
+                // 估价时沿用编码端的计数，同一位置的候选路径只读这些计数。
+                int p = literalPrediction(&mixer, node, l[node], k);
+                cost += price[max(1, ((b ? p : 65536 - p) + 16) >> 5)];
+            } else {
+                if (M == 1)
+                    observeLiteral(&mixer, node, b);
+                cost += bit<M>(l[node], b);
+            }
             t = t * 2 + b;
             match &= z == b;
         }
@@ -188,8 +203,12 @@ struct Node {
     short parent, n;
     int op;
 };
-vector<Token> solve(const vector<Token> &prev, int it)
+vector<Token> solve(const vector<Token> &prev, int it, bool dense)
 {
+    // The smaller profile gives a little less weight to decoder work.
+    // 紧凑模式略微降低解码开销在路径选择中的权重。
+    const int literalCost = cpu ? (dense ? 95 : 115) : (dense ? 190 : 280);
+    const int distanceCost = cpu ? (dense ? 85 : 95) : (dense ? 160 : 250);
     int n = x.size();
     vector<int> num(n + 1);
     vector<Node> dp((n + 1) * beam);
@@ -198,12 +217,16 @@ vector<Token> solve(const vector<Token> &prev, int it)
     m = prior;
     int pi = 0, pj = 0;
     State ps = dp[0].a;
+    estimateLiterals = it != 0;
+    initMixer(&mixer, cpu);
     for (int i = 0; i < n; i++) {
         if (it && pi < i) {
             auto a = prev[pj++];
+            beginLiteral(&mixer, x.data(), pi, cpu);
             token<1>(ps, pi, a.op, a.n);
             pi += a.n;
         }
+        beginLiteral(&mixer, x.data(), i, cpu);
         Node *base = &dp[i * beam];
         if (!num[i])
             continue;
@@ -233,11 +256,16 @@ vector<Token> solve(const vector<Token> &prev, int it)
             if (u.cost > base[0].cost + 2200)
                 break;
             State a = u.a;
-            int c = token<0>(a, i, 0, 1);
+            // Charge a little extra for decoding eight mixed literal bits.
+            // Reusing a recent distance also avoids a distance tree.
+            // 略微提高字面量估价，优先复用免解距离树的近期匹配。
+            int c = token<0>(a, i, 0, 1) + literalCost;
             add(j, a, u.cost + c, 0, 1);
             auto emitMatch = [&](int op, int lo, int hi) {
                 a = u.a;
                 int p = u.cost + token<0>(a, i, op, 0);
+                if (op > 0)
+                    p += distanceCost;
                 if (hi > 48)
                     lo = max(lo, hi - 3);
                 int dc = 0;
@@ -284,13 +312,13 @@ vector<Token> solve(const vector<Token> &prev, int it)
     reverse(path.begin(), path.end());
     return path;
 }
-vector<u8> encode(vector<u8> input, bool program)
+vector<u8> encode(vector<u8> input, bool program, bool dense)
 {
     x = std::move(input);
     cpu = program;
     shift = program ? 5 : 4;
     beam = 24;
-    int iterations = 10;
+    int iterations = program ? 24 : 18;
     intervals.clear();
     vector<u8> result;
     for (int i = 1; i < 2049; i++)
@@ -301,7 +329,7 @@ vector<u8> encode(vector<u8> input, bool program)
     vector<Token> path;
     size_t best = 1e9;
     for (int it = 0; it < iterations; it++) {
-        path = solve(path, it);
+        path = solve(path, it, dense);
         out = {0};
         range_ = ~0u;
         low = 0;
@@ -309,9 +337,10 @@ vector<u8> encode(vector<u8> input, bool program)
         int i = 0;
         fill_n((u16 *)&m, sizeof(Model) / 2, 1024);
         memset(freq, 0, sizeof(freq));
-        initMixer(&mixer);
+        initMixer(&mixer, cpu);
         for (auto t : path) {
             position = i;
+            beginLiteral(&mixer, x.data(), i, program);
             token<2>(a, i, t.op, t.n);
             i += t.n;
         }

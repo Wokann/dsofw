@@ -74,6 +74,9 @@ struct BootMenu {
     u32 showLogo : 1;
     u32 birthday : 1;
     u32 hidePanels : 1;
+#ifdef EXTEND_TVOUT
+    u32 tvOutHold : 7;
+#endif
 };
 
 extern struct BootMenu BootMenu;

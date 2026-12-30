@@ -1,9 +1,9 @@
-"""Validate both CPUs' linked ranges and the packed extend firmware."""
+"""Validate both CPUs' linked ranges and the packed eight-language firmware."""
 from pathlib import Path
 import re
 from struct import unpack_from
-import sys
 from zlib import crc32
+import sys
 
 
 def expect(name, actual, expected):
@@ -30,7 +30,8 @@ def boot_addresses(header):
             0x03810000 - (ram7 << (2 + ((shifts >> 9) & 7))))
 
 
-def check_image(image, parts):
+def check_image(image, parts, staged):
+    expect("settings area", image[-0x600:] == b"\xff" * 0x600, True)
     expect("flash size", len(image), 0x80000)
     expect("settings", unpack_from("<H", image, 32)[0] << 3, 0x7FE00)
     end = 0x280
@@ -48,16 +49,29 @@ def check_image(image, parts):
     # P5 is consumed before P3 and P4 share the staging buffer.
     check("P3 + P4 staging", sizes[0] + sizes[1], 0x40000)
     check("P5 staging", sizes[2], 0x40000)
+    if staged:
+        raw = parts[1] + parts[2]
+        offset = (0x7FA00 - len(raw)) & ~7
+        check("failsafe first sector", unpack_from("<H", image)[0] << 3, 0x1000)
+        check("P5 before raw P1/P2", (end + 7) & ~7, offset)
+        expect("raw P1/P2", image[offset:offset+len(raw)] == raw, True)
+        print(f"512 KiB raw P1/P2 at {offset:#07x}, {len(raw)} bytes, "
+              f"{offset-((end+7)&~7)} bytes free after P5")
 
 
 def check_compact(build, image, parts, p3, p5):
     # Boot streams end at the archive. Wi-Fi profiles and both user pages
     # must stay outside it, including the last partial byte of the glyphs.
-    offset, limit = 0x2000, 0x3FA00
+    offset, limit = 0x2300, 0x3FA00
     expect("flash size", len(image), 0x40000)
     expect("size field", unpack_from("<H", image, 20)[0] >> 12, 2)
     expect("settings", unpack_from("<H", image, 32)[0] << 3, 0x3FE00)
     expect("settings tail reserved", image[limit:] == b"\xff" * 0x600, True)
+    rom9, _, rom7, _, shifts = unpack_from("<5H", image, 12)
+    boot9 = rom9 << (2 + (shifts & 7))
+    boot7 = rom7 << (2 + ((shifts >> 6) & 7))
+    expect("ARM9 bootstrap offset", boot9, 0x200)
+    expect("ARM7 bootstrap before archive", boot9 < boot7 < offset, True)
     expect("archive address", unpack_from("<H", image)[0] << 3, offset)
     reference = (build / "reference.bin").read_bytes()
     expect("boot streams", image[0x200:offset] == reference[0x200:offset], True)
@@ -66,26 +80,59 @@ def check_compact(build, image, parts, p3, p5):
     stream_end = unpack_from("<H", reference, 22)[0] << 3
     check("P3/P4 temporary streams", p3 + stream_end - offset, p5)
     magic, length, crc, code, data, address = unpack_from("<6I", image, offset)
-    expect("extend archive", magic, 0x36353245)
-    check("archive header", 80, length)
+    expect("eight archive", magic, 0x36353249)
+    header_bytes, prefix_bytes = 88, 0xc000
+    check("SPI prefix", prefix_bytes, length)
     end = offset + length
     check("archive before Wi-Fi", end, limit)
     expect("archive CRC32", crc32(image[offset+12:end]), crc)
+    directory_crc, prefix_crc = unpack_from("<2I", image, offset+80)
+    expect("directory CRC32", crc32(image[offset+12:offset+80]), directory_crc)
+    expect("prefix CRC32", crc32(image[offset+header_bytes:offset+prefix_bytes]), prefix_crc)
+    expect("program start", unpack_from("<H", image, 2)[0] * 8, offset + header_bytes)
+    expect("resource start", unpack_from("<H", image, 22)[0] * 8, offset + header_bytes + code)
     expect("archive payload", image[offset:end] == (build / "payload.bin").read_bytes(), True)
     expect("P5 destination", address, p5)
     expect("component sizes", unpack_from("<5I", image, offset+24),
            tuple(map(len, parts.values())))
     fonts = [unpack_from("<4I", image, offset+i) for i in (48, 64)]
-    expect("archive lengths", 80 + code + data + sum(f[3] for f in fonts), length)
-    for pixels, count, table, size in fonts:
-        if count:
-            check("font map", table+4, pixels)
-            check("font plane", pixels+18*count, len(parts[5]))
-            check("font stream", 4, size)
+    expect("archive lengths", header_bytes + code + data + sum(f[3] for f in fonts), length)
+    small = unpack_from("<I", image, offset+44)[0]
+    if small:
+        check("small font", small + 503*12, len(parts[5]))
+        expect("small font alignment", small & 1, 0)
+    stream = offset + header_bytes + code + data
+    native = fonts[0][0]
+    for i, (pixels, count, table, size) in enumerate(fonts):
+        if not count:
+            expect("absent font stream", size, 0)
+            continue
+        check("font map", table+4, pixels)
+        check("font plane", pixels+18*count, len(parts[5]))
+        check("font stream", 10, size)
+        plan = unpack_from("<H", image, stream)[0]
+        check("glyph run table", plan+4, size)
+        expect("glyph run alignment", plan % 4, 2)
+        first = 0
+        for pos in range(stream+2, stream+plan, 4):
+            last, mode = unpack_from("<HH", image, pos)
+            expect("glyph run bounds", first < last <= count, True)
+            start, stop = pixels+18*first, pixels+18*last
+            if mode >= 2:
+                check("shared glyphs", mode-2+last-first, fonts[0][1] if i else 0)
+                source = native + (mode-2)*18
+                expect("shared bitmap", parts[5][start:stop] ==
+                       parts[5][source:source+stop-start], True)
+            elif mode:
+                expect("blank top row", all(unpack_from("<H", parts[5], p)[0] & 2047 == 2047
+                                             for p in range(start, stop, 18)), True)
+            first = last
+        expect("glyph coverage", first, count)
+        stream += size
     print(f"256 KiB archive end {end:#07x}, free {limit-end} bytes before Wi-Fi")
 
 
-def main(build, hotplug, passme, image=None):
+def main(build, hotplug, passme, mode, image=None):
     a, b = symbols(build, 9), symbols(build, 7)
     parts = {i: (build / f"p{i}.bin").read_bytes() for i in range(1, 6)}
     p1, p2 = a["Arm9ResetBootstrap"], b["Arm7ResetBootstrap"]
@@ -133,18 +180,21 @@ def main(build, hotplug, passme, image=None):
         expect("ARM7 resident copy present", found, True)
         expect("ARM7 CRT payload end", cursor, b["Arm7CopyTable"])
     header = image if image is not None else (build / "h.bin").read_bytes()
-    compact = build.name.endswith("_256")
+    compact = mode == "compact"
     bios = (0x02100000, 0x0380E000) if compact else (p1, p2)
+    if mode == "1" and image is not None:
+        bios = (0x023FC000, 0x0380E000)
     expect("BIOS load addresses", boot_addresses(header), bios)
     if compact:
         expect("temporary streams", (p3, p5), (0x02362000, 0x0237E000))
-        check("expanded P1-P5", 0x02120000 + sum(map(len, parts.values())), p1)
+        check("expanded P1-P5 before ARM7 tokens", 0x02120000 + sum(map(len, parts.values())), 0x02240000)
+        check("ARM7 tokens before decoder", 0x02240000 + 2 * (p5 - p3), 0x02280000)
         check("P2 before ARM7 bootstrap", p2 + len(parts[2]), bios[1])
     if image is not None:
         if compact:
             check_compact(build, image, parts, p3, p5)
         else:
-            check_image(image, parts)
+            check_image(image, parts, mode == "1")
         return
 
     # CRT copies initialized data out of the temporary BSS area before clearing it.
@@ -193,5 +243,6 @@ def main(build, hotplug, passme, image=None):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), bool(int(sys.argv[2])), bool(int(sys.argv[3])),
-         Path(sys.argv[4]).read_bytes() if len(sys.argv) > 4 else None)
+    hotplug, passme = map(int, sys.argv[2:4])
+    main(Path(sys.argv[1]), hotplug, passme, sys.argv[6],
+         Path(sys.argv[7]).read_bytes() if len(sys.argv) > 7 else None)

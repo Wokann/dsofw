@@ -1,61 +1,130 @@
 #pragma once
 #include "tables.h"
 
-/* Refine the LZ estimate using bit position, halfword parity and the two
- * preceding bytes. No trained state is stored in flash. Both ends learn
- * from the same sequence of bits, resetting between programs and P5. */
-enum { FEATURES = 6 };
+#ifdef COMPACT_ARM9
+void clearDecoder(void *dst, u32 bytes);
+#else
+static inline void clearDecoder(void *dst, u32 bytes)
+{
+    for (u32 i = 0; i < bytes / 4; i++)
+        ((u32 *)dst)[i] = 0;
+}
+#endif
+
+// One lookup yields the signed feature and the next counter for either bit.
+// 一次查表同时获得带符号的特征值和两种输入对应的新计数。
 typedef struct {
-    u8 counts[1 << 19];
-    int weights[10][FEATURES];
-    int *selected, feature[FEATURES];
-    u8 *slot[FEATURES];
-    int probability;
+    u8 next[2];
+    short score;
+} Counter;
+
+typedef struct {
+    Counter counter[256];
+    u16 curve[257];
+} Tables;
+
+static void initTables(Tables *t)
+{
+    // Expand both halves once for direct indexing in the inner loops.
+    // 初始化时补齐曲线两侧，解码时直接按带符号的分数查表。
+    for (int i = 0; i < 129; i++) {
+        t->curve[128 - i] = sig[i];
+        t->curve[128 + i] = 65536 - sig[i];
+    }
+    // Each nibble counts one bit value. Reinforce the observed bit and
+    // reduce the opposite count without forgetting that it has occurred.
+    // 两个半字节分别记录 0 和 1。增加命中计数，衰减另一项并保留出现记录。
+    for (unsigned i = 0; i < 256; i++) {
+        unsigned ones = i >> 4, zeros = i & 15;
+        unsigned lessOnes = ones ? 1 + ones / 2 : 0;
+        unsigned lessZeros = zeros ? 1 + zeros / 2 : 0;
+        t->counter[i].score = lg[ones] - lg[zeros];
+        t->counter[i].next[0] = (lessOnes << 4) | (zeros < 15 ? zeros + 1 : 15);
+        t->counter[i].next[1] = ((ones < 15 ? ones + 1 : 15) << 4) | lessZeros;
+    }
+}
+
+static inline u32 probability(const Tables *t, int sum)
+{
+    int ix = sum >> 14;
+    return t->curve[ix < -128 ? 0 : ix > 128 ? 256 : ix + 128];
+}
+
+// Only literal bits use the mixer. Separate the byte lanes so that
+// a Thumb byte sees the preceding byte at the same halfword offset.
+// 只对字面量混合预测。按奇偶地址分表，指令字节参考上个半字的对应位置。
+typedef struct {
+    Tables tables;
+    short base[128];
+    // One group per byte lane and match state. / 按字节位置和匹配状态分组。
+    const short (*weights)[2][4];
+    u8 *context, *nodes;
+    u8 literals[2][768];
+    // Store the root levels together for both lanes. / 两个通道的浅层节点连续存放。
+    u8 previous[256 * 512];
 } Mixer;
 
-static void initMixer(Mixer *m)
+// Literal coefficients fitted offline to the two streams. Indices select
+// resource/program, byte parity and ordinary/matched tree. Each row holds
+// the LZ, previous-byte and node coefficients plus one padding halfword.
+// 用程序和资源的字面量统计离线拟合。按流、字节奇偶、普通或匹配树选取
+// LZ、前一字节和节点三个系数，第四个半字用于对齐。
+static const short literalWeights[2][2][2][4] __attribute__((aligned(4))) = {
+    {
+        {{2802, 1837, 1144, 0}, {3222, 1846, 2160, 0}},
+        {{2442, 2664, 2549, 0}, {3288, 2595, 1785, 0}},
+    },
+    {
+        {{3779,  749, 1516, 0}, {3437,  877, 2881, 0}},
+        {{2761, 3771, 1950, 0}, {2858, 2764, 5105, 0}},
+    },
+};
+
+static void initMixer(Mixer *m, int cpu)
 {
-    for (unsigned i = 0; i < sizeof(*m); i++)
-        ((u8 *)m)[i] = 0;
-    for (int i = 0; i < 10; i++)
-        m->weights[i][0] = 4096;
+    clearDecoder(m, sizeof(*m));
+    initTables(&m->tables);
+    // Log odds are antisymmetric. / 对数赔率关于表中心反对称。
+    for (int i = 0; i < 64; i++) {
+        m->base[i] = odds[i];
+        m->base[127 - i] = -odds[i];
+    }
+    m->weights = literalWeights[cpu];
 }
 
-static u32 predict(Mixer *m, const Model *model, const u16 *p, const u8 *data, u32 i)
+static inline void beginLiteral(Mixer *m, const u8 *data, u32 i, int cpu)
 {
-    u32 k = ((const u8 *)p - (const u8 *)model) / 2;
-    u32 first = ((const u8 *)model->lit - (const u8 *)model) / 2;
-    u32 j = k >= first ? (k - first) & 255 : k + 256;
-    u32 type = k >= first ? 0 : k < 24 ? 1 : k < 96 ? 2 : k < 1150 ? 3 : 4;
-    u32 x = i ? data[i - 1] : 0, y = i > 1 ? data[i - 2] : 0;
-    u32 keys[FEATURES] = {0, j + 256 * (i & 1), j * 256 + x, j * 256 + y, k, j * 8 + (x >> 5)};
-    int *w = m->selected = m->weights[type * 2 + (i & 1)];
-    int sum = w[0] * (m->feature[0] = odds[*p >> 4]);
-    for (unsigned b = 1; b < FEATURES; b++) {
-        u32 index = ((keys[b] * 37 + b) * 2654435769u) >> 13;
-        u8 *slot = m->slot[b] = &m->counts[index];
-        int f = m->feature[b] = lg[*slot >> 4] - lg[*slot & 15];
-        sum += w[b] * f;
-    }
-    int ix = sum >> 14;
-    u32 q = sig[ix < -128 || ix > 128 ? 128 : ix < 0 ? -ix : ix];
-    m->probability = ix < 0 ? q : 65536 - q;
-    return 65536 - m->probability;
+    // Resources use the upper six bits of the preceding byte.
+    // 资源流以前一字节的高六位作为上下文。
+    unsigned back = cpu ? 2 : 1;
+    u32 x = i >= back ? data[i - back] : 0;
+    m->nodes = m->literals[i & 1];
+    m->context = m->previous + 2 * (cpu ? x : x >> 2) + (i & 1);
 }
 
-static void observe(Mixer *m, int bit)
+// The two matched-literal branches share weights but keep separate counters.
+// 匹配字面量的两棵树共享权重，分别保留各自的计数。
+static inline u32 literalPrediction(const Mixer *m, unsigned node, u16 p, u32 lane)
 {
-    int err = bit * 65536 - m->probability;
-    for (int b = 0; b < FEATURES; b++) {
-        m->selected[b] += (m->feature[b] * err + 32768) >> 16;
-        if (b) {
-            u8 *p = m->slot[b];
-            unsigned a = (*p >> (4 * bit)) & 15, c = (*p >> (4 - 4 * bit)) & 15;
-            if (a < 15)
-                a++;
-            if (c > 3)
-                c = 1 + c / 2;
-            *p = (a << (4 * bit)) | (c << (4 - 4 * bit));
-        }
-    }
+    const short *w = m->weights[lane][node >= 256];
+    int sum = w[0] * m->base[p >> 4];
+    sum += w[1] * m->tables.counter[m->context[(node & 255) * 512]].score;
+    sum += w[2] * m->tables.counter[m->nodes[node]].score;
+    return probability(&m->tables, sum);
+}
+
+static inline void observeLiteral(Mixer *m, unsigned node, int bit)
+{
+    u8 *ctx = m->context + (node & 255) * 512;
+    *ctx = m->tables.counter[*ctx].next[bit];
+    m->nodes[node] = m->tables.counter[m->nodes[node]].next[bit];
+}
+
+static inline u32 mixCut(Mixer *m, unsigned node, u16 p, u32 lane,
+                         u32 range, u32 code, int bit)
+{
+    u32 prediction = literalPrediction(m, node, p, lane);
+    u32 cut = (u32)(((uint64_t)range * (65536 - prediction)) >> 16);
+    observeLiteral(m, node, bit < 0 ? code >= cut : bit);
+    return cut;
 }
