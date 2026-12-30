@@ -17,6 +17,10 @@ void UpdateCardFlags(u32 mask, u32 value);
 u32 Arm9SwiGetCrc16(u32 seed, const void *data, u32 size);
 void CancelMenuCardSelection(int slot);
 
+#if (FW_REGION == INTL && FW_INTL_VERSION == 7) || (FW_REGION == IQUE && FW_IQUE_VERSION == 2) || FW_REGION == KOR
+#define MENU_CARD_TRAILER
+u32 MenuTrailer[128];
+#endif
 static u32 rawHeader[128];
 /* Only the menu owns this identity until the normal loader takes over.
  * 新卡身份只供菜单使用，不作为程序已装载的凭据。 */
@@ -58,7 +62,9 @@ static void ResetSlot1Load(void)
     previewChipId = 0;
     CancelMenuCardSelection(SLOT1);
     BOOT_SHARED->originalArm7Address = 0;
+#ifdef MENU_CARD_TRAILER
     PATCH_MODE = 0;
+#endif
     BannerAvailable = 0;
     MIi_CpuClear16(0, &CachedBanner, sizeof(CachedBanner));
     ClearMenuIcon();
@@ -192,7 +198,9 @@ void PollMenuSlot1(void)
         if (!(flags & BOOT_SLOT1_READY)) {
             /* Do not publish a partial preview or repeat the read while the bus is busy. */
             if (!previewRead) {
+#ifdef MENU_CARD_TRAILER
                 ClassifyCardTrailer();
+#endif
                 CacheCardBanner();
                 if (!BannerAvailable && CARD_HEADER->bannerOffset && ++bannerAttempts < 3)
                     return;

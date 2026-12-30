@@ -153,7 +153,7 @@ void ClearMainRamOutsideArm9Image(void)
 #ifdef EXTEND_HOTPLUG
 void ClearHotplugGameMemory(void)
 {
-    /* The extend UI starts at 0x02280220. Keep it and the radio workspace. */
+    /* Preserve the UI and radio workspaces, including the iQue/Korean low UI BSS. */
     ClearRange(0x02000000, 0x280000);
     ClearRange((u32)STAGING, 0x40000);
 }

@@ -13,8 +13,13 @@ struct MenuCardRead {
     u32 owner, reserved[3];
     u32 data[128];
 };
+#if FW_REGION == INTL
 #define MENU_IO_MIN 0x02320000UL
-#define MENU_IO_LIMIT 0x02362000UL
+#define MENU_IO_LIMIT 0x02360000UL
+#else
+#define MENU_IO_MIN 0x023e0000UL
+#define MENU_IO_LIMIT 0x023f8000UL
+#endif
 
 void ServeMenuCardRead(volatile struct MenuCardRead *read);
 int LockShared(u16 id, struct BusLock *lock, BusCallback acquire);

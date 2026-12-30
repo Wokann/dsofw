@@ -257,8 +257,8 @@ void CacheCardBanner(void)
 void ClassifyCardTrailer(void)
 {
 #ifdef EXTEND_HOTPLUG
-    static u32 trailer[128];
-    u8 *buffer = (u8 *)trailer;
+    extern u32 MenuTrailer[128];
+    u8 *buffer = (u8 *)MenuTrailer;
 #else
     /* Reuse the banner buffer before loading the icon. / 读取图标前复用横幅缓冲区。 */
     u8 *buffer = (u8 *)&CachedBanner;

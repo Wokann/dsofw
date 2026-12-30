@@ -54,6 +54,8 @@ void Arm7SwiWaitByLoop(u32 count);
 
 #if FW_REGION == KOR
     u8 ReadPmicRegister(u16 reg);
+#endif
+#if FW_REGION == KOR || defined(EXTEND_HOTPLUG)
     int StartCardTransfer(void);
     void CardBlockReady(void);
 #endif
@@ -252,7 +254,7 @@ void RunBootTransferStateMachine(void)
             LoadSecondaryFirmwarePartsToStaging();
             BOOT_SHARED->arm7State = UI_STAGED;
         } else if (shared->arm7State == START_WIRELESS) {
-        #if FW_REGION == KOR
+        #if FW_REGION == KOR || defined(EXTEND_HOTPLUG)
             InitializeBootProcedureCallbacks();
         #endif
             BOOT_MODE = 6;
@@ -273,4 +275,3 @@ void RunBootTransferStateMachine(void)
         }
     }
 }
-
