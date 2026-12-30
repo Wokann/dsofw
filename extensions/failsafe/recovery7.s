@@ -122,15 +122,15 @@ recover7:
     ldr r0, [r4,#0x34]
     b .Lrelease
 .Lslot2:
-    @ V8a Slot-2 cartridges start at +0xc0. Reject an open bus.
-    @ Slot-2 卡端入口位于 +0xc0，避免跳转到空总线。
-    ldr r0, =0x080000c0
+    @ Start at the ROM base like menu PassMe. Reject open-bus reads.
+    @ 与菜单 PassMe 一样执行卡带首条指令，先排除空总线。
+    ldr r0, =0x08000000
     ldr r1, [r0]
     cmp r1, #0
     beq .Lstop
     adds r1, #1
     beq .Lstop
-    ldr r2, =0x00610061
+    ldr r2, =0x00010001           @ address echo 0x00010000 + 1 / 地址回显值加 1
     cmp r1, r2
     beq .Lstop
     @ Last instruction of the ARM9 wait loop at 0x027fff70 + 20.
