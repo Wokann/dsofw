@@ -167,4 +167,7 @@
     X(162, "Seleziona la lingua del sistema.") \
     X(163, "Le impostazioni di sistema sono state perdute.\nTocca {TARGET}.")
 
+#define SLOT2_MESSAGES(X) \
+    X(164, "Avvia gioco DS (SLOT2).")
+
 #include "bmg.h"

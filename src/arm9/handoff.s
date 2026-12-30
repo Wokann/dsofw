@@ -173,7 +173,7 @@ Slot2KeepStart: .word ClearArm9Tcm
 Slot2KeepEnd: .word Slot2TailEnd
 Slot2FirmwareEnd: .word 0x023ff000
 
-@ For cards execute in P1. For raw images execute the identical tail from
+@ For cards use the resident copy. For raw images execute the same tail from
 @ the gap below UI BSS, since ARM7 can replace P1 during phase E.
 .global Slot2TailStart, Slot2TailEnd
 Slot2TailStart:
