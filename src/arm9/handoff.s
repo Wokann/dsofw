@@ -137,3 +137,59 @@ ClearNextTcmBlock:
 .global HandoffEnd
 HandoffEnd:
 	bx lr
+
+#ifdef EXTEND_HOTPLUG
+@ The legacy image is in RAM. Leave P1 before ARM7 clears it.
+.global LegacyEnterArm9
+.type LegacyEnterArm9,@function
+LegacyEnterArm9:
+    mov r11,r0
+    mov r0,#0
+    mcr p15,0,r0,c7,c10,4
+    bl PrepareArm9HandoffStacks
+    bl ResetArm9HandoffControl
+    mov r12,r11
+    ldr pc,LegacyRawTail
+LegacyRawTail: .word 0x02280000
+
+.global LegacyTailStart, LegacyTailEnd
+LegacyTailStart:
+    ldr r1,LegacyIpc
+    mov r0,#0
+    mcr p15,0,r0,c7,c10,4
+    mcr p15,0,r0,c7,c5,0
+    mov r0,#0xe00
+    strh r0,[r1]
+    mov r2,#0x1000000
+LegacyWaitArm7:
+    subs r2,r2,#1
+    beq LegacyBadRead
+    ldrh r0,[r1]
+    and r0,r0,#15
+    cmp r0,#15
+    beq LegacyBadRead
+    cmp r0,#14
+    bne LegacyWaitArm7
+    mov r0,#0
+    strh r0,[r1]
+    mov r2,#0x1000000
+LegacyWaitArm7Exit:
+    subs r2,r2,#1
+    beq LegacyBadRead
+    ldrh r0,[r1]
+    and r0,r0,#15
+    cmp r0,#15
+    beq LegacyBadRead
+    cmp r0,#14
+    beq LegacyWaitArm7Exit
+    mov lr,r12
+    bx r12
+LegacyBadRead:
+    mov r0,#0xf00
+    strh r0,[r1]
+LegacyParkArm9:
+    mcr p15,0,r0,c7,c0,4
+    b LegacyParkArm9
+LegacyIpc: .word REG_IPC_SYNC
+LegacyTailEnd:
+#endif

@@ -45,9 +45,7 @@ unsigned SetVBlankIrq(int enabled);
 
 void InitBootMenu(void)
 {
-#ifndef EXTEND_HOTPLUG
     u16 title[129];
-#endif
     struct Date date;
     volatile u32 clearOam, clearMenu;
 #if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
@@ -149,15 +147,11 @@ void InitBootMenu(void)
 
     BootMenu.slot1 = (BOOT_FLAGS & 2) ? 1 : 0;
     if (BootMenu.slot1) {
-    #ifdef EXTEND_HOTPLUG
-        ShowMenuCardBanner();
-    #else
         ZeroBytes(title, sizeof(title));
         CopyCardBanner(&BootMenu.banner);
         LoadSubObjTiles(BootMenu.banner.content.tiles, 0x1fe00, 512);
         CopyMenuCardTitle(title);
         DrawMessageText(&BootMenu.tiles[SLOT1].label, title);
-    #endif
         LoadCardLogo();
     } else {
         DrawMessage(&BootMenu.tiles[SLOT1].label, &TextLayouts.boot, 45);
@@ -236,7 +230,6 @@ void InitBootMenu(void)
         SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1100;
         SetAlphaBlend(SUB_BLEND, 1, 32, 0, 16);
     }
-
     InitMenuFocus(&BootMenu);
     InitBootAnimation(&BootMenu.animation);
     InitAlarmUi(&BootMenu.alarm, 18, 8);

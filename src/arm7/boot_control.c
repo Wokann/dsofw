@@ -67,10 +67,15 @@ int Arm7TryLockBus(u16 id, struct BusLock *lock, BusCallback acquire, int maskFi
 void Arm7AcquireCardBus(void);
 int InitHotplugCard(void);
 void ClearHotplugGameMemory(void);
-void ResetHotplugTransferState(int inserted);
+void ResetHotplugTransferState(void);
 int HotplugTransferFailed(void);
 void FinishHotplugTransfer(void);
 void AbortHotplugTransfer(void);
+#endif
+#ifdef EXTEND_HOTPLUG
+#include "legacy_slot1.h"
+void LaunchLegacyArm7(u32 request);
+void TestLegacyArm7(u32 request);
 #endif
 
 void RunBootTransferStateMachine(void)
@@ -93,9 +98,9 @@ void RunBootTransferStateMachine(void)
     SetPmicControlBits(13);
 #elif defined(USG)
     SetPmicControlBits(1);
-    #if FW_REGION == KOR
-        u32 levels = ReadPmicRegister(4) & 0x40;
-    #endif
+#endif
+#if FW_REGION == KOR
+    u32 levels = ReadPmicRegister(4) & 0x40;
 #endif
     POWER_CONTROL = 1;
     SwiSoundBiasIncrease(16);
@@ -115,7 +120,11 @@ void RunBootTransferStateMachine(void)
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
     BootSpiLockId = GetArm7LockId();
 #endif
+#ifdef EXTEND_HOTPLUG
+    Arm7SetPxiReceiveCallback(2, ReceiveLegacyRequest);
+#else
     Arm7SetPxiReceiveCallback(2, ReceiveBootRequest);
+#endif
     Arm7CreateThread(&Transfer.thread, RunTransferRequestServiceLoop, 0,
                      TransferStack + STACK_SIZE, STACK_SIZE, 14);
 
@@ -145,14 +154,6 @@ void RunBootTransferStateMachine(void)
                 if ((BOOT_FLAGS & BOOT_HAS_SLOT1) && !(BOOT_FLAGS & BOOT_LOGO_ERROR)) {
                     ClearMainRamOutsideArm9Image();
                     Arm7LockCard(0xac);
-#ifdef EXTEND_HOTPLUG
-                    /* Keep the cold BIOS callback and its scratch state intact.
-                     * 冷启动保留 BIOS 回调和已有进度，只重置传输监控。 */
-                    hotplugFrames = 0;
-    #if FW_REGION == KOR
-                    ResetHotplugTransferState(0);
-    #endif
-#endif
                     BOOT_SHARED->arm7State = READ_CARD;
                 } else {
                     BOOT_SHARED->arm7State = WAIT_REQUEST;
@@ -161,7 +162,7 @@ void RunBootTransferStateMachine(void)
         } else if (shared->arm7State == READ_CARD) {
 #ifdef EXTEND_HOTPLUG
             int cardState = 0;
-            int cancelled = (BOOT_FLAGS & BOOT_CARD_CANCEL) || ++hotplugFrames > 300;
+            int cancelled = (BOOT_FLAGS & BOOT_CARD_INSERTED) && (BOOT_FLAGS & BOOT_CARD_CANCEL);
             if (!cancelled)
                 cardState = StartCard();
             if (cancelled || HotplugTransferFailed()) {
@@ -205,7 +206,7 @@ void RunBootTransferStateMachine(void)
                 BOOT_SHARED->arm7State = ok ? WAIT_CARD_PREVIEW : WAIT_REQUEST;
                 Arm7OrSharedEventFlags(ok ? BOOT_CARD_PREVIEW : BOOT_SLOT1_FAILED);
             } else {
-                ResetHotplugTransferState(1);
+                ResetHotplugTransferState();
                 StartCard = StartCardTransfer;
                 CardIrqHandler = CardBlockReady;
                 Arm7SetIrqHandlers(0x80000, CardBlockReady);
@@ -218,6 +219,19 @@ void RunBootTransferStateMachine(void)
              * 仅在空闲或完成暂存后接收待处理的 PXI 请求。 */
             u32 next = PendingBootState;
 
+#ifdef EXTEND_HOTPLUG
+            /* Legacy launch has its own mailbox. UI requests retain their PXI slot. */
+            u32 request = shared->arm9State;
+            if (request == LEGACY_TEST_IMAGE) {
+                TestLegacyArm7(request);
+                continue;
+            }
+            if ((BOOT_FLAGS & BOOT_LEGACY_IMAGE) &&
+                request == LEGACY_IMAGE_BOOT) {
+                LaunchLegacyArm7(request);
+                for (;;) {}
+            }
+#endif
 #ifdef EXTEND_HOTPLUG
             if ((BOOT_FLAGS & BOOT_CARD_INSERTED) &&
                 !(BOOT_FLAGS & (BOOT_SLOT1_READY | BOOT_SLOT1_FAILED))) {

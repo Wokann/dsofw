@@ -2,6 +2,7 @@
 #ifdef EXTEND_HOTPLUG
 #include "boot_info.h"
 #include "slot2_device.h"
+#include "menu_cards.h"
 #endif
 
 struct Slot2Access {
@@ -119,8 +120,11 @@ int IsSlot2Present(void)
         return 0;
 
 #ifdef EXTEND_HOTPLUG
-    if (!TrySlot2Access(&access))
-        return 0;
+    while (!TrySlot2Access(&access)) {
+        if (MenuCardsActive)
+            return 0;
+        Arm9SwiWaitByLoop(1);
+    }
 #else
     BeginSlot2Access(Slot2.lockId, &access);
 #endif

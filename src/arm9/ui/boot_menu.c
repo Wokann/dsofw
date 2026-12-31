@@ -28,7 +28,8 @@ void StartPanelFade(void);
 void SetAlphaBlend(volatile u32 *control, unsigned first, unsigned second, unsigned eva, unsigned evb);
 void SetMasterBrightness(volatile u16 *reg, int brightness);
 #ifdef EXTEND_HOTPLUG
-    #include "menu_cards.h"
+#include "menu_cards.h"
+#include "legacy_slot1.h"
 #else
     int WasSlot2Removed(void);
 #endif
@@ -101,13 +102,6 @@ static int FadeOutIntro(void)
             BootMenu.showLogo = 0;
         }
     } else if (state->autoSlot1 || state->forceSlot1) {
-#ifdef EXTEND_HOTPLUG
-        if (!ConfirmSlot1Launch()) {
-            if (BootMenu.fade >= 15 + 360)
-                state->autoSlot1 = state->forceSlot1 = 0;
-            return STAY_IN_MENU;
-        }
-#endif
 #if FW_REGION == INTL && FW_INTL_VERSION < 3
         result = START_SLOT1;
     } else if (state->allowShortcut) {
@@ -124,6 +118,11 @@ static int FadeOutIntro(void)
 #endif
         SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1200;
         SetAlphaBlend(SUB_BLEND, 2, 32, 0, 16);
+#ifdef EXTEND_HOTPLUG
+        BeginMenuCards();
+        if (BootMenu.slot1 && !BootMenu.banner.version)
+            ShowMenuCardBanner();
+#endif
         SetupMenuPanels();
         BootMenu.reloadPalette = 1;
         BootMenu.showPanels = 1;
@@ -189,6 +188,15 @@ static void HandleMenuInput(struct CardButtons *buttons)
         BeginSelection();
         BootMenu.action = DOWNLOAD_PLAY;
     } else if ((BootMenu.slot1 && CardButtonReleased(buttons, 1)) || (KeysPressed(KEY_A) && selected == SLOT1)) {
+#ifdef EXTEND_HOTPLUG
+        if (BootMenu.legacy) {
+            if (BootLegacySlot1())
+                LaunchLegacyImage();
+            else
+                PlayUiSound(SFX_INVALID);
+            return;
+        }
+#endif
 #ifdef EXTEND_HOTPLUG
         if (!SelectSlot1Game())
             return;
@@ -337,6 +345,7 @@ static void SlideBackToMenu(void)
     }
 }
 
+
 int UpdateBootMenu(void)
 {
     int result = STAY_IN_MENU;
@@ -345,7 +354,10 @@ int UpdateBootMenu(void)
 
     UpdateInputState();
 #ifdef EXTEND_HOTPLUG
-    UpdateMenuCards();
+    if (BootMenu.showPanels) {
+        UpdateMenuCards();
+        DrainLegacyRequest();
+    }
 #endif
     ResetSpriteLists();
     if (BootMenu.showPanels && !BootMenu.hidePanels)

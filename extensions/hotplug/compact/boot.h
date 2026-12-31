@@ -4,7 +4,7 @@
 
 #define SYNC (*(volatile uint16_t *)0x04000180)
 #define EXPANDED ((uint8_t *)0x023c4000)
-#define BUFFER ((uint8_t *)0x023e4000)
+#define BUFFER ((uint8_t *)(0x023fb000 - PACKED_BYTES))
 #define P1 ((uint8_t *)0x02320000)
 #define P2 ((uint8_t *)0x037fa800)
 

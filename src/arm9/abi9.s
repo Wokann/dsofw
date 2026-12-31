@@ -163,3 +163,37 @@ TargetIsValidRtcDate: .word ExtendIsValidRtcDate
     .space 1036
 .section .bss,bss
     .space 12
+
+.section .abi_handoff,text
+.thumb
+.align 2
+#if FW_REGION == KOR
+    .space 380
+#elif FW_IQUE_VERSION == 2
+    .space 364
+#else
+    .space 364
+#endif
+
+.section .abi_power,text
+.thumb
+.align 2
+    .space 404
+.global RequestPowerOff
+.type RequestPowerOff,@function
+RequestPowerOff:
+    ldr r3,TargetRequestPowerOff
+    bx r3
+TargetRequestPowerOff: .word ExtendRequestPowerOff
+#ifdef NTR
+    .space 40
+.global SetBacklight
+.type SetBacklight,@function
+SetBacklight:
+    ldr r3,TargetSetBacklight
+    bx r3
+TargetSetBacklight: .word ExtendSetBacklight
+    .space 916
+#else
+    .space 1088
+#endif

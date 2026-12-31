@@ -23,8 +23,9 @@ int ReleaseSharedLock(u16 id, struct BusLock *lock, BusCallback release);
 u32 Arm9SetIrqMask(u32 mask);
 u32 ClearIrqFlags(u32 bits);
 void Arm9SetIrqHandlers(u32 bits, void (*handler)(void));
-#ifndef EXTEND_HOTPLUG
 void WaitForCardId(void);
+#ifdef EXTEND_HOTPLUG
+#include "menu_cards.h"
 #endif
 unsigned SetVBlankIrq(int enabled);
 void WaitForIrq(int clear, u32 mask);
@@ -146,11 +147,9 @@ void PrepareHandoff(void)
     CleanDataCacheRange(HandoffStart, 0x200);
     for (i = 0; i <= 3; i++)
         StopDma(i);
-#ifndef EXTEND_HOTPLUG
     WaitForCardId();
-#else
-    /* Normal game launch must never pulse Slot-1 reset on a later switch. */
-    if (BOOT_FLAGS & BOOT_SLOT1)
+#ifdef EXTEND_HOTPLUG
+    if (MenuCardsActive && (BOOT_FLAGS & BOOT_SLOT1))
         SLOT1_ROMCTRL = 0x20000000;
 #endif
     ClearLaunchHardware();
@@ -167,7 +166,7 @@ void PrepareHandoff(void)
     ClearIrqFlags(~0UL);
 }
 
-#if (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
+#if defined(EXTEND_HOTPLUG) || (FW_REGION == INTL && FW_INTL_VERSION >= 4) || FW_REGION == IQUE || FW_REGION == KOR
 void CheckProgramEntries(void)
 {
     if (CARD_HEADER->arm9Entry < 0x02000000 || CARD_HEADER->arm9Entry >= 0x02280000 ||
@@ -205,6 +204,49 @@ static void ClearLaunchHardware(void)
     DISPLAY_STATUS = 0;
 }
 
+#ifdef EXTEND_HOTPLUG
+void LegacyEnterArm9(u32 entry);
+void Arm9WaitForInterrupt(void);
+void CleanAndInvalidateEntireDataCacheByIndex(void);
+
+/* The ARM7 idle loop accepts this request without a PXI launch callback.
+ * Keep the firmware's Slot-1 ownership bit and physical card metadata. */
+void LaunchLegacyImage(void)
+{
+    u32 request = LEGACY_IMAGE_BOOT;
+    u32 left = LEGACY_WAIT_LIMIT;
+    u32 entry;
+    int i;
+
+    CheckProgramEntries();
+    entry = CARD_HEADER->arm9Entry;
+    REG_IME = 0;
+    for (i = 0; i < 4; ++i)
+        StopDma(i);
+    ClearLaunchHardware();
+    SetVBlankIrq(0);
+    REG_IPCFIFOCNT = 0x8008;
+    REG_IPCFIFOCNT = 0;
+    SetWramBank(3);
+    POWER_CONTROL = 0x820f;
+    /* Leave both displays blank until the legacy program configures them. */
+    REG_IPCSYNC = 0x0c00;
+    BOOT_SHARED->arm9State = request;
+    while (BOOT_SHARED->arm7State != request || (REG_IPCSYNC & 15) != 13) {
+        if (!--left || (REG_IPCSYNC & 15) == 15) {
+            REG_IPCSYNC = 0x0f00;
+            for (;;)
+                Arm9WaitForInterrupt();
+        }
+    }
+    /* Keep Slot-1 on its current controller without pulsing card reset. */
+    EXMEMCNT |= SLOT2_ARM7;
+    (void)EXMEMCNT;
+    CleanAndInvalidateEntireDataCacheByIndex();
+    LegacyEnterArm9(entry);
+    for (;;) {}
+}
+#endif
 
 void LaunchSlot2(void)
 {

@@ -76,6 +76,17 @@ def main(build, image=None):
     expect("cold boot bases", (p1, p2), (0x02320000, 0x037FA800))
     check("menu card mailbox base", p1 if intl else a["Extension9Bss"], a["MenuCardBuffer"])
     check("menu card mailbox end", a["MenuCardBuffer"] + 0x23c, p3 if intl else a["Extension9End"])
+    tail = a["LegacyTailEnd"] - a["LegacyTailStart"]
+    if tail <= 0 or tail % 4:
+        raise SystemExit("Invalid legacy handoff size")
+    check("Legacy mailbox and handoff", 0x02280000 + max(0x220, tail), 0x02280220)
+    if not intl:
+        expect("Legacy UI boundary", min(a["UiBootZeroStart"], a["P345DecodeWorkspace"]), 0x02280220)
+    check("Legacy ARM9 tail", a["LegacyTailEnd"], p1 + len(parts[1]) if intl else a["Extension9Bss"])
+    check("Legacy ARM7 after image", 0x0380F000, b["LegacyEnterArm7"])
+    check("Legacy ARM7 in reset stub", b["LegacyEnterArm7End"], b["Arm7ResetStart"] + b["Arm7ResetSize"])
+    for name in ("PrepareArm7HandoffStacks", "ClearArm7Range", "LegacyEnterArm7"):
+        check("WRAM clear before " + name, (b["Arm7ResetStart"] + 31) & ~31, b[name])
     # The ARM9 copy at 0x023fee00 must end before ARM7 clears 0x027ff000.
     check("ARM9 handoff copy", a["HandoffEnd"] - a["HandoffStart"], 0x200)
     header = image if image is not None else (build / "h.bin").read_bytes()

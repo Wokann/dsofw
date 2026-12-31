@@ -74,6 +74,9 @@ struct BootMenu {
     u32 showLogo : 1;
     u32 birthday : 1;
     u32 hidePanels : 1;
+#ifdef EXTEND_HOTPLUG
+    u32 legacy : 1;
+#endif
 };
 
 extern struct BootMenu BootMenu;

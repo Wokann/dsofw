@@ -6,8 +6,9 @@
 
 /* PXI channel 2 carries a 26-bit main RAM address for menu reads.
  * One request owns complete cache lines, including the final partial page. */
-enum { MENU_PROBE, MENU_ID, MENU_PAGE, MENU_PRESENCE };
-enum { MENU_PENDING, MENU_OK, MENU_FAILED, MENU_HEADER_ONLY };
+enum { MENU_PROBE, MENU_ID, MENU_PAGE, MENU_PRESENCE, MENU_LEGACY };
+enum { PROBE_CARD = 1, PROBE_LEGACY, PROBE_EMPTY };
+enum { MENU_PENDING, MENU_OK, MENU_FAILED, MENU_EMPTY };
 struct MenuCardRead {
     volatile u32 result;
     u32 op, offset, timing;

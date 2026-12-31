@@ -34,6 +34,7 @@ enum {
     BOOT_CARD_CANCEL = 0x40000,
     BOOT_CARD_EVENTS = BOOT_CARD_INSERTED | BOOT_CARD_PREVIEW | BOOT_CARD_RESUME |
                        BOOT_CARD_CANCEL | BOOT_SLOT1_FAILED,
+    BOOT_LEGACY_IMAGE = 0x80000,
 #endif
     BOOT_UI_REQUEST = 0x08000000,
     BOOT_DEVICES_READY = 0x20000000,
@@ -42,6 +43,18 @@ enum {
 
 #define BOOT_REQUEST (1UL << 31)
 
+#ifdef EXTEND_HOTPLUG
+/* Private arm9State requests. ARM7 echoes the request once it is quiescent. */
+enum {
+    LEGACY_IMAGE_BOOT = 0x2d, LEGACY_TEST_IMAGE, LEGACY_TEST_OK
+};
+/* Finite polling budgets, independent of VBlank once IRQs are disabled. */
+#define LEGACY_WAIT_LIMIT 0x1000000UL
+#define LEGACY_WORK_ADDRESS 0x02280000UL
+#define LEGACY_STAGE_BASE 0x022c0000UL
+#define LEGACY_STAGE_END  0x02300000UL
+void LaunchLegacyImage(void);
+#endif
 
 void InitBootSharedState(const struct UiEntrypoints *entries);
 int WaitForBootResources(void);

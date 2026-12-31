@@ -99,44 +99,16 @@ static int GbaHeaderChecksumMatches(const struct GbaHeader *header)
     return (sum & 0xff) == 0;
 }
 
-
-/* Cold boot saved only the last 64 bytes. Check them just before GBA mode.
- * 冷启动只保留卡头末尾 64 字节，进入 GBA 模式前重新核对。 */
-int ConfirmDirectSlot2(void)
-{
-    int sample;
-    /* Only the original A+B+L+X+Y shortcut can request a nonstandard cart.
-     * 普通自动启动要求有效 GBA 卡，原版组合键入口单独保留。 */
-    if (BOOT_FLAGS & BOOT_HAS_SLOT2) {
-        int logo = TryCheckSlot2Logo();
-        if (logo <= 0)
-            return logo;
-    } else if (!GetFrameState()->bootSlot2 || !GetFrameState()->allowShortcut) {
-        return 0;
-    }
-    sample = SampleSlot2Header(&gba);
-    if (sample <= 0)
-        return sample;
-    if ((BOOT_FLAGS & BOOT_HAS_SLOT2) &&
-        (sample != 1 || gba.fixed != 0x96 || !GbaHeaderChecksumMatches(&gba)))
-        return 0;
-    return SameSlot2Tail(&gba, &LaunchWork.gba);
-}
-
 int ConfirmSlot2Launch(void)
 {
     if (slot2.selected != slot2.generation) {
         CancelMenuCardSelection(SLOT2);
         return 0;
     }
-    if (slot2.status != CARD_CONFIRMED || (BOOT_FLAGS & BOOT_CARD_INSERTED) ||
-        BOOT_SHARED->arm7State != WAIT_REQUEST)
-        return 0;
-    if (!GbaHeaderChecksumMatches(&gba)) {
-        RemoveSlot2();
-        return 0;
-    }
-    return 1;
+    /* Keep the retail GBA logo decision. NDS mode validates its loader separately.
+     * GBA 沿用原版标志判定，NDS 模式另行检查引导程序。 */
+    return slot2.status == CARD_CONFIRMED && !(BOOT_FLAGS & BOOT_CARD_INSERTED) &&
+           BOOT_SHARED->arm7State == WAIT_REQUEST;
 }
 
 static void PublishSlot2Identity(int game)
@@ -157,7 +129,6 @@ static void PublishSlot2Identity(int game)
 void RecheckMenuSlot2(void)
 {
     BeginCardSample(&slot2);
-    slot2Samples = 0;
     wakeCheck = 1;
 }
 
@@ -202,6 +173,11 @@ void PollBackgroundSlot2(void)
     PublishSlot2Identity(0);
 }
 
+static void ConfirmSlot2(void)
+{
+    slot2.status = CARD_CONFIRMED;
+}
+
 void PollMenuSlot2(void)
 {
     struct Slot2Identity *cart = BootCartridge();
@@ -212,10 +188,13 @@ void PollMenuSlot2(void)
     if (!BootMenu.slot2 && !wakeCheck && slot2.status != CARD_SUSPECT &&
         GetFrameState()->frame % 4)
         return;
+    /* Remount in the menu. / 只在主菜单清空卡槽并重新识别。 */
+    if (wakeCheck)
+        RemoveSlot2();
+    wakeCheck = 0;
     sample = SampleSlot2Header(&gba);
     if (sample < 0)
         return;
-    wakeCheck = 0;
     unknown = sample == 2;
     crc = sample ? Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba)) : 0;
     if (BootMenu.slot2 || BootMenu.slot2Present) {
@@ -227,7 +206,10 @@ void PollMenuSlot2(void)
                 cart->removed = 0;
             slot2Mounted = 1;
             lastSlot2Crc = crc;
-            slot2.status = BootMenu.slot2 ? CARD_CONFIRMED : CARD_UNCHECKED;
+            if (BootMenu.slot2)
+                ConfirmSlot2();
+            else
+                slot2.status = CARD_UNCHECKED;
             return;
         }
         /* Suspend device writes on the first mismatch. / 首次失配即暂停设备写入。 */
@@ -258,7 +240,9 @@ void PollMenuSlot2(void)
     game = gba.fixed == 0x96 ? TryCheckSlot2Logo() : 0;
     if (game < 0)
         return;
-    if ((game && !GbaHeaderChecksumMatches(&gba)) ||
+    /* A valid game header with a failed logo read needs another sample.
+     * 卡头校验通过但没有读到标志时，先重试，避免误判为外设。 */
+    if ((!game && gba.fixed == 0x96 && GbaHeaderChecksumMatches(&gba)) ||
         (!game && gba.moduleId == 0xffff) || SampleSlot2Header(&gba) != 1 ||
         crc != Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba)))
         return;
@@ -272,5 +256,4 @@ void PollMenuSlot2(void)
     BootMenu.slot2Present = 1;
     DrawMessage(&BootMenu.tiles[SLOT2].label, &TextLayouts.boot, game ? 47 : 49);
 }
-
 #endif

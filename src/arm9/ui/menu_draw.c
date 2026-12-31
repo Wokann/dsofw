@@ -5,7 +5,6 @@
 #include "ui_controls.h"
 #include "ui_flags.h"
 
-
 #ifdef NTR
     static const int LightPalettes[2] = { 0, 1 };
 #endif
@@ -73,9 +72,16 @@ void DrawBootMenu(void)
                 sprite.halves[2] = 0xe7fc;
                 AppendSprite(list, &sprite, 0);
             } else {
+            #ifdef EXTEND_HOTPLUG
+                if (!BootMenu.slot1)
+                    palette = 4;
+                DrawCellEx(list, &MenuCells, &CellLayouts.boot, 4,
+                           tile->config.x, y, palette, mode, 1);
+            #else
                 palette = 4;
                 DrawCellEx(list, &MenuCells, &CellLayouts.boot, 4,
                            tile->config.x, y, 4, mode, 1);
+            #endif
             }
         } else if (i == SLOT2) {
             int icon;

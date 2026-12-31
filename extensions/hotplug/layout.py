@@ -21,7 +21,8 @@ def international9(text):
     for section in ("text", "data", "bss"):
         anchor = "analog_clock" if section == "data" else "boot_menu"
         text = after(text, f"{anchor}.o(.{section})",
-                     [f"{unit}.o(.{section})" for unit in ("menu_cards", "menu_slot1", "menu_slot2")])
+                     [f"{unit}.o(.{section})" for unit in ("menu_cards", "menu_slot1", "menu_slot2", "legacy_slot1")
+                      if unit != "legacy_slot1" or section != "data"])
     text = text.replace("        signature_heap.o(.bss)\n", "")
     return text.rstrip().rsplit("}", 1)[0] + """
     .bss :
@@ -37,15 +38,15 @@ def international9(text):
 def resident(script, cpu):
     """Keep every original P3/P4 dependency at its published address."""
     if cpu == 9:
-        moved = ["main", "boot_menu", "boot_setup", "lid", "menu_draw", "slot2", "slot1", "boot_info", "boot_launch"]
-        extra = ["menu_cards", "menu_slot1", "menu_slot2"]
+        moved = ["main", "boot_menu", "boot_setup", "lid", "menu_draw", "slot2", "slot1", "boot_info", "boot_launch", "handoff", "power"]
+        extra = ["menu_cards", "menu_slot1", "menu_slot2", "legacy_slot1"]
         base = "0x023E0000"
         marker = "    .copy9 :"
         copy = "SIZEOF(.dtcm)"
     else:
-        moved = ["boot_control", "boot_transfer", "card_transfer"]
-        extra = []
-        base = "0x03809000"
+        moved = ["boot_reset", "boot_control", "boot_transfer", "card_transfer", "pmic"]
+        extra = ["legacy_card"]
+        base = "0x03809800"
         marker = "    .copy7 :"
         copy = "Arm7ResetSize"
     script = script.replace("MEMORY\n{", f"MEMORY\n{{\n    ext : ORIGIN = {base} >> p{1 if cpu == 9 else 2}.bin")
@@ -61,6 +62,7 @@ def resident(script, cpu):
     code = [name + ".o(.text)" for name in moved + extra]
     zeros = [name + ".o(.bss)" for name in extra if name != "menu_cards"]
     if cpu == 9:
+        code.extend(name + ".o(.data)" for name in extra)
         script = after(script, "rtc.o(.bss)", ["Arm9ResidentEnd = .;"])
         script = script.replace("SECTIONS\n{", f"SECTIONS\n{{\n    Arm9ResourceLimit = {base};")
         script = script.replace("slot1.o(.bss)", "abi9.o(.bss)")
@@ -98,4 +100,6 @@ else:
     for section in ("text", "rodata", "bss"):
         anchor = "arm7_boot" if section == "rodata" else "boot_control"
         script = after(script, f"{anchor}.o(.{section})", [f"card_transfer.o(.{section})"])
+    for section in ("text", "bss"):
+        script = after(script, f"boot_control.o(.{section})", [f"legacy_card.o(.{section})"])
 output.write_text(script, encoding="utf-8")

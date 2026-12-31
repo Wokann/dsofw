@@ -46,10 +46,9 @@ void DmaCopy16(u32 channel, const void *src, void *dst, u32 size);
 void CleanAndInvalidateDataCacheRange(const void *addr, u32 size);
 void CleanAndInvalidateEntireDataCacheByIndex(void);
 #ifdef EXTEND_HOTPLUG
-int ReadCardData(u32 offset, void *dst, int size);
-#else
-void ReadCardData(u32 offset, void *dst, int size);
+int ReadMenuCardData(u32 offset, void *dst, int size);
 #endif
+void ReadCardData(u32 offset, void *dst, int size);
 int WriteRtcAdjustment(const u8 *value);
 int SendPxiWord(u32 tag, u32 data, int error);
 u32 Arm9DisableIrqReturnPriorMask(void);
@@ -93,7 +92,7 @@ void LoadBootSettings(void)
         USER_SETTINGS->language = ENGLISH;
         USER_SETTINGS->options |= 0x200;
     #elif defined(NTR) || FW_REGION == IQUE || FW_REGION == KOR
-        #if defined(USG)
+        #ifdef USG
             USER_SETTINGS->brightness = 2;
         #endif
         USER_SETTINGS->options |= 0x200;
@@ -162,20 +161,24 @@ int CopyCardBanner(struct CardBanner *dst)
 #ifdef EXTEND_HOTPLUG
 static int ReadCardMetadata(u32 offset, void *dst, u32 size)
 {
-    int ok;
+    int ok = 1;
+    int menu = BOOT_FLAGS & BOOT_CARD_INSERTED;
     int id = AllocateLockId();
     if (id <= 0)
         return 0;
-    if (BOOT_FLAGS & BOOT_CARD_INSERTED) {
+    if (menu) {
         if (TryLockShared(id, CARD_LOCK, 0)) {
             FreeLockId(id);
             return 0;
         }
     } else {
-        LockShared(id, CARD_LOCK, 0);
+        LockCard(id);
     }
     CleanAndInvalidateDataCacheRange(dst, size);
-    ok = ReadCardData(offset, dst, size);
+    if (menu)
+        ok = ReadMenuCardData(offset, dst, size);
+    else
+        ReadCardData(offset, dst, size);
     ReleaseCard(id);
     FreeLockId(id);
     return ok;

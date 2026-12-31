@@ -1,10 +1,12 @@
 #ifdef EXTEND_HOTPLUG
 #include "arm9/cache.h"
+#include "byte_memory.h"
 #include "boot_info.h"
 #include "boot_transfer.h"
 #include "messages.h"
 #include "boot_menu.h"
 #include "menu_cards.h"
+#include "menu_card_io.h"
 #include "graphics_load.h"
 #include "game_patch.h"
 #include "nitro/mi.h"
@@ -12,7 +14,7 @@
 #include "text_layouts.h"
 extern struct CardBanner CachedBanner;
 extern int BannerAvailable;
-int ProbeMenuCard(u32 *header, u32 *chipId);
+int ProbeMenuCard(u32 *header, u32 *chipId, int allowLegacy);
 void RetireCardRequests(void);
 int ProbeMenuPage(u32 offset, u32 *page);
 void ConstrainNdsHeaderImageLoadRanges(void);
@@ -27,18 +29,16 @@ static u32 rawHeader[128];
  * 新卡身份只供菜单使用，不作为程序已装载的凭据。 */
 static u32 previewChipId;
 static struct CardHeader previewHeader;
+static int menuLoadConflict;
 static struct MenuCardState slot1;
-static unsigned slot1Started, cancelStarted;
+static unsigned cancelStarted;
+static unsigned verifyWait;
+static unsigned bannerAttempts, bannerFrame;
 static unsigned retryDelay;
 static unsigned partialReads, emptyReads;
+static int legacySeen;
 static int iconDirty;
-static int previewRead;
-static unsigned bannerAttempts;
-enum {
-    SETTLE_FRAMES = 6, RETRY_FRAMES = 18, IDLE_FRAMES = 30, PREVIEW_FRAMES = 4,
-    BANNER_TRIES = 6, BANNER_LIMIT = 72
-};
-static unsigned previewFrame;
+enum { SETTLE_FRAMES = 6, RETRY_FRAMES = 18, IDLE_FRAMES = 30 };
 static unsigned lastIdentityFrame;
 static int verifiedThisFrame;
 static int recheck;
@@ -51,22 +51,17 @@ void RecheckMenuSlot1(void)
     recheck = BootMenu.slot1 || (BOOT_FLAGS & BOOT_CARD_INSERTED);
 }
 
-/* Compare live ROM with the original banner and preloaded program.
- * 开盖后用卡上实读内容核对图标和已装载程序，不能只看芯片型号。 */
-static int SampleMatches(const void *reference, unsigned size)
+/* A cached banner cannot identify the card currently in the slot.
+ * 预读区的横幅仅用于显示，换卡复核只比较能从卡上重读的数据。 */
+static int LiveBanner(void)
 {
-    const u8 *bytes = reference;
-    unsigned i;
-    for (i = 0; i < size; ++i)
-        if (((const u8 *)rawHeader)[i] != bytes[i])
-            return 0;
-    return 1;
+    return BannerAvailable && CARD_HEADER->bannerOffset >= 0x8000;
 }
 
-static int MatchPage(u32 offset, const void *reference)
+static int MatchPage(u32 offset, const void *reference, unsigned size)
 {
     int result = ProbeMenuPage(offset, rawHeader);
-    return result <= 0 ? result : SampleMatches(reference, sizeof(rawHeader));
+    return result <= 0 ? result : !CompareBytes(rawHeader, reference, size);
 }
 
 /* A missing sample is distinct from a failed read. / 无可比数据与读取失败分开处理。 */
@@ -83,11 +78,11 @@ static int SelectProgramSample(struct ProgramSample *sample)
 {
     const struct ImageRange *image = &CARD_HEADER->arm9;
     u32 offset = CARD_HEADER->arm9Offset;
-    u32 skip, bytes;
-    if (offset >= 0x4000 && offset <= 0x8000 && image->start >= 0x02000000 &&
+    u32 skip = offset < 0x8000 ? 0x8000 - offset : 0;
+    u32 bytes;
+    if (image->start >= 0x02000000 &&
         image->start < 0x02280000 && image->length <= 0x02280000 - image->start &&
-        image->length > 0x8000 - offset) {
-        skip = 0x8000 - offset;
+        image->length > skip) {
         bytes = image->length - skip;
         if (bytes > 512)
             skip += ((bytes - 512) / 2) & ~511u;
@@ -95,7 +90,7 @@ static int SelectProgramSample(struct ProgramSample *sample)
     } else {
         image = &CARD_HEADER->arm7;
         offset = CARD_HEADER->arm7Offset;
-        if (offset < 0x8000 || (offset & 511) || !image->length ||
+        if (offset < 0x8000 || !image->length ||
             image->start < 0x02000000 ||
             (image->start >= 0x02280000 && image->start < 0x022c0000) ||
             image->start >= 0x02300000 ||
@@ -114,27 +109,28 @@ static int MatchLoadedCard(void)
 {
     struct ProgramSample sample;
     int result = MATCH_ID_ONLY;
-    if (BannerAvailable && CARD_HEADER->bannerOffset) {
-        result = MatchPage(CARD_HEADER->bannerOffset, &CachedBanner);
+    if (LiveBanner()) {
+        result = MatchPage(CARD_HEADER->bannerOffset, &CachedBanner, sizeof(rawHeader));
         if (result <= 0)
             return result;
     }
     if (!SelectProgramSample(&sample))
         return result;
-    result = ProbeMenuPage(sample.offset, rawHeader);
-    return result <= 0 ? result : SampleMatches(sample.data, sample.size);
+    return MatchPage(sample.offset, sample.data, sample.size);
 }
 
 /* Busy is not a failed sample. Block launch on the first miss.
  * 总线忙不计为失败。首次失配即暂停启动，连续失配才撤卡。 */
 static int CheckMenuCard(int ready)
 {
-    int result = ProbeMenuCard(0, 0);
-    if (result > 0 && !ready && previewRead && BannerAvailable &&
-        (BOOT_FLAGS & BOOT_CARD_PREVIEW) && GetFrameState()->frame - previewFrame >= PREVIEW_FRAMES)
-        result = MatchPage(previewHeader.bannerOffset, &CachedBanner);
+    int result = ProbeMenuCard(0, 0, 0);
     if (result > 0 && ready && recheck) {
         result = MatchLoadedCard();
+        /* After a gap, an ID alone cannot confirm the previous card.
+         * 读卡中断后，若只有 ID 可比，重新识别而不沿用旧卡。 */
+        if (result == MATCH_ID_ONLY &&
+            (slot1.status == CARD_SUSPECT || !SCRATCH->info.cardId || SCRATCH->info.cardId == 0xffffffff))
+            result = 0;
         if (result > 0) {
             lastIdentityFrame = GetFrameState()->frame;
             verifiedThisFrame = 1;
@@ -158,9 +154,10 @@ int BackgroundCardChanged(u32 *page, int checkContent);
 void BeginBackgroundCards(void)
 {
     struct ProgramSample sample;
+    BeginMenuCards();
     if ((BOOT_FLAGS & BOOT_SLOT1_READY) && SelectProgramSample(&sample))
         SnapshotBackgroundCard(sample.offset, sample.data, sample.size);
-    else if ((BOOT_FLAGS & BOOT_SLOT1_READY) && BannerAvailable && CARD_HEADER->bannerOffset)
+    else if ((BOOT_FLAGS & BOOT_SLOT1_READY) && LiveBanner())
         SnapshotBackgroundCard(CARD_HEADER->bannerOffset, (const u8 *)&CachedBanner, 512);
     else
         SnapshotBackgroundCard(0, 0, 0);
@@ -184,7 +181,6 @@ void PollBackgroundSlot1(void)
         RetireMenuCard(&slot1);
         RetireCardRequests();
         previewChipId = 0;
-        previewRead = 0;
         BannerAvailable = 0;
     }
 }
@@ -214,6 +210,7 @@ static void ResetSlot1Load(void)
     UpdateCardFlags(BOOT_HAS_SLOT1 | BOOT_SLOT1_READY | BOOT_LOGO_ERROR | BOOT_CARD_EVENTS, 0);
     state->autoSlot1 = state->forceSlot1 = 0;
     BootMenu.slot1 = 0;
+    BootMenu.legacy = legacySeen = 0;
     previewChipId = 0;
     CancelMenuCardSelection(SLOT1);
     BOOT_SHARED->originalArm7Address = 0;
@@ -238,35 +235,8 @@ void RemoveMenuSlot1(void)
     recheck = 0;
     retryDelay = SETTLE_FRAMES;
     partialReads = emptyReads = 0;
-    previewRead = 0;
-    bannerAttempts = 0;
     DrawMessage(&BootMenu.tiles[SLOT1].label, &TextLayouts.boot, 45);
     BootMenu.tiles[SLOT1].label.palette = 4;
-}
-
-/* Only use the header name as a final fallback for a missing banner title. */
-static void DrawFallbackTitle(void)
-{
-    u16 title[13];
-    int i, readable = 0;
-    for (i = 0; i < 12 && CARD_HEADER->start[i]; i++) {
-        u8 c = CARD_HEADER->start[i];
-        title[i] = c >= 32 && c < 127 ? c : '?';
-        if (c > 32 && c < 127)
-            readable = 1;
-    }
-    if (!readable) {
-        title[0] = 'D';
-        title[1] = 'S';
-        title[2] = ' ';
-        title[3] = 'C';
-        title[4] = 'a';
-        title[5] = 'r';
-        title[6] = 'd';
-        i = 7;
-    }
-    title[i] = 0;
-    DrawMessageText(&BootMenu.tiles[SLOT1].label, title);
 }
 
 /* The firmware has already checked the banner CRCs and cleared absent languages.
@@ -274,20 +244,25 @@ static void DrawFallbackTitle(void)
 void ShowMenuCardBanner(void)
 {
     u16 title[129];
+    int i;
     struct MessageBox *label = &BootMenu.tiles[SLOT1].label;
 
     label->entry = GetMessageLayoutEntry(MenuButtons[SLOT1].message);
-    if (!CopyCardBanner(&BootMenu.banner) || !BootMenu.banner.version) {
-        ClearMenuIcon();
-        DrawFallbackTitle();
+    if (CopyCardBanner(&BootMenu.banner) && BootMenu.banner.version) {
+        iconDirty = 1;
+        CopyMenuCardTitle(title);
+        /* A valid banner owns the title even when its text is empty.
+         * 有效横幅即使标题为空也原样显示。 */
+        DrawMessageText(label, title);
         return;
     }
-    iconDirty = 1;
-    CopyMenuCardTitle(title);
-    if (title[0])
-        DrawMessageText(label, title);
-    else
-        DrawFallbackTitle();
+    ClearMenuIcon();
+    for (i = 0; i < 12 && CARD_HEADER->start[i]; i++) {
+        u8 c = CARD_HEADER->start[i];
+        title[i] = c >= 32 && c < 127 ? c : '?';
+    }
+    title[i] = 0;
+    DrawMessageText(label, title);
 }
 
 static void CancelCardLoad(void)
@@ -314,7 +289,7 @@ void PollMenuSlot1(void)
         retryDelay = RETRY_FRAMES;
         return;
     }
-    if (BootMenu.slot1) {
+    if (BootMenu.slot1 && !BootMenu.legacy) {
         int ready = (BOOT_FLAGS & BOOT_SLOT1_READY) != 0;
         if ((BOOT_FLAGS & BOOT_LOGO_ERROR) ||
             ((BOOT_FLAGS & BOOT_SLOT1_READY) && SCRATCH->info.secureDisable == 1)) {
@@ -353,14 +328,14 @@ void PollMenuSlot1(void)
             }
             return;
         }
-        if (state->frame - slot1Started >= 420 || BootMenu.state != BROWSE_MENU) {
+        if (BootMenu.state != BROWSE_MENU) {
             CancelCardLoad();
             return;
         }
         if (!(flags & BOOT_SLOT1_READY) &&
             (!(flags & BOOT_CARD_PREVIEW) || (flags & BOOT_CARD_RESUME)))
             return;
-        if (!previewChipId || !(BOOT_FLAGS & BOOT_HAS_SLOT1) ||
+        if (!(BOOT_FLAGS & BOOT_HAS_SLOT1) ||
             (BOOT_FLAGS & BOOT_LOGO_ERROR) || SCRATCH->info.cardId != previewChipId ||
             !CardHeaderCrcMatches() || previewHeader.headerCrc != CARD_HEADER->headerCrc ||
             previewHeader.bannerOffset != CARD_HEADER->bannerOffset ||
@@ -368,58 +343,51 @@ void PollMenuSlot1(void)
             CancelCardLoad();
             return;
         }
-        /* Never accept a late completion before the preview handshake.
-         * 只有本次预览确认后才接收装载完成通知。 */
-        if ((flags & BOOT_SLOT1_READY) &&
-            (!(flags & BOOT_CARD_RESUME) || !previewRead)) {
+        /* Follow the boot order without interleaving extra card commands.
+         * 按开机顺序读取尾部和横幅，期间不插入额外读卡命令。 */
+        if (!(flags & BOOT_SLOT1_READY)) {
+            if (bannerAttempts) {
+                unsigned delay = bannerAttempts < 4 ? 3u << (bannerAttempts - 1) : 24;
+                if (state->frame - bannerFrame < delay)
+                    return;
+            }
+#ifdef MENU_CARD_TRAILER
+            if (!bannerAttempts)
+                ClassifyCardTrailer();
+#endif
+            CacheCardBanner();
+            if (!BannerAvailable && CARD_HEADER->bannerOffset && ++bannerAttempts < 6) {
+                bannerFrame = state->frame;
+                return;
+            }
+            ShowMenuCardBanner();
+            recheck = 1;
+            verifyWait = 0;
+            UpdateCardFlags(0, BOOT_CARD_RESUME);
+            return;
+        }
+        if (!(flags & BOOT_CARD_RESUME)) {
             CancelCardLoad();
             return;
         }
-        if (flags & BOOT_SLOT1_READY) {
-            if (BOOT_SHARED->arm7State != WAIT_REQUEST)
-                return;
+        if (BOOT_SHARED->arm7State != WAIT_REQUEST)
+            return;
+        if (CARD_HEADER->arm9.length)
             InvalidateDataCacheRange((const void *)CARD_HEADER->arm9.start, CARD_HEADER->arm9.length);
+        if (CARD_HEADER->arm7.length)
             InvalidateDataCacheRange((const void *)CARD_HEADER->arm7.start, CARD_HEADER->arm7.length);
-        }
-        /* Leave the bus quiet between banner reads. ARM7 allows 120 frames.
-         * 横幅读取间隔内暂停轮询，给 ARM7 的 120 帧超时留出余量。 */
-        if (!(flags & BOOT_SLOT1_READY) && !previewRead && bannerAttempts &&
-            state->frame - slot1Started < BANNER_LIMIT) {
-            unsigned delay = bannerAttempts < 4 ? 3u << (bannerAttempts - 1) : 24;
-            if (state->frame - previewFrame < delay)
-                return;
-        }
-        match = CheckMenuCard(flags & BOOT_SLOT1_READY);
+        match = CheckMenuCard(1);
         if (match <= 0) {
-            if (match < 0)
+            if (match < 0 || ++verifyWait >= 120)
                 CancelCardLoad();
             return;
         }
-        if (!(flags & BOOT_SLOT1_READY)) {
-            /* Do not publish a partial preview or repeat the read while the bus is busy. */
-            if (!previewRead) {
-#ifdef MENU_CARD_TRAILER
-                if (!bannerAttempts)
-                    ClassifyCardTrailer();
-#endif
-                CacheCardBanner();
-                if (!BannerAvailable && CARD_HEADER->bannerOffset && ++bannerAttempts < BANNER_TRIES &&
-                    state->frame - slot1Started < BANNER_LIMIT) {
-                    previewFrame = state->frame;
-                    return;
-                }
-                previewRead = 1;
-                previewFrame = state->frame;
-                return;
-            }
-            /* Confirm in data mode without restarting the card.
-             * 以正常数据模式复核，不重复初始化卡带。 */
-            if (state->frame - previewFrame < PREVIEW_FRAMES)
-                return;
-            ShowMenuCardBanner();
-            recheck = 1;
-            UpdateCardFlags(0, BOOT_CARD_RESUME);
-            return;
+        /* The old menu rejected ARM7 offsets below 0x8000. Keep even blank
+         * labels for cards it accepted. Only label a newly loaded unnamed card. */
+        if (previewHeader.arm7Offset < 0x8000 && (previewHeader.start[0x1f] & 4) &&
+            !BootMenu.banner.version && !previewHeader.start[0]) {
+            static u16 autoTitle[] = { 'A','u','t','o',' ','S','t','a','r','t',0 };
+            DrawMessageText(&BootMenu.tiles[SLOT1].label, autoTitle);
         }
         UpdateCardFlags(BOOT_CARD_EVENTS, 0);
         BootMenu.slot1 = 1;
@@ -435,17 +403,37 @@ void PollMenuSlot1(void)
         retryDelay--;
         return;
     }
-    /* A timed-out request does not replace the previous sample.
-     * 超时不会更新采样，先清除用于判断部分响应的游戏代码。 */
-    rawHeader[3] = 0;
-    valid = ProbeMenuCard(rawHeader, &chipId);
+    /* Count only actual empty replies. An incomplete read takes the partial-reply path.
+     * 读取不完整时走部分响应的重试分支，不计为空卡头。 */
+    valid = ProbeMenuCard(rawHeader, &chipId, emptyReads != 0);
     if (valid < 0)
         return;
     retryDelay = RETRY_FRAMES;
-    if (!valid || !chipId || header->logoCrc != 0xcf56 || !MatchesBiosLogo(header->logo)) {
+    /* A signature is only a menu entry. Never mark a program as loaded.
+     * 两次应答后才显示，程序装载标志仍由启动流程设置。 */
+    if (valid == PROBE_LEGACY) {
+        if (legacySeen && !BootMenu.legacy) {
+            static u16 name[] = { 'L','e','g','a','c','y',' ','S','l','o','t','-','1',0 };
+            struct MessageBox *label = &BootMenu.tiles[SLOT1].label;
+            BootMenu.legacy = BootMenu.slot1 = 1;
+            ClearMenuIcon();
+            label->entry = GetMessageLayoutEntry(MenuButtons[SLOT1].message);
+            DrawMessageText(label, name);
+        }
+        legacySeen = 1;
+        slot1.status = CARD_UNCHECKED;
+        return;
+    }
+    legacySeen = 0;
+    if (BootMenu.legacy) {
+        if (CardMissingTwice(&slot1))
+            RemoveMenuSlot1();
+        return;
+    }
+    if (valid != PROBE_CARD || header->logoCrc != 0xcf56 || !MatchesBiosLogo(header->logo)) {
         /* Back off on partial replies or repeated empty samples.
          * 卡头未就绪或持续空槽时，延长重试间隔。 */
-        if (rawHeader[3] && rawHeader[3] != 0xffffffff) {
+        if (valid != PROBE_EMPTY) {
             emptyReads = 0;
             if (partialReads < 3)
                 ++partialReads;
@@ -460,21 +448,8 @@ void PollMenuSlot1(void)
         return;
     }
     partialReads = emptyReads = 0;
-    /* The extend UI has live data starting at 0x02280220. */
-    if (header->arm9Offset < 0x4000 || header->arm9Offset > 0x8000 ||
-        (header->arm9Offset & 3) || header->arm7Offset < 0x8000 ||
-        (header->arm7Offset & 3) ||
-        header->arm9.start < 0x02000000 || header->arm9.start >= 0x02280000 ||
-        header->arm9Entry < 0x02000000 || header->arm9Entry >= 0x02280000 ||
-        ((header->arm7Entry < 0x02000000 || header->arm7Entry >= MAIN_LIMIT) &&
-         (header->arm7Entry < 0x037f8000 || header->arm7Entry >= 0x0380f000)) ||
-        !header->arm9.length || !header->arm7.length ||
-        header->arm9.length > 0x02280000 - header->arm9.start ||
-        header->arm7.start + header->arm7.length < header->arm7.start)
-        return;
     MIi_CpuCopy32(header, &previewHeader, sizeof(*header));
     previewChipId = chipId;
-    previewRead = 0;
     bannerAttempts = 0;
     MIi_CpuCopy32(header, CARD_HEADER, sizeof(*header));
     /* BIOS7 applies this mask after calculating the raw-header CRC. */
@@ -483,12 +458,35 @@ void PollMenuSlot1(void)
     SCRATCH->info.cardHeaderCrc = header->headerCrc;
     SCRATCH->info.secureDisable = 0;
     BOOT_SHARED->originalArm7Address = 0;
+    /* Saturate wrapped ends before applying the retail memory limits.
+     * 先防止长度加法回绕，冷启动的范围裁剪函数保持原样。 */
+    if (CARD_HEADER->arm9.length > ~CARD_HEADER->arm9.start)
+        CARD_HEADER->arm9.length = ~CARD_HEADER->arm9.start;
+    if (CARD_HEADER->arm7.length > ~CARD_HEADER->arm7.start)
+        CARD_HEADER->arm7.length = ~CARD_HEADER->arm7.start;
     ConstrainNdsHeaderImageLoadRanges();
-    if (!CARD_HEADER->arm9.length || !CARD_HEADER->arm7.length ||
-        (CARD_HEADER->arm7.start < 0x022c0000 &&
-         CARD_HEADER->arm7.start + CARD_HEADER->arm7.length > 0x02280000)) {
-        RemoveMenuSlot1();
-        return;
+    menuLoadConflict = 0;
+#if FW_REGION == INTL
+    /* The original international loader allows ARM9 up to 0x022c0000.
+     * 国际版冷启动的上界更高，菜单运行时仍需避开界面。 */
+    if (CARD_HEADER->arm9.length && CARD_HEADER->arm9.start >= 0x02280000) {
+        menuLoadConflict = 1;
+        CARD_HEADER->arm9.length = 0;
+    } else if (CARD_HEADER->arm9.length > 0x02280000 - CARD_HEADER->arm9.start)
+        CARD_HEADER->arm9.length = 0x02280000 - CARD_HEADER->arm9.start;
+#endif
+    /* Reset restores staged data after clearing the menu, then clears staging.
+     * 复位时先清菜单再还原暂存内容，最后清暂存区。 */
+    if (CARD_HEADER->arm7.length && CARD_HEADER->arm7.start < 0x022c0000 &&
+        CARD_HEADER->arm7.start + CARD_HEADER->arm7.length > 0x02280000) {
+        if (CARD_HEADER->arm7.length > 0x40000 ||
+            CARD_HEADER->arm7.start + CARD_HEADER->arm7.length > 0x022c0000) {
+            menuLoadConflict = 1;
+            CARD_HEADER->arm7.length = 0;
+        } else {
+            BOOT_SHARED->originalArm7Address = CARD_HEADER->arm7.start;
+            CARD_HEADER->arm7.start = 0x022c0000;
+        }
     }
     if (!SCRATCH->info.hasSerialDebugger)
         CARD_HEADER->control |= 0x00406000;
@@ -498,7 +496,6 @@ void PollMenuSlot1(void)
     InvalidateDataCacheRange((const void *)0x022c0000, 0x40000);
     CleanDataCacheRange(CARD_HEADER, sizeof(*CARD_HEADER));
     CleanDataCacheRange(SCRATCH, sizeof(*SCRATCH));
-    slot1Started = state->frame;
     UpdateCardFlags(BOOT_HAS_SLOT1 | BOOT_SLOT1_READY | BOOT_LOGO_ERROR | BOOT_CARD_EVENTS,
                     BOOT_HAS_SLOT1 | BOOT_CARD_INSERTED);
 }
@@ -524,6 +521,13 @@ int ConfirmSlot1Launch(void)
 
 int SelectSlot1Game(void)
 {
+    /* A zero-length segment is skipped, not a failed menu relocation.
+     * 原版跳过空段，只有菜单无法暂存的情况才算装载冲突。 */
+    if (menuLoadConflict ||
+        CARD_HEADER->arm9Entry < 0x02000000 || CARD_HEADER->arm9Entry >= 0x02280000 ||
+        ((CARD_HEADER->arm7Entry < 0x02000000 || CARD_HEADER->arm7Entry >= MAIN_LIMIT) &&
+         (CARD_HEADER->arm7Entry < 0x037f8000 || CARD_HEADER->arm7Entry >= 0x0380f000)))
+        return 0;
     return SelectMenuCard(&slot1);
 }
 #endif

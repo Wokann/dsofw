@@ -3,7 +3,9 @@
 #include "boot_transfer.h"
 #ifdef EXTEND_HOTPLUG
 #include "menu_card_io.h"
-u32 Arm7SwiGetCrc16(u32 seed, const volatile void *data, u32 size);
+#ifdef EXTEND_HOTPLUG
+#include "legacy_slot1.h"
+#endif
 #endif
 
 #define IRQ_FLAGS (*(volatile u32 *)0x0380fff8)
@@ -82,8 +84,7 @@ static const u32 HotplugBaseKeys[HOTPLUG_KEY_WORDS] = {
 static u32 HotplugKeys[HOTPLUG_KEY_WORDS];
 static u32 HotplugCode[3];
 static volatile int HotplugTransferActive, HotplugTransferFault;
-static volatile int checkCardPending;
-static unsigned pagesSinceCheck;
+static volatile unsigned idleFrames;
 
 void Arm7SwiWaitByLoop(u32 count);
 
@@ -160,11 +161,49 @@ static int InitCardKeycode(u32 gameCode, int level)
     return 1;
 }
 
+enum { READ_EXACT, READ_MENU, READ_HEADER };
+enum { NO_WORDS = -1, SHORT_HEADER = 2 };
+
+static int ReceiveCardWords(u32 flags, volatile u32 *dst, unsigned words, int mode)
+{
+    unsigned seen = 0, timeout = mode == READ_EXACT ? 0x800000 : 0x40000;
+    CARD_ROM = flags;
+    while (timeout--) {
+        u32 status = CARD_ROM;
+        if (mode == READ_EXACT && !(timeout & 0xff) && (BOOT_FLAGS & BOOT_CARD_CANCEL)) {
+            CARD_ROM = 0;
+            return 0;
+        }
+        if (status & CARD_DATA_READY) {
+            u32 word = *CARD_FIFO;
+            if (dst && seen < words)
+                dst[seen] = word;
+            seen++;
+        }
+        if (!(status & CARD_BUSY)) {
+            /* BIOS7 drains the header without a minimum count. Discard stale bytes.
+             * 卡头读到总线空闲为止，未收到的部分不能沿用上一张卡的数据。 */
+            if (mode == READ_HEADER) {
+                int partial = seen && seen < 0x160 / 4;
+                while (seen < words)
+                    dst[seen++] = 0;
+                return partial ? SHORT_HEADER : 1;
+            }
+            if (mode == READ_MENU && words && !seen)
+                return NO_WORDS;
+            return mode == READ_MENU ? seen >= words : seen == words;
+        }
+    }
+    CARD_ROM = 0;
+    return 0;
+}
+
 /* Poll without the card IRQ: CardBlockReady advances the game loader.
  * 探测期间关闭卡带中断，避免误推进游戏装载。 */
 static int ReadMenuBlock(u8 command, u32 offset, u32 flags, volatile u32 *dst, unsigned words)
 {
-    unsigned i, seen = 0, timeout = 0x40000;
+    unsigned i;
+    int result;
     if (!(EXMEMCNT & SLOT1_ARM7) || (CARD_ROM & CARD_BUSY))
         return 0;
     CARD_CTL = 0x80;
@@ -173,20 +212,37 @@ static int ReadMenuBlock(u8 command, u32 offset, u32 flags, volatile u32 *dst, u
         CARD_CMD[i] = offset >> (32 - i * 8);
     for (; i < 8; ++i)
         CARD_CMD[i] = 0;
-    CARD_ROM = flags;
-    while (timeout--) {
-        u32 status = CARD_ROM;
-        if (status & CARD_DATA_READY) {
-            u32 word = *CARD_FIFO;
-            if (seen < words)
-                dst[seen] = word;
-            ++seen;
-        }
-        if (!(status & CARD_BUSY))
-            return !words || seen == words;
+    result = ReceiveCardWords(flags, dst, words, command == 0x00 ? READ_HEADER : READ_MENU);
+    /* Only a dispatched ID read can time out with the slot empty.
+     * 总线忙时未发命令，只有已发出的 ID 读取超时才计为无响应。 */
+    return command == 0xb8 && !result ? NO_WORDS : result;
+}
+
+/* BIOS7 preloads whole 4 KB pages from the ARM9 start page through page 7.
+ * BIOS7 从 ARM9 所在的 4 KB 页预读到第 7 页，区间外不预读。 */
+static u32 PrefixStart(void)
+{
+    u32 start = CARD_HEADER->arm9Offset & ~0xfffu;
+    return start >= 0x4000 && start < 0x8000 ? start : 0x8000;
+}
+
+static u32 CopyHotplugPrefix(u32 offset, volatile void *dst, u32 length)
+{
+    u32 i, start = PrefixStart();
+    if (offset < start || offset >= 0x8000)
+        return 0;
+    if (length > 0x8000 - offset)
+        length = 0x8000 - offset;
+    offset -= start;
+    const u8 *src = (const u8 *)HOTPLUG_SECURE + offset;
+    if ((u32)dst - (u32)src < length) {
+        for (i = length; i; --i)
+            ((volatile u8 *)dst)[i - 1] = src[i - 1];
+    } else {
+        for (i = 0; i < length; i++)
+            ((volatile u8 *)dst)[i] = src[i];
     }
-    CARD_ROM = 0;
-    return 0;
+    return length;
 }
 
 void ServeMenuCardRead(volatile struct MenuCardRead *read, unsigned tag)
@@ -201,35 +257,66 @@ void ServeMenuCardRead(volatile struct MenuCardRead *read, unsigned tag)
     }
 
     switch (read->op) {
-    case MENU_PROBE:
-        if (!ReadMenuBlock(0x9f, 0, 0xad180000, 0, 0) ||
-            !ReadMenuBlock(0x00, 0, 0xa93f1fff, read->data, 128))
+#ifdef EXTEND_HOTPLUG
+    case MENU_LEGACY:
+        ok = BeginLegacyCard(0);
+        break;
+#endif
+    case MENU_PROBE: {
+        int header;
+        /* BIOS7 stores up to 0x170 bytes and checksums the first 0x15e. */
+        if (!ReadMenuBlock(0x9f, 0, 0xad180000, 0, 0))
+            break;
+        header = ReadMenuBlock(0x00, 0, 0xa93f1fff, read->data, 0x170 / 4);
+        if (!header)
             break;
         /* BIOS7 checksums the raw header before deriving the ID read timing.
          * 先计算原始卡头的 CRC16，再按卡头时序读取芯片 ID。 */
         read->headerCrc = (u16)Arm7SwiGetCrc16(0xffff, read->data, 0x15e);
         ok = ReadMenuBlock(0x90, 0, (read->data[0x60 / 4] & 0x083f1fffUL) | 0xa7000000,
                            &read->chipId, 1);
-        if (!ok) {
-            /* A complete header is a timing hint only. / 只有卡头时仅用于延后重试。 */
-            read->result = CardReply(ticket, MENU_HEADER_ONLY);
-            return;
+        /* Only an idle bus with neither a header nor an ID permits Legacy.
+         * 短读或超时不算空槽，普通卡头和 ID 均无响应才允许探测配件。 */
+        if (header != SHORT_HEADER && ok && (ok == NO_WORDS || !read->chipId || read->chipId == 0xffffffff)) {
+            unsigned i;
+            u32 fill = read->data[0];
+            if (!fill || fill == 0xffffffff) {
+                for (i = 1; i < 0x160 / 4 && read->data[i] == fill; ++i)
+                    ;
+                if (i == 0x160 / 4) {
+                    read->result = CardReply(ticket, MENU_EMPTY);
+                    return;
+                }
+            }
         }
         break;
+    }
     case MENU_PRESENCE:
         ok = ReadMenuBlock(0x90, 0, 0xaf3f1fff, read->data, 1);
         break;
     case MENU_ID:
         ok = ReadMenuBlock(0xb8, 0, read->timing | 0xa7000000, read->data, 1);
+        if (ok == NO_WORDS) {
+            read->result = CardReply(ticket, MENU_EMPTY);
+            return;
+        }
         break;
-    case MENU_PAGE:
-        ok = ReadMenuBlock(0xb7, read->offset, read->timing | 0xa1000000, read->data, 128);
+    case MENU_PAGE: {
+        unsigned words = read->data[0];
+        if (!words || words > 128)
+            break;
+        if (BOOT_SHARED->arm7State == WAIT_CARD_PREVIEW &&
+            CopyHotplugPrefix(read->offset, read->data, words * 4) == words * 4)
+            ok = 1;
+        else
+            ok = ReadMenuBlock(0xb7, read->offset, read->timing | 0xa1000000, read->data, words);
         break;
     }
-    read->result = CardReply(ticket, ok ? MENU_OK : MENU_FAILED);
+    }
+    read->result = CardReply(ticket, ok > 0 ? MENU_OK : MENU_FAILED);
 }
 
-static void WriteHotplugCommand(const u8 *command)
+static void WriteCommandBytes(const u8 *command)
 {
     int i;
     CARD_CTL = 0xc0;
@@ -239,26 +326,8 @@ static void WriteHotplugCommand(const u8 *command)
 
 static int TransferHotplugCommand(const u8 *command, u32 flags, u32 *dst, unsigned words)
 {
-    unsigned seen = 0, timeout = 0x800000;
-    WriteHotplugCommand(command);
-    CARD_ROM = flags;
-    while (timeout--) {
-        u32 status = CARD_ROM;
-        if (!(timeout & 0xff) && (BOOT_FLAGS & BOOT_CARD_CANCEL)) {
-            CARD_ROM = 0;
-            return 0;
-        }
-        if (status & CARD_DATA_READY) {
-            u32 word = *CARD_FIFO;
-            if (dst && seen < words)
-                dst[seen] = word;
-            seen++;
-        }
-        if (!(status & CARD_BUSY))
-            return seen == words;
-    }
-    CARD_ROM = 0;
-    return 0;
+    WriteCommandBytes(command);
+    return ReceiveCardWords(flags, dst, words, READ_EXACT);
 }
 
 static void MakeEncryptedCommand(u8 *command, u8 opcode, u32 block, u32 *counter)
@@ -303,15 +372,10 @@ int InitHotplugCard(void)
     u32 counter = 4, chipId = SCRATCH->info.cardId;
     u32 gameCode = *(const u32 *)(bytes + 12);
     u32 keyFlags, secureFlags, normalFlags, id;
-    u32 offset, count, i, seedIndex, seedWord;
+    u32 count, i, seedIndex, seedWord;
     int normalChip = (chipId & 0x80000000UL) != 0;
 
-    if (!chipId || chipId == 0xffffffff) {
-        return 0;
-    }
-    if (header->arm9Offset < 0x4000 || header->arm9Offset > 0x8000) {
-        return 0;
-    }
+    u32 firstPage = PrefixStart() >> 12;
     if (!InitCardKeycode(gameCode, 2)) {
         return 0;
     }
@@ -366,7 +430,7 @@ int InitHotplugCard(void)
     secureFlags = 0xa0006000UL | (header->key1Control & 0x083f1fffUL);
     if (!normalChip)
         secureFlags |= 0x10000000UL;
-    for (i = 4; i < 8; i++) {
+    for (i = firstPage; i < 8; i++) {
         MakeEncryptedCommand(command, 0x20, i, &counter);
         if (normalChip) {
             if (!TransferHotplugCommand(command, secureFlags, 0, 0))
@@ -374,10 +438,10 @@ int InitHotplugCard(void)
             WaitSecureDelay(*(const u16 *)(bytes + 0x6e));
             for (count = 0; count < 8; count++)
                 if (!TransferHotplugCommand(command, secureFlags | 0x01000000UL,
-                    HOTPLUG_SECURE + (i - 4) * 0x400 + count * 0x80, 0x80))
+                    HOTPLUG_SECURE + (i - firstPage) * 0x400 + count * 0x80, 0x80))
                     return 0;
         } else if (!TransferHotplugCommand(command, secureFlags | 0x04000000UL,
-            HOTPLUG_SECURE + (i - 4) * 0x400, 0x400)) {
+            HOTPLUG_SECURE + (i - firstPage) * 0x400, 0x400)) {
             return 0;
         }
     }
@@ -398,6 +462,9 @@ int InitHotplugCard(void)
     if (!TransferHotplugCommand(command, normalFlags | 0xa7000000UL, &id, 1) || id != chipId)
         return 0;
 
+    /* No prefix was transferred for an image outside pages 4..7. */
+    if (firstPage == 8)
+        return 1;
     CryptKeyBlock(HOTPLUG_SECURE, 0);
     if (!InitCardKeycode(gameCode, 3))
         return 0;
@@ -407,32 +474,24 @@ int InitHotplugCard(void)
         return 0;
     HOTPLUG_SECURE[0] = HOTPLUG_SECURE[1] = 0xe7ffdeff;
 
-    offset = header->arm9Offset - 0x4000;
-    count = 0x4000 - offset;
-    if (count > header->arm9.length)
-        count = header->arm9.length;
-    for (i = 0; i < count / 4; i++)
-        ((u32 *)header->arm9.start)[i] = HOTPLUG_SECURE[(offset / 4) + i];
+    CopyHotplugPrefix(firstPage << 12, (void *)header->arm9.start, header->arm9.length);
     return 1;
 }
 
-void ResetHotplugTransferState(int inserted)
+void ResetHotplugTransferState(void)
 {
     struct CardBootState *boot = (struct CardBootState *)SCRATCH;
-    if (inserted) {
-        boot->skipRead = 0;
-        boot->state = 0;
-    }
+    boot->skipRead = 0;
+    boot->state = 0;
     IRQ_FLAGS &= ~CARD_IRQ;
     HotplugTransferFault = 0;
-    pagesSinceCheck = 0;
-    checkCardPending = 0;
+    idleFrames = 0;
     HotplugTransferActive = 1;
 }
 
 int HotplugTransferFailed(void)
 {
-    return HotplugTransferFault;
+    return HotplugTransferFault || (HotplugTransferActive && ++idleFrames > 300);
 }
 
 void FinishHotplugTransfer(void)
@@ -444,36 +503,12 @@ void AbortHotplugTransfer(void)
 {
     DisableTransferIrq(CARD_IRQ);
     HotplugTransferActive = 0;
-    checkCardPending = 0;
     CARD_ROM = 0;
     Arm7StopDma(3);
     IRQ_FLAGS &= ~CARD_IRQ;
     REG_IF = CARD_IRQ;
 }
 
-/* Run the ID check between pages, outside the interrupt handler. */
-static void ResumeHotplugPages(void)
-{
-    u8 idCommand[8];
-    struct CardTransfer *t = TRANSFER;
-    u32 id;
-    int i;
-
-    for (i = 0; i < 8; i++)
-        idCommand[i] = 0;
-    idCommand[7] = 0xb8;
-
-    checkCardPending = 0;
-    FinishCardTransfer();
-    if (HotplugTransferFault ||
-        !TransferHotplugCommand(idCommand, CARD_HEADER->control | 0xa7000000, &id, 1) ||
-        id != SCRATCH->info.cardId) {
-        HotplugTransferFault = 1;
-        return;
-    }
-    EnableTransferIrq();
-    t->cmd.read(t->offset, Block, t->blockSize, &t->cmd);
-}
 #endif
 
 /* Keep the last page clear of the running loader. / 避开正在执行的引导代码。 */
@@ -482,12 +517,6 @@ int StartCardTransfer(void)
     struct CardBootState *boot = (struct CardBootState *)SCRATCH;
     struct CardHeader *header = CARD_HEADER;
     volatile short *state = &boot->state;
-#ifdef EXTEND_HOTPLUG
-    if (HotplugTransferActive && checkCardPending) {
-        ResumeHotplugPages();
-        return *state;
-    }
-#endif
     switch (*state) {
     case 0:
         if (boot->skipRead == 0) {
@@ -495,7 +524,11 @@ int StartCardTransfer(void)
             u32 dst = header->arm9.start;
             int length = header->arm9.length;
             int skip = 0x8000 - offset;
+#ifdef EXTEND_HOTPLUG
+            if (HotplugTransferActive ? offset >= 0x8000 : skip < 0)
+#else
             if (skip < 0)
+#endif
                 skip = 0;
             offset += skip;
             dst += skip;
@@ -539,6 +572,14 @@ int StartCardTransfer(void)
                 length -= end - 0x023bfe01;
         }
         if (end) {
+#ifdef EXTEND_HOTPLUG
+            if (HotplugTransferActive && offset < 0x8000 && length > 0) {
+                u32 copied = CopyHotplugPrefix(offset, (void *)dst, length);
+                offset += copied;
+                dst += copied;
+                length -= copied;
+            }
+#endif
             if (length > 0) {
                 QueueImage(offset, dst, length);
                 *state = 3;
@@ -581,6 +622,8 @@ void CardBlockReady(void)
     struct CardTransfer *t = TRANSFER;
     int size = t->blockSize;
 #ifdef EXTEND_HOTPLUG
+    if (HotplugTransferActive)
+        idleFrames = 0;
     if (HotplugTransferActive && t->remaining < size) {
         int i;
         for (i = 0; i < t->remaining; i++)
@@ -594,13 +637,6 @@ void CardBlockReady(void)
     t->offset += size;
     Arm7SwiCpuFastSet(Block, t->dst, sizeof(Block) / 4);
     t->dst += size;
-#ifdef EXTEND_HOTPLUG
-    if (HotplugTransferActive && t->remaining > 0 && ++pagesSinceCheck >= 128) {
-        pagesSinceCheck = 0;
-        checkCardPending = 1;
-        return;
-    }
-#endif
     if (t->remaining > 0)
         t->cmd.read(t->offset, Block, size, &t->cmd);
     else
@@ -609,6 +645,12 @@ void CardBlockReady(void)
 
 static void WriteCardCommand(struct CardCommand *cmd)
 {
+#ifdef EXTEND_HOTPLUG
+    /* Two little-endian words, sent most significant byte first.
+     * 两个小端字按高字节优先发送，与热插传输共用写入顺序。 */
+    WaitCard(cmd->dma);
+    WriteCommandBytes((const u8 *)cmd->words);
+#else
     int i;
     WaitCard(cmd->dma);
     CARD_CTL = 0xc0;
@@ -620,6 +662,7 @@ static void WriteCardCommand(struct CardCommand *cmd)
         dst[2] = word >> 8;
         dst[3] = word;
     }
+#endif
 }
 
 static void WaitCard(u32 dma)

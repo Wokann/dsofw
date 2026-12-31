@@ -34,3 +34,19 @@ TargetArm7OrSharedEventFlags: .word ExtendArm7OrSharedEventFlags
 .section .bss,bss
     .space 512
 #endif
+
+.section .abi_boot_reset,text
+.thumb
+.align 2
+#if FW_REGION == KOR
+    .space 248
+#elif FW_IQUE_VERSION == 2
+    .space 248
+#else
+    .space 264
+#endif
+
+.section .abi_pmic,text
+.thumb
+.align 2
+    .space 0x648
