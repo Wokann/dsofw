@@ -58,7 +58,11 @@ static inline void WriteOamMatrix(struct SpriteList *list, int i)
     ((OamGroup *)list->objects)[i][3].halves[3] = list->matrices[i].yy >> 4;
 }
 
+#ifdef COMPACT_256
+void PrepareSpriteLists(void)
+#else
 void RefreshFirmwareUiRenderBuffers(void)
+#endif
 {
     int i;
     {
@@ -79,6 +83,13 @@ void RefreshFirmwareUiRenderBuffers(void)
     CleanDataCacheRange(SpriteBuffers.main.objects, sizeof(SpriteBuffers.main.objects));
     CleanDataCacheRange(SpriteBuffers.sub.objects, sizeof(SpriteBuffers.sub.objects));
     SpriteBuffers.ready = 1;
+#ifdef COMPACT_256
+}
+
+void RefreshFirmwareUiRenderBuffers(void)
+{
+    PrepareSpriteLists();
+#endif
     Arm9SwiVBlankIntrWait();
 }
 

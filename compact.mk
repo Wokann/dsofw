@@ -1,7 +1,7 @@
 # BIOS bootstrap and lossless archive / BIOS 引导程序和无损压缩包
 ARM_PREFIX ?= arm-none-eabi-
 STAGE_FLAGS := -ffreestanding -fno-strict-aliasing -fno-unwind-tables -nostdlib -Wl,-e,_start
-STAGE_HEADERS := $(wildcard compact/*.h) include/compact_layout.h
+STAGE_HEADERS := $(wildcard compact/*.h) include/compact_layout.h include/compact_warning.h
 ifeq ($(EXTEND_FAILSAFE),1)
 STAGE_FLAGS += -DEXTEND_FAILSAFE=1
 RECOVERY7 := compact/recovery7.s
@@ -13,10 +13,10 @@ STAGE7_FLAGS := -Wl,--defsym,RecoveryTailBytes=0
 endif
 
 $(BUILD)/stage9.elf: compact/entry.s $(RECOVERY9) compact/cache9.s compact/literal9.s compact/glyph9.s compact/boot9.c compact/arm9.ld $(STAGE_HEADERS) compact.mk | $(BUILD)
-	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -Os -marm -fno-tree-pre -mcpu=arm946e-s -Tcompact/arm9.ld $(filter %.s %.c,$^) -lgcc -o $@
+	$(ARM_PREFIX)gcc $(STAGE_FLAGS) -Os -marm -fno-tree-pre -fno-schedule-insns2 -mcpu=arm946e-s -Tcompact/arm9.ld $(filter %.s %.c,$^) -lgcc -o $@
 
 $(BUILD)/stage7.elf: compact/entry.s $(RECOVERY7) compact/boot7.c compact/arm7.ld $(STAGE_HEADERS) compact.mk | $(BUILD)
-	$(ARM_PREFIX)gcc $(STAGE_FLAGS) $(STAGE7_FLAGS) -Os -mthumb -mcpu=arm7tdmi -Tcompact/arm7.ld $(filter %.s %.c,$^) -lgcc -o $@
+	$(ARM_PREFIX)gcc $(STAGE_FLAGS) $(STAGE7_FLAGS) -Os -fno-ipa-cp -mthumb -mcpu=arm7tdmi -Tcompact/arm7.ld $(filter %.s %.c,$^) -lgcc -o $@
 
 $(BUILD)/stage%.bin: $(BUILD)/stage%.elf
 	$(ARM_PREFIX)objcopy -O binary $< $@

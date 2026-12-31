@@ -3,6 +3,9 @@
 #include "boot_channel.h"
 #include "boot_transfer.h"
 #include "radio_boot.h"
+#ifdef COMPACT_256
+    #include "compact_layout.h"
+#endif
 #ifdef USG
     #include "game_patch.h"
 #endif
@@ -152,7 +155,13 @@ void RunBootTransferStateMachine(void)
     BOOT_SHARED->backlightLevels = levels;
 #endif
     Arm7SetArenaLow(8, Arm7BssEnd);
+#ifdef COMPACT_256
+    /* Reserve the temporary decoder until it has returned to P2.
+     * 先给重建代码留出一页 WRAM，返回 P2 后恢复 Arena 上限。 */
+    Arm7SetArenaHigh(8, (u8 *)COMPACT_WRAM);
+#else
     Arm7SetArenaHigh(8, PxiStart);
+#endif
     StartExtendedKeys();
     InitSpi(2);
     InitSoundService(3);
@@ -200,6 +209,14 @@ void RunBootTransferStateMachine(void)
 #endif
 
         if (shared->arm7State == WAIT_DEVICES) {
+#ifdef COMPACT_256
+            if (COMPACT_WORK == COMPACT_PROGRAM_READY) {
+                Arm7SwiCpuFastSet(COMPACT_HELPER, (void *)COMPACT_WRAM, COMPACT_HELPER_BYTES / 4);
+                ((void (*)(void))COMPACT_STREAM_ENTRY)();
+                Arm7SetArenaHigh(8, PxiStart);
+                COMPACT_WORK = COMPACT_STREAMS_READY;
+            }
+#endif
             if (BOOT_FLAGS & BOOT_DEVICES_READY) {
                 if ((BOOT_FLAGS & BOOT_HAS_SLOT1) && !(BOOT_FLAGS & BOOT_LOGO_ERROR)) {
                     ClearMainRamOutsideArm9Image();

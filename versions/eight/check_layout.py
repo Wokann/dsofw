@@ -59,10 +59,128 @@ def check_image(image, parts, staged):
               f"{offset-((end+7)&~7)} bytes free after P5")
 
 
-def check_compact(build, image, parts, p3, p5):
+def check_glyph_tags(tags, p5, pixels, table, indices, korean):
+    """Verify every proposed copy independently against the linked P5 bitmaps."""
+    def bitmap(index):
+        start = pixels + 18 * index
+        return int.from_bytes(p5[start:start + 18], "little")
+
+    if korean:
+        expect("Korean character map", unpack_from("<HH", p5, table), (2537, 393))
+        expect("Hangul tags", len(tags), (2906 - 579 + 3) // 4)
+        seen = {}
+        mask = (1 << 77) - 1
+        for i, g in enumerate(range(579, 2906)):
+            code = unpack_from("<H", p5, table + 4 + 2 * (g - 393))[0]
+            expect("Hangul syllable", 0xAC00 <= code <= 0xD7A3, True)
+            q, final = divmod(code - 0xAC00, 28)
+            vowel = q % 21
+            key = (8 <= vowel < 20, 13 <= vowel <= 17,
+                   vowel in (1, 3, 5, 7, 9, 10, 11, 14, 15, 16, 19), final)
+            flags = (tags[i // 4] >> (2 * (i % 4))) & 3
+            value = bitmap(g)
+            if flags & 1:
+                expect("Hangul upper rows", value & mask, bitmap(g - 1) & mask)
+            if flags & 2:
+                expect("Hangul lower rows", value >> 77, seen.get(key))
+            seen[key] = value >> 77
+        return
+
+    at = 0
+
+    def bit():
+        nonlocal at
+        check("iQue tag bit", at + 1, len(tags) * 8)
+        at += 1
+        return (tags[(at - 1) // 8] >> (7 - (at - 1) % 8)) & 1
+
+    for g in indices:
+        if not bit():
+            continue
+        width = 3 + bit()
+        zeros = 0
+        while not bit():
+            zeros += 1
+            check("prefix distance bits", zeros, 10)
+        back = 1
+        for _ in range(zeros):
+            back = 2 * back + bit()
+        check("prefix distance", back, g)
+        mask = sum(((1 << width) - 1) << (11 * y) for y in range(12))
+        expect("iQue column prefix", bitmap(g) & mask, bitmap(g - back) & mask)
+    expect("iQue tag length", (at + 7) // 8, len(tags))
+
+
+def warning_order(build, parts, base):
+    # A changed warning or font must never read a bitmap before it is ready.
+    # 检查实际链接的表，避免提示文字或字库更新后读到尚未解码的点阵。
+    linked = (build / "arm9.elf.xMAP").read_text("ascii", errors="replace")
+
+    def table(name, size):
+        pattern = rf"^  ([0-9A-Fa-f]{{8}}) ([0-9A-Fa-f]{{8}}) \.rodata {name}\$\d+\s+\(boot_setup\.o\)"
+        matches = re.findall(pattern, linked, re.M)
+        expect(name + " linked table", len(matches), 1)
+        address, length = (int(x, 16) for x in matches[0])
+        expect(name + " size", length, size)
+        return address - 0x02320000
+
+    addr = symbols(build, 9)
+    src = parts[5]
+
+    def characters(name, expected):
+        font = addr[name] - base
+        ranges, codes = (font + 8 + n for n in unpack_from("<II", src, font + 8))
+        chars = []
+        for i in range(unpack_from("<H", src, ranges)[0]):
+            lo, hi = unpack_from("<HH", src, ranges + 2 + 4*i)
+            chars.extend(range(lo, hi+1))
+        count, start = unpack_from("<HH", src, codes)
+        expect(name + " sorted list offset", len(chars), start)
+        chars.extend(unpack_from(f"<{count}H", src, codes+4))
+        expect(name + " glyph count", len(chars), expected)
+        return chars
+
+    native = characters("CharacterMap2", 2930)
+    chinese = characters("CharacterMapZh2", 7226)
+    later = unpack_from("<25H", parts[1], table("later", 50))
+    expect("disjoint warning swaps", min(later) >= 352 and len(set(later)) == len(later), True)
+    pages = table("pages", 64)
+    limits = unpack_from("<8H", parts[1], table("warningAt", 16))
+    for lang, limit in enumerate(limits):
+        chars = chinese if lang == 6 else native
+        page = unpack_from("<I", parts[1], pages + lang*8)[0] - base
+        expect("warning layout", src[page:page+4], b"JNLL")
+        used = set()
+        for i in range(unpack_from("<H", src, page+6)[0]):
+            entry = page + 8 + 12*i
+            face = src[entry+7] >> 4
+            if face in (1, 2, 3):
+                continue  # Already complete in P5. / 其他字号随 P5 一起就绪。
+            expect("warning font", face, 0)
+            pos = page + unpack_from("<I", src, entry+8)[0]
+            while (code := unpack_from("<H", src, pos)[0]):
+                if code >= 32:
+                    expect(f"warning {lang} U+{code:04X}", code in chars, True)
+                    used.add(chars.index(code))
+                pos += 2
+        if lang == 6:
+            expect("early Chinese glyphs", used - set(range(327)), set(later))
+            expect("Chinese warning threshold", limit, len(native) + 352)
+        else:
+            check(f"warning {lang} glyphs", max(used) + 1, limit)
+            check(f"warning {lang} threshold", limit, len(native))
+    packed = bytearray(src)
+    pixels = addr["FontResourceZh2"] - base + 10 + 2*len(chinese)
+    for i, j in enumerate(later, 327):
+        a, b = pixels + 18*i, pixels + 18*j
+        packed[a:a+18], packed[b:b+18] = packed[b:b+18], packed[a:a+18]
+    return packed
+
+
+def check_compact(build, image, parts, p3, p5, sound):
     # Boot streams end at the archive. Wi-Fi profiles and both user pages
     # must stay outside it, including the last partial byte of the glyphs.
-    offset, limit = 0x2300, 0x3FA00
+    offset, limit = 0x2720, 0x3FA00
     expect("flash size", len(image), 0x40000)
     expect("size field", unpack_from("<H", image, 20)[0] >> 12, 2)
     expect("settings", unpack_from("<H", image, 32)[0] << 3, 0x3FE00)
@@ -70,17 +188,19 @@ def check_compact(build, image, parts, p3, p5):
     rom9, _, rom7, _, shifts = unpack_from("<5H", image, 12)
     boot9 = rom9 << (2 + (shifts & 7))
     boot7 = rom7 << (2 + ((shifts >> 6) & 7))
-    expect("ARM9 bootstrap offset", boot9, 0x200)
+    expect("ARM9 bootstrap offset", boot9, 0x180)
+    expect("header length before bootstrap", len((build / "h.bin").read_bytes()), boot9)
+    check("ARM7 helper image size", len((build / "stage7.bin").read_bytes()), 0x1000)
     expect("ARM7 bootstrap before archive", boot9 < boot7 < offset, True)
     expect("archive address", unpack_from("<H", image)[0] << 3, offset)
     reference = (build / "reference.bin").read_bytes()
-    expect("boot streams", image[0x200:offset] == reference[0x200:offset], True)
+    expect("boot streams", image[boot9:offset] == reference[boot9:offset], True)
     for field in (4, 6, 38):
         expect("component CRC", image[field:field+2], reference[field:field+2])
     stream_end = unpack_from("<H", reference, 22)[0] << 3
     check("P3/P4 temporary streams", p3 + stream_end - offset, p5)
     magic, length, crc, code, data, address = unpack_from("<6I", image, offset)
-    expect("eight archive", magic, 0x36353249)
+    expect("eight archive", magic, 0x3635324E)
     header_bytes, prefix_bytes = 88, 0xc000
     check("SPI prefix", prefix_bytes, length)
     end = offset + length
@@ -103,18 +223,27 @@ def check_compact(build, image, parts, p3, p5):
         expect("small font alignment", small & 1, 0)
     stream = offset + header_bytes + code + data
     native = fonts[0][0]
+    parts = dict(parts)
+    parts[5] = warning_order(build, parts, p5)
+    expect("main glyph counts", [font[1] for font in fonts], [2930, 7226])
+    check("small glyphs before menu messages", p5 + small + 2*(503*6 + 5 + 680 + 680*6), 0x023E968C)
     for i, (pixels, count, table, size) in enumerate(fonts):
+        if count:
+            check("deferred glyphs before sound snapshot", p5 + pixels + 18 * count, sound)
         if not count:
             expect("absent font stream", size, 0)
             continue
-        check("font map", table+4, pixels)
+        entries = unpack_from("<H", parts[5], table)[0]
+        check("font map before both planes", table+4+2*entries, native)
         check("font plane", pixels+18*count, len(parts[5]))
-        check("font stream", 10, size)
-        plan = unpack_from("<H", image, stream)[0]
-        check("glyph run table", plan+4, size)
-        expect("glyph run alignment", plan % 4, 2)
+        check("font stream", 12, size)
+        plan, tags = unpack_from("<HH", image, stream)
+        check("first glyph run", 8, plan)
+        check("glyph run table and tags", plan + 4 + tags, size)
+        expect("glyph run alignment", plan % 4, 0)
+        encoded = []
         first = 0
-        for pos in range(stream+2, stream+plan, 4):
+        for pos in range(stream+4, stream+plan, 4):
             last, mode = unpack_from("<HH", image, pos)
             expect("glyph run bounds", first < last <= count, True)
             start, stop = pixels+18*first, pixels+18*last
@@ -123,11 +252,14 @@ def check_compact(build, image, parts, p3, p5):
                 source = native + (mode-2)*18
                 expect("shared bitmap", parts[5][start:stop] ==
                        parts[5][source:source+stop-start], True)
-            elif mode:
-                expect("blank top row", all(unpack_from("<H", parts[5], p)[0] & 2047 == 2047
-                                             for p in range(start, stop, 18)), True)
+            else:
+                encoded.extend(range(first, last))
+                if mode:
+                    expect("blank top row", all(unpack_from("<H", parts[5], p)[0] & 2047 == 2047
+                                                 for p in range(start, stop, 18)), True)
             first = last
         expect("glyph coverage", first, count)
+        check_glyph_tags(image[stream + size - tags:stream + size], parts[5], pixels, table, encoded, i == 0)
         stream += size
     print(f"256 KiB archive end {end:#07x}, free {limit-end} bytes before Wi-Fi")
 
@@ -187,12 +319,50 @@ def main(build, hotplug, passme, mode, image=None):
     expect("BIOS load addresses", boot_addresses(header), bios)
     if compact:
         expect("temporary streams", (p3, p5), (0x02362000, 0x0237E000))
-        check("expanded P1-P5 before ARM7 tokens", 0x02120000 + sum(map(len, parts.values())), 0x02240000)
+        # The immutable P5 dictionary is also the snapshot for the sound CRC.
+        # 保留原始 P5 字典，用于续解及声音区校验。
+        check("expanded P1-P4 before P5 dictionary", 0x02120000 + sum(len(parts[i]) for i in range(1, 5)), 0x02170000)
+        expect("early resource boundary", a["Messages_Japanese"], 0x023E968C)
+        expect("sound snapshot offset", a["NitroSoundArchive"], 0x023BBE64)
+        check("flat P5 before archive", 0x02170000 + len(parts[5]) - 18 * (2930 + 7226), 0x021C0000)
+        # Late decoding walks exactly eight contiguous BMG files. The packing
+        # filter must find precisely their offset tables within the final 64 KiB.
+        # 续解依次读取八个连续的 BMG，打包时的差分表必须恰好对应这八个文件。
+        data = parts[5]
+        banks = ["Japanese", "English", "French", "German", "Korean", "Spanish", "Italian", "Chinese"]
+        start = a["Messages_Japanese"] - p5
+        offsets = []
+        for name in banks:
+            expect(name + " message bank", a["Messages_" + name], p5 + start)
+            offsets.append(start)
+            check(name + " BMG header", start + 48, len(data))
+            expect(name + " BMG magic", data[start:start+8], b"MESGbmg1")
+            expect(name + " BMG index", data[start+32:start+36], b"INF1")
+            length = unpack_from("<I", data, start+8)[0]
+            count, width = unpack_from("<HH", data, start+40)
+            expect(name + " BMG offset width", width, 4)
+            expect(name + " BMG alignment", length & 3, 0)
+            check(name + " BMG offsets", 48 + count*4, length)
+            start += length
+            check(name + " BMG end", start, len(data))
+        expect("BMG filter range", [i for i in range(len(data)-65536, len(data), 4)
+                                    if data[i:i+8] == b"MESGbmg1"], offsets)
+        check("boot pair before ARM7 helper", 0x02200000 + len(parts[1]) + len(parts[2]), 0x02260000)
+        check("ARM7 arena before helper", b["Arm7BssEnd"], 0x0380E000)
+        check("ARM7 helper before PXI", 0x0380E000 + 0x1000, b["PxiStart"])
+        check("ARM7 helper copy before UI", 0x02260000 + 0x1000, a["UiBootZeroStart"])
+        check("late font workspace after ITCM code", a["ItcmRuntimeEnd"], 0x01FF9000)
+        sound = a["NitroSoundArchive"]
+        check("sound within P5", p5, sound)
+        check("sound before P5 end", sound, p5 + len(parts[5]))
+        expect("sound snapshot alignment", (sound | (p5 + len(parts[5]))) & 3, 0)
+        expect("P5 word alignment", p5 & 3, 0)
+        check("P5 before BIOS mirror", p5 + len(parts[5]), 0x023F8000)
         check("ARM7 tokens before decoder", 0x02240000 + 2 * (p5 - p3), 0x02280000)
         check("P2 before ARM7 bootstrap", p2 + len(parts[2]), bios[1])
     if image is not None:
         if compact:
-            check_compact(build, image, parts, p3, p5)
+            check_compact(build, image, parts, p3, p5, sound)
         else:
             check_image(image, parts, mode == "1")
         return

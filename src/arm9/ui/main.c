@@ -34,6 +34,9 @@ u32 Arm9EnableIrqReturnPriorMask(void);
 unsigned SetVBlankIrq(int enabled);
 void InitVibration(void);
 void InitSystemFonts(void);
+#ifdef COMPACT_256
+void FinishBootFonts(void (*draw)(unsigned));
+#endif
 void InitFrameState(void);
 void ReadBootOptions(void);
 void CheckSlot2Boot(void);
@@ -117,11 +120,16 @@ void FirmwareMainLoop(void)
 #endif
 
 #if (FW_REGION == IQUE || FW_REGION == KOR) && defined(USG)
+#ifdef COMPACT_256
+    if (GetFrameState()->bootSlot2)
+        FinishBootFonts(0);
+#else
     if (BOOT_FLAGS & BOOT_RESOURCES_STAGED)
         DecompressAndCheckP5();
     Arm9OrSharedEventFlags(BOOT_DEVICES_READY);
     InitSystemFonts();
     InitMessageBanks();
+#endif
     InitUiSound();
 #endif
 

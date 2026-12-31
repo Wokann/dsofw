@@ -43,6 +43,87 @@ void Arm9SetIrqHandlers(u32 bits, void (*handler)(void));
 u32 Arm9EnableIrqs(u32 bits);
 unsigned SetVBlankIrq(int enabled);
 
+#ifdef COMPACT_256
+#include "ui_sound.h"
+#include "compact_warning.h"
+#include "font_resources.h"
+void FinishBootFonts(void (*draw)(unsigned));
+void InitSystemFonts(void);
+
+// Return the plane to its original order before the P5 CRC, also for direct boots.
+// 最终 CRC 前恢复字序，直接启动路径也需执行。
+void RestoreWarningOrder(void)
+{
+    SwapWarningGlyphs((u16 *)FontResourceZh2.pixels);
+}
+
+static void InitWarning(void)
+{
+    // Same order as SYSTEM_LANGUAGE. / 与系统语言编号一致。
+    static const struct { const void *text, *layout; } pages[] = {
+        { &HealthText.primary, &HealthCells.primary },
+        { &HealthText.english, &HealthCells.english },
+        { &HealthText.french, &HealthCells.french },
+        { &HealthText.german, &HealthCells.german },
+        { &HealthText.italian, &HealthCells.italian },
+        { &HealthText.spanish, &HealthCells.spanish },
+        { &HealthText.chinese, &HealthCells.chinese },
+        { &HealthText.korean, &HealthCells.korean },
+    };
+    const void *text = pages[BootMenu.language].text;
+    BootMenu.layout = pages[BootMenu.language].layout;
+    InitSubScreenText((void *)text, 1);
+    BootMenu.updateShades = 1;
+    BootMenu.showLogo = 1;
+    BootMenu.state = FADE_IN_WARNING;
+    LoadSubObjPalette(Palette7, 0, (u32)Palette7_End - (u32)Palette7);
+    LoadSubBgPalette(Palette7, 0, (u32)Palette7_End - (u32)Palette7);
+    LoadSubBgPalette(&SubBackdrop, 0, 2);
+    SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1100;
+    SetAlphaBlend(SUB_BLEND, 1, 32, 0, 16);
+    SUB_DISPLAY |= 0x10000;
+}
+
+void PrepareSpriteLists(void);
+void FadeInWarning(void);
+
+static void IntroVBlank(void)
+{
+    BootMenuVBlank();
+    BootMenu.introDue = 1;
+}
+
+// Service the original animation and chime outside the interrupt.
+// 在中断之外推进原版动画和开机音，不在解码器中等待 VBlank。
+static void DrawIntroFrame(unsigned ready)
+{
+    // Draw once while the warning glyphs are ready. Restore the stream order
+    // immediately because later column references still use the packed order.
+    // 仅绘制提示时临时还原字序，后续列引用仍使用压缩时的字序。
+    static const u16 warningAt[8] = {578, 90, 138, 157, 90, 130, WARNING_NATIVE + WARNING_END, 2825};
+    if (ready == warningAt[BootMenu.language] && !GetFrameState()->allowShortcut) {
+        if (BootMenu.language == CHINESE)
+            RestoreWarningOrder();
+        InitWarning();
+        if (BootMenu.language == CHINESE)
+            RestoreWarningOrder();
+    }
+    if (BootMenu.introDue) {
+        BootMenu.introDue = 0;
+        ResetSpriteLists();
+        if (BootMenu.updateShades)
+            DrawLayoutMode(GetSubSpriteList(), &MenuOverlayCells, BootMenu.layout, 1);
+        if (BootMenu.updateShades && BootMenu.state == FADE_IN_WARNING)
+            FadeInWarning();
+        else
+            UpdateBootAnimation(&BootMenu.animation);
+        DrawBootAnimation(&BootMenu.animation, BootMenu.slot1);
+        PrepareSpriteLists();
+        UpdateUiSound();
+    }
+}
+#endif
+
 void InitBootMenu(void)
 {
 #ifndef EXTEND_HOTPLUG
@@ -50,7 +131,7 @@ void InitBootMenu(void)
 #endif
     struct Date date;
     volatile u32 clearOam, clearMenu;
-#if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
+#if !defined(COMPACT_256) && (FW_REGION == IQUE || FW_REGION == KOR || defined(NTR))
     volatile u32 clearVram;
 #endif
     volatile u32 clearPalette;
@@ -77,7 +158,9 @@ void InitBootMenu(void)
 
     DisableMainDisplay();
     SUB_DISPLAY &= ~0x10000;
-#if FW_REGION == IQUE || FW_REGION == KOR || defined(NTR)
+    // The compact path has already cleared all banks in FirmwareMainLoop.
+    // 256 KiB 版在界面入口已清空全部显存。
+#if !defined(COMPACT_256) && (FW_REGION == IQUE || FW_REGION == KOR || defined(NTR))
     AddLcdcBanks(0x1ff);
     clearVram = 0;
     MIi_CpuClearFast(clearVram, (void *)0x06800000, 0xa4000);
@@ -136,6 +219,18 @@ void InitBootMenu(void)
     LoadSpriteResource(GetSubSpriteList(), &MenuOverlayCells);
     LoadSpriteResource(GetMainSpriteList(), GetBootLogoCells());
 
+#ifdef COMPACT_256
+    BootMenu.slot1 = (BOOT_FLAGS & 2) ? 1 : 0;
+    if (BootMenu.slot1)
+        LoadCardLogo();
+    InitSystemFonts();
+    InitBootAnimation(&BootMenu.animation);
+    Arm9SetIrqHandlers(1, IntroVBlank);
+    EnableMainDisplay();
+    FinishBootFonts(DrawIntroFrame);
+    Arm9SetIrqHandlers(1, BootMenuVBlank);
+#endif
+
     InitDialogChoices(37, 41, 6);
     ResetDialogPanel();
     context = ResetSubTextContext();
@@ -147,7 +242,9 @@ void InitBootMenu(void)
             InitMessageBox(context, &BootMenu.tiles[i].label, &TextLayouts.boot, BootMenu.tiles[i].config.message);
     }
 
+#ifndef COMPACT_256
     BootMenu.slot1 = (BOOT_FLAGS & 2) ? 1 : 0;
+#endif
     if (BootMenu.slot1) {
     #ifdef EXTEND_HOTPLUG
         ShowMenuCardBanner();
@@ -158,7 +255,9 @@ void InitBootMenu(void)
         CopyMenuCardTitle(title);
         DrawMessageText(&BootMenu.tiles[SLOT1].label, title);
     #endif
+    #ifndef COMPACT_256
         LoadCardLogo();
+    #endif
     } else {
         DrawMessage(&BootMenu.tiles[SLOT1].label, &TextLayouts.boot, 45);
         BootMenu.tiles[SLOT1].label.palette = 4;
@@ -190,7 +289,9 @@ void InitBootMenu(void)
         LoadSubBgPalette(Palette0, 0, (u32)Palette1 - (u32)Palette0);
         LoadSubBgPalette(&IntroBackdrop, 0, 2);
         BootMenu.state = WAIT_FOR_INPUT;
-    } else {
+    }
+#ifndef COMPACT_256
+    else {
         const void *text = 0;
         switch (BootMenu.language) {
         case JAPANESE:
@@ -246,14 +347,18 @@ void InitBootMenu(void)
         SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1100;
         SetAlphaBlend(SUB_BLEND, 1, 32, 0, 16);
     }
-
+#endif
     InitMenuFocus(&BootMenu);
+#ifndef COMPACT_256
     InitBootAnimation(&BootMenu.animation);
+#endif
     InitAlarmUi(&BootMenu.alarm, 18, 8);
     SetLidOpenedCallback(BootUiOnLidOpened);
+#ifndef COMPACT_256
     Arm9SetIrqHandlers(1, BootMenuVBlank);
     Arm9EnableIrqs(1);
     SetVBlankIrq(1);
     EnableMainDisplay();
+#endif
     SUB_DISPLAY |= 0x10000;
 }

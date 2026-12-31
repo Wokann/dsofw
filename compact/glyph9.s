@@ -3,146 +3,147 @@
 .text
 .global decodeGlyph
 .type decodeGlyph, %function
-@ Decode an 11x12 bitmap, optionally starting with one blank row.
-@ r0 = decoder, r1 = destination, r2 = first encoded row (0 or 1).
-@ 解出一个 11x12 字形，首行为空时从第 1 行开始。
+@ r0 = decoder, r1 = destination, r2 = first encoded row (0, 1 or 7),
+@ r3 = GlyphRows with the initial history, exclusive row limit and prefixes.
+@ 从第 0、1 或 7 行开始解码。r3 指向历史行、结束行和每行的复用前缀。
 @ r5/r8 keep the interval, r7 walks all 132 cells without resetting at row ends.
 @ r5/r8 保存区间，r7 依次走过 132 个像素位置，换行时无需重置。
 decodeGlyph:
     push {r4-r11, lr}
-    sub sp, sp, #44
+    sub sp, sp, #60
+    mov lr, r3
     str r0, [sp, #28]
-    str r1, [sp, #32]
+    @ Seven copied rows occupy four halfwords and the low 13 bits of #4.
+    @ 复制的七行共 77 位，在第 5 个半字的第 13 位继续写入。
     rsb r3, r2, r2, lsl #11
+    cmp r2, #7
+    addeq r1, r1, #8
+    str r1, [sp, #32]
+    ldrheq r3, [r1]
     add r1, r2, r2, lsl #1
     add r1, r1, r2, lsl #3
     str r3, [sp, #36]
-    str r1, [sp, #40]
+    and ip, r1, #15
+    str ip, [sp, #40]
     ldmia r0, {r5, r8, r9}
-    str r9, [sp, #24]
+    @ r9 keeps the range code across pixels and rows. / r9 跨像素和行保留编码值。
     ldr r4, [r0, #20]
     add r7, r1, r1, lsl #3
     add r7, r4, r7, lsl #3
     add r7, r7, #1536
     add r7, r7, #4
-    mvn r0, #0
-    mvn r1, #0
+    ldmia lr!, {r0, r1, r10, r11}
+    add r3, lr, r2, lsl #1
+    str r3, [sp, #44]
+    str r10, [sp, #48]
+    str r11, [sp, #52]
     ldr r3, =2654435769
-    ldr r10, =14304 + 16383 * 16
+    ldr r10, =14336 + 16383 * 16
     add r10, r4, r10
     add r10, r10, r2
-    ldr r11, =276448
+    ldr r11, =276480
     add r11, r4, r11
     stmia sp, {r0, r1, r3, r4, r10, r11}
 .Lrow:
-    mov r6, #2048
-    sub r6, r6, #1
+    @ Skip copied columns in both the row prefix and the position model.
+    @ 前缀已包含复用列，位置模型也同步跳过这些列。
+    ldr ip, [sp, #44]
+    ldr r3, [sp, #52]
+    add r7, r7, r3
+    ldrh r6, [ip], #2
+    str ip, [sp, #44]
 .Lpixel:
     @ Fetch the row history, hash multiplier and both table bases together.
     @ 一次取回三行历史、散列乘数和两个表基址。
-    @ The prefix starts at bit 10. Its top bit advances once per pixel.
-    @ 前缀最高位从第 10 位开始，每个像素向左移动一位，可据此得到列号。
-    clz ip, r6
+    @ LR holds the column in its low byte and the local weight in its upper half.
+    @ LR 的低字节提供列移位量，高半字同时提供局部预测权重。
+    ldr lr, [r7, #64]
     ldmia sp, {r0-r2, r4, r10, r11}
-    rsb ip, ip, #21
     and r3, r6, #7
-    mov r0, r0, lsr ip
-    mov r1, r1, lsr ip
+    mov r0, r0, lsr lr
+    mov r1, r1, lsr lr
     and ip, r0, #248
     orr r3, r3, ip
-    and ip, r1, #112
-    and r1, r1, #0xe0000
+    and ip, r1, #240
+    and r1, r1, #0xc0000
     orr r3, r3, ip, lsl #4
     orr r3, r3, r1, lsr #6
-    lsl r0, r0, #22
-    mov ip, r6, lsl #10
-    orr r0, ip, r0, lsr #22
+    @ Before the last pixel the prefix fits in 21 bits. Rotate to form
+    @ (prefix << 10) | (previous & 1023) without a separate mask.
+    @ 解最后一个像素前，前缀至多占 21 位。旋转后低十位正好是上一行的邻域。
+    orr r0, r6, r0, lsl #22
+    ror r0, r0, #22
     mul r2, r0, r2
-    @ Keep the two sparse counter addresses for the optional training step.
+    @ Keep both sparse counter addresses for the conditional update.
     @ 取稀疏计数器时一并保存地址，供后面的条件更新使用。
     ldrb r1, [r10, -r3, lsl #4]!
-    and r0, r3, #3
+    @ The low ten bits select the six local neighbours through a DTCM lookup.
+    @ 用低十位在 DTCM 查表，一次取出六个近邻组成的索引。
+    mov r0, r3, lsl #22
     ldrb r2, [r11, r2, lsr #14]!
-    @ Local context uses bits 0,1,4,5,6,9 of mid. / 取六个相邻像素。
-    and ip, r3, #112
-    orr r0, r0, ip, lsr #2
-    tst r3, #512
-    orrne r0, r0, #32
-    add r9, r7, r0
-    ldrb r0, [r9]
-    ldr ip, [r7, #64]
-    ldr lr, [r7, #68]
+    add r3, r4, #13312
+    ldrb r0, [r3, r0, lsr #22]
+    ldr ip, [r7, #68]
+    add r3, r7, r0
+    ldrb r0, [r3]
     ldr r2, [r4, r2, lsl #2]
-    ldr r1, [r4, r1, lsl #2]
-    smultb r3, r2, lr
     ldr r0, [r4, r0, lsl #2]
-    smlatt r3, r1, ip, r3
-    smlatb r3, r0, ip, r3
+    ldr r1, [r4, r1, lsl #2]
+    smultt lr, r0, lr
+    add r4, r4, #12032
+    smlatt lr, r2, ip, lr
+    smlatb lr, r1, ip, lr
     @ Index the padded curve with the signed score.
     @ 先对带符号的分数右移，再定位到曲线对应的半字。
-    add ip, r4, #12800
-    mov r3, r3, asr #14
-    add ip, ip, r3, lsl #1
-    ldrh r3, [ip]
+    mov lr, lr, asr #7
+    ldr r4, [r4, lr, lsl #2]
     sub ip, r8, r5
-    mov lr, r3, lsl #16
-    umull r4, lr, ip, lr
-    ldr r4, [sp, #24]
-    add lr, lr, r5
-    cmp lr, r4
+    umull lr, ip, r4, ip
+    add lr, ip, r5
+    cmp lr, r9
     movhs r8, lr
     addlo r5, lr, #1
     adc r6, r6, r6
-    rsbhs r3, r3, #65536
+    @ In Q32, -p is 1-p. Use the same threshold as the portable encoder.
+    @ 概率已左移 16 位，取负即得到互补概率。阈值和打包器一致。
+    rsbhs r4, r4, #0
+    movhs r0, r0, lsr #8
+    movhs r1, r1, lsr #8
+    movhs r2, r2, lsr #8
+    cmp r4, #0x10000000
+    strbhs r0, [r3]
+    strbhs r1, [r10]
+    strbhs r2, [r11]
+    add r7, r7, #72
 .Lnormalize:
+    @ If normalization is pending, CMP leaves C=Z=0. Otherwise test
+    @ the prefix length. A complete row carries the two leading 1 bits.
+    @ 需补字节时，CMP 令 C=Z=0。否则检查行前缀，完整行的第 21、20 位均为 1。
     eor ip, r5, r8
     cmp ip, #0x1000000
-    blo .Lread
-    cmp r3, #3072
-    blo .Ladvance
-    tst r6, #1
-    rsbeq r3, r3, #0
-    mov lr, r3, lsl #2
-    mov r3, #1
-    @ SMLAWT adds one to floor(error * score / 16384). Shift
-    @ once more to match (error * score + 16384) >> 15.
-    @ 先取乘积高位，再加一右移，与 C 端有符号乘积加 16384 后右移 15 位相同。
-.macro train ctr, slot, offset
-    smlawt ip, lr, \ctr, r3
-    ldrsh r4, [r7, #\offset]
-    movne \ctr, \ctr, lsr #8
-    strb \ctr, [\slot]
-    add r4, r4, ip, asr #1
-    strh r4, [r7, #\offset]
-.endm
-    train r0, r9, 64
-    train r1, r10, 66
-    train r2, r11, 68
-.Ladvance:
-    add r7, r7, #72
-    tst r6, #0x200000
+    movshs ip, r6, lsr #21
     beq .Lpixel
+    blo .Lread
     @ Reverse and append this row. At most one full halfword is ready.
     @ 反转后拼接本行，每行至多写出一个完整半字。
     ldr r4, [sp, #12]
     and r2, r6, #255
     mov r3, r6, lsr #8
-    add r4, r4, #11008
+    add r4, r4, #13056
     and r3, r3, #7
-    add r4, r4, #36
     ldrb r2, [r4, r2]
     ldrb r3, [r4, r3]
     add ip, sp, #32
-    ldmia ip, {r9-r11}
+    ldmia ip, {r4, r10, r11}
     lsl r2, r2, #3
     orr r2, r2, r3, lsr #5
     orr r10, r10, r2, lsl r11
     add r11, r11, #11
     cmp r11, #16
-    strhhs r10, [r9], #2
+    strhhs r10, [r4], #2
     lsrhs r10, r10, #16
     subhs r11, r11, #16
-    stmia ip, {r9-r11}
+    stmia ip, {r4, r10, r11}
     @ Keep bits 4..16 of the two older rows together in bits 4..29.
     @ 两个旧行的第 4 到 16 位分别放在第 4 到 16 位和第 17 到 29 位。
     ldmia sp, {r0, r1}
@@ -159,32 +160,30 @@ decodeGlyph:
     @ A middle-table entry has stride 16. Its low nibble tracks the row.
     @ 中间表每项占 16 字节，指针的低四位就是行号。
     and ip, ip, #15
-    cmp ip, #12
+    ldr r3, [sp, #48]
+    cmp ip, r3
     blo .Lrow
-    strh r10, [r9]
+    strh r10, [r4]
     ldr ip, [sp, #28]
-    ldr r9, [sp, #24]
     mov r0, #1
     stmia ip, {r5, r8, r9}
-    add sp, sp, #44
+    add sp, sp, #60
     pop {r4-r11, pc}
 .Lread:
     ldr ip, [sp, #28]
     ldr lr, [ip, #12]
-    ldr ip, [ip, #16]
-    cmp lr, ip
+    ldr r4, [ip, #16]
+    cmp lr, r4
     bhs .Lerror
-    ldrb ip, [lr], #1
+    ldrb r4, [lr], #1
     mov r5, r5, lsl #8
-    orr r4, ip, r4, lsl #8
-    ldr ip, [sp, #28]
-    str r4, [sp, #24]
+    orr r9, r4, r9, lsl #8
     str lr, [ip, #12]
     mov r8, r8, lsl #8
     orr r8, r8, #255
     b .Lnormalize
 .Lerror:
     mov r0, #0
-    add sp, sp, #44
+    add sp, sp, #60
     pop {r4-r11, pc}
 .size decodeGlyph, .-decodeGlyph

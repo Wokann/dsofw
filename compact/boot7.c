@@ -5,13 +5,18 @@ _Static_assert(sizeof(Header) == 88 && (PREFIX_BYTES & 31) == 0 &&
                PREFIX_BYTES > sizeof(Header) + 64 && PREFIX_BYTES < MAX_PACKED - 2,
                "invalid SPI prefix");
 
-// Keep the match window and Huffman tables in P2's WRAM until both
-// streams are complete. Only the sequential token buffer uses main RAM.
-// 匹配窗口和哈夫曼表暂用 P2 目标区，重建完成后再写入 P2。符号数组顺序读写主存。
+// P1 and P2 now run at their linked addresses. Reuse the former boot-pair
+// copy for stream matching and trees, leaving ARM7 WRAM to the system services.
+// 两核已经在链接地址运行。用启动程序副本所在的主存建匹配窗口和树，不再占用 P2。
 #define STREAM_BUFFER ((StreamBuffer *)0x02240000)
-_Static_assert(sizeof(StreamWork) <= 0x0380e000 - (u32)ORIGINAL7, "stream tables overlap ARM7 bootstrap");
+_Static_assert(WINDOW + 2049 <= 65536, "match distance overflow");
+_Static_assert(COMPACT_WRAM == 0x0380e000 && COMPACT_HELPER_BYTES == 4096 &&
+               (u32)COMPACT_HELPER + COMPACT_HELPER_BYTES <= 0x02280000, "check helper relocation");
+_Static_assert((u32)BOOT_PAIR + sizeof(StreamWork) <= (u32)STREAM_BUFFER, "stream tables overlap tokens");
 _Static_assert((u32)EXPANDED + (COMPACT_STREAMS - (u32)ORIGINAL9) + 0x13800 +
-               COMPACT_CAPACITY + 0x14000 + (0x023f8000 - COMPACT_P5) <= (u32)STREAM_BUFFER &&
+               COMPACT_CAPACITY + 0x14000 <= (u32)ARCHIVE &&
+               (u32)ARCHIVE + MAX_PACKED <= (u32)BOOT_PAIR &&
+               (u32)BOOT_PAIR + (COMPACT_STREAMS - (u32)ORIGINAL9) + 0x13800 <= (u32)COMPACT_HELPER &&
                (u32)STREAM_BUFFER + sizeof(StreamBuffer) <= 0x02280000, "stream buffer overlaps firmware");
 
 #define CONTROL (*(volatile u16 *)0x040001c0)
@@ -70,6 +75,54 @@ static void readArchive(void)
 __attribute__((noreturn)) void recover7(void);
 #endif
 
+// Before copying P2, use its WRAM to record the most recent glyph
+// in each group. Rows 0..6 end 13 bits into the fifth halfword.
+// 写入 P2 前，暂用其目标区存每组最近的字形。前七行占用第五个半字的低 13 位。
+_Static_assert(HANGUL_KEYS * sizeof(const u16 *) <= COMPACT_WRAM - (u32)ORIGINAL7, "glyph table exceeds P2 scratch");
+// Only the first seven rows are decoded for a lower-row reference.
+// Save its halfword distance in the last word until ARM9 writes those rows.
+// 复用下部的字形只解前七行，最后一个半字暂存回溯距离，留给 ARM9 还原后五行。
+_Static_assert((HANGUL_END - HANGUL_FIRST) * 9 < 65536, "Hangul distance overflow");
+static int prepareFonts(const Header *h)
+{
+    u8 *dst = (u8 *)COMPACT_P5;
+    const Font *ko = h->fonts;
+    const u16 **seen = (const u16 **)ORIGINAL7;
+    for (int i = 0; i < HANGUL_KEYS; ++i)
+        seen[i] = 0;
+    const u16 *map = (const u16 *)(dst + ko->mapList) + 2;
+    const u8 *tags = (const u8 *)h + h->bytes - ko[1].bytes - HANGUL_TAGS;
+    u16 *p = (u16 *)(dst + ko->pixels) + 9 * HANGUL_FIRST;
+    for (unsigned i = 0; i < HANGUL_END - HANGUL_FIRST; ++i, p += 9) {
+        unsigned syllable = map[i + HANGUL_FIRST - KOREAN_MAP_FIRST] - 0xac00;
+        if (syllable >= 11172)
+            return 1;
+        unsigned key = hangulKey(syllable);
+        if (tags[i / 4] & (2u << ((i & 3) * 2))) {
+            const u16 *lower = seen[key];
+            if (!lower)
+                return 1;
+            p[8] = p - lower;
+        }
+        seen[key] = p;
+    }
+    return restoreSmall(h, dst);
+}
+
+__attribute__((section(".late")))
+void finishStreams(void)
+{
+    const Header *h = ARCHIVE;
+    u32 prefix = h->size[0] + h->size[1];
+    StreamWork *w = (StreamWork *)BOOT_PAIR;
+    restoreCalls(EXPANDED, prefix, prefix + h->size[2] + h->size[3]);
+    for (u32 i = 0; i < COMPACT_CAPACITY; i += 4)
+        *(u32 *)(SIGNED_STREAMS + i) = 0;
+    u32 next = restoreStream(w, STREAM_BUFFER, SIGNED_STREAMS, 0, EXPANDED + prefix, h->size[2]);
+    if (!next || !restoreStream(w, STREAM_BUFFER, SIGNED_STREAMS, next, EXPANDED + prefix + h->size[2], h->size[3]))
+        stop();
+}
+
 void stage(void)
 {
     SYNC = 0x500;
@@ -81,19 +134,32 @@ void stage(void)
         recover7();
 #endif
     readArchive();
-    SYNC = 0xa00;
-    waitFor(8);  // ARM9 has finished P1-P4. / ARM9 已还原 P1-P4。
-    // ARM9 owns P5. P3 and P4 remain read-only until both CPUs finish.
-    // ARM9 独立处理 P5。双核交接前 P3、P4 原始内容保持只读。
+    // Check the full archive while ARM9 decodes the independently checked prefix.
+    // ARM9 解码已单独校验的首段时，ARM7 校验整包。
     const Header *h = ARCHIVE;
-    const u8 *p3 = EXPANDED + h->size[0] + h->size[1];
-    StreamWork *w = (StreamWork *)ORIGINAL7;
-    for (u32 i = 0; i < COMPACT_CAPACITY; i += 4)
-        *(u32 *)(SIGNED_STREAMS + i) = 0;
-    u32 next = restoreStream(w, STREAM_BUFFER, SIGNED_STREAMS, 0, p3, h->size[2]);
-    if (!next || !restoreStream(w, STREAM_BUFFER, SIGNED_STREAMS, next, p3 + h->size[2], h->size[3]))
+    if (h->bytes < PREFIX_BYTES || h->bytes > MAX_PACKED ||
+        checksum((const u8 *)h + 12, h->bytes - 12) != h->crc) {
+        SYNC = 0xb00;
         stop();
-    copyWords(ORIGINAL7, EXPANDED + h->size[0], h->size[1]);
+    }
+    __asm__ volatile("" ::: "memory");
+    SYNC = 0xa00;
+    while ((SYNC & 15) < 13) {
+    }
+    __asm__ volatile("" ::: "memory");
+    u32 prefix = h->size[0] + h->size[1];
+    copyWords(BOOT_PAIR, EXPANDED, prefix);
+    restoreCalls(BOOT_PAIR, 0, prefix);
+    waitFor(14);
+    __asm__ volatile("" ::: "memory");
+    if (prepareFonts(h))
+        stop();
+    copyWords(ORIGINAL7, BOOT_PAIR + h->size[0], h->size[1]);
+    // The ARM7 CRT clears the WRAM tail before the sound and UI services start.
+    // ARM7 的 CRT 会清空 WRAM 尾部，等启动服务就绪后再从副本恢复重建函数。
+    copyWords(COMPACT_HELPER, (const u8 *)COMPACT_WRAM, COMPACT_HELPER_BYTES);
+    COMPACT_WORK = COMPACT_IDLE;
+    __asm__ volatile("" ::: "memory");
     SYNC = 0x900;
     waitFor(0);
     SYNC = 0;

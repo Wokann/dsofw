@@ -53,7 +53,11 @@ struct BootMenu {
     int state, nextState;
     struct CardButtons buttons;
     struct MenuFocus focus;
+#ifdef COMPACT_256
+    volatile int introDue;
+#else
     int unknown17c;
+#endif
     struct BootAnimation animation;
     struct AlarmUi alarm;
     int action, fade, unknownB0C, offset;

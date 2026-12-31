@@ -12,7 +12,7 @@
 #include "codec.h"
 using namespace std;
 
-int cpu, beam, shift = 5;
+int cpu, beam, shift = PROGRAM_RATE;
 vector<u8> x, out;
 Model m, prior;
 static Mixer mixer;
@@ -207,8 +207,8 @@ vector<Token> solve(const vector<Token> &prev, int it, bool dense)
 {
     // The smaller profile gives a little less weight to decoder work.
     // 紧凑模式略微降低解码开销在路径选择中的权重。
-    const int literalCost = cpu ? (dense ? 95 : 115) : (dense ? 190 : 280);
-    const int distanceCost = cpu ? (dense ? 85 : 95) : (dense ? 160 : 250);
+    const int literalCost = cpu ? (dense ? 15 : 115) : (dense ? 30 : 280);
+    const int distanceCost = cpu ? (dense ? 0 : 95) : (dense ? 40 : 250);
     int n = x.size();
     vector<int> num(n + 1);
     vector<Node> dp((n + 1) * beam);
@@ -316,7 +316,7 @@ vector<u8> encode(vector<u8> input, bool program, bool dense)
 {
     x = std::move(input);
     cpu = program;
-    shift = program ? 5 : 4;
+    shift = program ? PROGRAM_RATE : RESOURCE_RATE;
     beam = 24;
     int iterations = program ? 24 : 18;
     intervals.clear();

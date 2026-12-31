@@ -23,6 +23,9 @@ typedef struct {
     u16 curve[257];
 } Tables;
 
+#ifdef COMPACT_ARM9
+__attribute__((target("thumb")))
+#endif
 static void initTables(Tables *t)
 {
     // Expand both halves once for direct indexing in the inner loops.
@@ -50,6 +53,14 @@ static inline u32 probability(const Tables *t, int sum)
     return t->curve[ix < -128 ? 0 : ix > 128 ? 256 : ix + 128];
 }
 
+// ARM9 uses the low byte of the second word for the variable shift and
+// its upper halfword for the node coefficient, all in one register.
+// ARM9 用第二个字的低字节控制移位，高半字保存节点系数，两者共用一个寄存器。
+enum { RESOURCE_RATE = 4, PROGRAM_RATE = 5 };
+typedef struct {
+    short base, previous, rate, node;
+} LiteralWeights;
+
 // Only literal bits use the mixer. Separate the byte lanes so that
 // a Thumb byte sees the preceding byte at the same halfword offset.
 // 只对字面量混合预测。按奇偶地址分表，指令字节参考上个半字的对应位置。
@@ -57,7 +68,7 @@ typedef struct {
     Tables tables;
     short base[128];
     // One group per byte lane and match state. / 按字节位置和匹配状态分组。
-    const short (*weights)[2][4];
+    const LiteralWeights (*weights)[2];
     u8 *context, *nodes;
     u8 literals[2][768];
     // Store the root levels together for both lanes. / 两个通道的浅层节点连续存放。
@@ -65,24 +76,24 @@ typedef struct {
 } Mixer;
 
 // Literal coefficients fitted offline to the two streams. Indices select
-// resource/program, byte parity and ordinary/matched tree. Each row holds
-// the LZ, previous-byte and node coefficients plus one padding halfword.
-// 用程序和资源的字面量统计离线拟合。按流、字节奇偶、普通或匹配树选取
-// LZ、前一字节和节点三个系数，第四个半字用于对齐。
-static const short literalWeights[2][2][2][4] __attribute__((aligned(4))) = {
+// resource/program, byte parity and ordinary/matched tree.
+// 用程序和资源的字面量统计离线拟合，按流、字节奇偶、普通或匹配树选取。
+static const LiteralWeights literalWeights[2][2][2] __attribute__((aligned(4))) = {
     {
-        {{2802, 1837, 1144, 0}, {3222, 1846, 2160, 0}},
-        {{2442, 2664, 2549, 0}, {3288, 2595, 1785, 0}},
+        {{2802, 1837, RESOURCE_RATE, 1144}, {3222, 1846, RESOURCE_RATE, 2160}},
+        {{2442, 2664, RESOURCE_RATE, 2549}, {3288, 2595, RESOURCE_RATE, 1785}},
     },
     {
-        {{3779,  749, 1516, 0}, {3437,  877, 2881, 0}},
-        {{2761, 3771, 1950, 0}, {2858, 2764, 5105, 0}},
+        {{3779,  749, PROGRAM_RATE, 1516}, {3437,  877, PROGRAM_RATE, 2881}},
+        {{2761, 3771, PROGRAM_RATE, 1950}, {2858, 2764, PROGRAM_RATE, 5105}},
     },
 };
 
 static void initMixer(Mixer *m, int cpu)
 {
+#ifndef COMPACT_ARM9
     clearDecoder(m, sizeof(*m));
+#endif
     initTables(&m->tables);
     // Log odds are antisymmetric. / 对数赔率关于表中心反对称。
     for (int i = 0; i < 64; i++) {
@@ -106,10 +117,10 @@ static inline void beginLiteral(Mixer *m, const u8 *data, u32 i, int cpu)
 // 匹配字面量的两棵树共享权重，分别保留各自的计数。
 static inline u32 literalPrediction(const Mixer *m, unsigned node, u16 p, u32 lane)
 {
-    const short *w = m->weights[lane][node >= 256];
-    int sum = w[0] * m->base[p >> 4];
-    sum += w[1] * m->tables.counter[m->context[(node & 255) * 512]].score;
-    sum += w[2] * m->tables.counter[m->nodes[node]].score;
+    const LiteralWeights *w = &m->weights[lane][node >= 256];
+    int sum = w->base * m->base[p >> 4];
+    sum += w->previous * m->tables.counter[m->context[(node & 255) * 512]].score;
+    sum += w->node * m->tables.counter[m->nodes[node]].score;
     return probability(&m->tables, sum);
 }
 

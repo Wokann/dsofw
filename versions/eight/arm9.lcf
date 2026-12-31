@@ -172,6 +172,7 @@ SECTIONS
     {
         src/arm9/runtime_init.o(.rodata)
         src/arm9/ui/main.o(.rodata)
+        src/arm9/ui/boot_setup.o(.rodata)
         src/arm9/ui/menu_draw.o(.rodata)
         data/boot/boot_menu_data.o(.rodata)
         src/arm9/ui/menu_focus.o(.rodata)

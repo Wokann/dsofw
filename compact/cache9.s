@@ -15,55 +15,58 @@ EnableDecoderCache:
     mcr p15,0,r1,c7,c10,4
     mcr p15,0,r1,c7,c5,0
     mcr p15,0,r1,c7,c6,0
+    @ Map the last 32 KiB of the usual ITCM mirror immediately before DTCM.
+    @ 开机先用 ITCM 镜像的最后 32 KiB，再接 DTCM 的 16 KiB。
+    ldr r1,=0x0100002f
     mcr p15,0,r1,c6,c2,0
-    @ Cache literal counters and the common three-row glyph patterns.
-    @ 缓存字面量计数以及常用的三行字形邻域。
-    ldr r1,=0x02044017
+    mov r1,#0x20
+    mcr p15,0,r1,c9,c1,1
+    mov r1,#0
     mcr p15,0,r1,c6,c7,0
     ldr r1,=0x04000033  @ I/O
     mcr p15,0,r1,c6,c0,0
     ldr r1,=0x0200002b  @ 4 MiB main RAM, uncached data for both CPUs
     mcr p15,0,r1,c6,c1,0
-    ldr r1,=0x02000023  @ 256 KiB archive
-    @ Use region 3. The original startup reprograms it but leaves region 2 alone.
+    ldr r1,=0x021c0023  @ 256 KiB archive
+    @ Region 3 covers the read-only SPI buffer. / 区域 3 对应只读 SPI 缓冲区。
     mcr p15,0,r1,c6,c3,0
     @ Region 5 covers only the read-only bootstrap and its literal pools.
     @ 区域 5 仅覆盖只读引导程序和常量池，原入口会重设该区域。
     ldr r1,=0x0210001f
     mcr p15,0,r1,c6,c5,0
-    @ Private 16 KiB DTCM overlays the first part of scratch. Keep it
-    @ outside the data cache and write buffer using higher priority region 4.
-    @ 工作区前 16 KiB 映射为 ARM9 私有 DTCM，区域 4 禁止缓存和写缓冲。
-    ldr r1,=0x0204001b
+    @ The next 16 KiB use DTCM without a cache or write buffer.
+    @ 工作区接下来的 16 KiB 映射到 DTCM，禁止缓存和写缓冲。
+    ldr r1,=0x0200001b
     mcr p15,0,r1,c6,c4,0
-    ldr r1,=0x0204000a
+    ldr r1,=0x0200000a
     mcr p15,0,r1,c9,c1,0
-    orr r0,r0,#0x10000
-    @ Keep the stack cached. Most sparse counters use uncached access.
-    @ 栈保留缓存，大部分稀疏计数器直接读写主存。
-    ldr r1,=0x020f001f
+    orr r0,r0,#0x50000
+    mov r1,#0
     mcr p15,0,r1,c6,c6,0
     mov r1,#0x22
     mcr p15,0,r1,c2,c0,1
-    mov r1,#0xe8
+    mov r1,#0x28
     mcr p15,0,r1,c2,c0,0
     @ Buffer uncached RAM writes in region 1. Keep I/O and DTCM unbuffered.
     @ 区域 1 的主存只开写缓冲，I/O 和 DTCM 均不缓冲。
-    mov r1,#0xca
+    mov r1,#0x0a
     mcr p15,0,r1,c3,c0,0
     ldr r1,=0x100010
     mcr p15,0,r1,c5,c0,3
-    ldr r1,=0x11111011
+    ldr r1,=0x11111111
     mcr p15,0,r1,c5,c0,2
     orr r0,r0,#0x1000
     orr r0,r0,#0xd
     mcr p15,0,r0,c1,c0,0
-    bx lr
+    @ Keep hot stack slots out of the main RAM cache. No call returns to the old stack.
+    @ 解码循环的栈变量放入 ITCM，后续不再返回旧栈。
+    ldr sp,=0x01ff9000
+    b decodeEarly
 
 .global clearDecoder
 .type clearDecoder, %function
-@ Clear the word-aligned model in 32-byte bursts, then any trailing words.
-@ 模型按字对齐，每次清空 32 字节，再逐字处理尾部。
+@ Both callers pass a positive multiple of 32 bytes. See the Workspace assertions.
+@ 两处调用均传入 32 的正整数倍，见工作区大小断言。
 clearDecoder:
     push {r4-r9, lr}
     mov r2, #0
@@ -74,19 +77,35 @@ clearDecoder:
     mov r7, #0
     mov r8, #0
     mov r9, #0
-    movs ip, r1, lsr #5
-    beq .Ltail
+    mov ip, r1, lsr #5
 .Lclear:
     stmia r0!, {r2-r9}
     subs ip, ip, #1
     bne .Lclear
-.Ltail:
-    ands r1, r1, #31
-    beq .Ldone
-.Lword:
-    str r2, [r0], #4
-    subs r1, r1, #4
-    bne .Lword
-.Ldone:
     pop {r4-r9, pc}
 .size clearDecoder, .-clearDecoder
+
+@ Load each block before writing it. P5 can overlap and have a halfword tail.
+@ 从高地址向低地址整块读完再写，兼容 P5 重叠搬移和末尾半字。
+.global copyBackward
+.type copyBackward, %function
+copyBackward:
+    add r0, r0, r2
+    add r1, r1, r2
+    push {r4-r8, lr}
+    orr ip, r0, r1
+    tst ip, #3
+    bne 2f
+1:
+    subs r2, r2, #32
+    ldmdbhs r1!, {r3-r8, ip, lr}
+    stmdbhs r0!, {r3-r8, ip, lr}
+    bhs 1b
+    adds r2, r2, #32
+2:
+    subs r2, r2, #2
+    ldrhhs r3, [r1, #-2]!
+    strhhs r3, [r0, #-2]!
+    bhi 2b
+    pop {r4-r8, pc}
+.size copyBackward, .-copyBackward

@@ -30,16 +30,115 @@ static void save(string path, const Bytes &data)
     require(bool(f), path);
 }
 static void append(Bytes &a, const Bytes &b) { a.insert(a.end(), b.begin(), b.end()); }
+
+// Each Hangul syllable can borrow its first 77 pixels from the previous
+// glyph and its last 55 from the last glyph with the same layout and final.
+// 前七行只与前一个字形比较，后五行与同一元音布局和终声的最近字形比较。
+static Bytes hangulTags(const u8 *pixels, const u16 *characters)
+{
+    Bytes tags(HANGUL_TAGS);
+    const u8 *seen[HANGUL_KEYS] = {};
+    unsigned upper = 0, lower = 0;
+    for (unsigned g = HANGUL_FIRST; g < HANGUL_END; ++g) {
+        unsigned syllable = characters[g - KOREAN_MAP_FIRST] - 0xac00;
+        require(syllable < 11172, "expected Hangul syllable");
+        unsigned key = hangulKey(syllable);
+        const u8 *p = pixels + 18 * g;
+        const u8 *prev = p - 18;
+        const u8 *ref = seen[key];
+        // Byte 9 straddles rows 6 and 7. / 第 9 字节由第 6、7 行共用。
+        bool top = !memcmp(p, prev, 9) && !((p[9] ^ prev[9]) & 31);
+        bool bottom = syllable % 28 && ref && !((p[9] ^ ref[9]) & 224) && !memcmp(p + 10, ref + 10, 8);
+        seen[key] = p;
+        unsigned i = g - HANGUL_FIRST;
+        tags[i / 4] |= (top | (bottom << 1)) << (2 * (i & 3));
+        upper += top;
+        lower += bottom;
+    }
+    cout << "Hangul upper: " << upper << ", lower: " << lower << endl;
+    return tags;
+}
+
+// Compare exact 3x12 and 4x12 strips. Prefer the wider match, then the
+// nearest one. Whole-glyph references consume no bits and do not enter the index.
+// 只索引逐像素编码的字形。优先复用四列，其次三列，同宽时选最近的引用。
+struct PrefixIndex {
+    map<uint64_t, unsigned> last[2];
+    unsigned position = 0, hits[2] = {};
+
+    void bit(Bytes &tags, unsigned value)
+    {
+        if (!(position & 7))
+            tags.push_back(0);
+        tags.back() |= (value & 1) << (7 - (position & 7));
+        ++position;
+    }
+
+    void emit(Bytes &tags, const u8 *glyph, unsigned g, const ColumnCosts *costs)
+    {
+        if (!costs) {
+            bit(tags, 0);
+            return;
+        }
+        uint64_t strip = 0;
+        for (unsigned y = 0; y < 12; ++y) {
+            unsigned i = 11 * y;
+            strip = (strip << 4) | ((read16(glyph + (i >> 3)) >> (i & 7)) & 15);
+        }
+        unsigned back = 0, wide = 0;
+        const float *bits = costs[g].bits;
+        float best = 0;
+        for (int k = 0; k < 2; ++k) {
+            uint64_t key = k ? strip : strip & 0x777777777777ULL;
+            auto &index = last[k];
+            auto it = index.find(key);
+            if (it != index.end() && g - it->second <= PREFIX_LIMIT) {
+                unsigned distance = g - it->second;
+                int price = 2;  // width and leading one / 列宽和首个 1
+                for (unsigned v = distance; v > 1; v >>= 1)
+                    price += 2;
+                // Bias close calls towards copying to reduce boot-time pixel decoding.
+                // 估价接近时偏向复用，减少开机逐像素解码次数。
+                float gain = bits[0] + bits[1] + bits[2] + (k ? bits[3] + 2.4f : 1.3f) - price;
+                if (gain > best) {
+                    best = gain;
+                    back = distance;
+                    wide = k;
+                }
+            }
+            index[key] = g;
+        }
+        bit(tags, back != 0);
+        if (!back)
+            return;
+        ++hits[wide];
+        bit(tags, wide);
+        // Elias gamma, most significant bit first. / 距离按高位在前写入。
+        int n = 0;
+        for (unsigned v = back; v > 1; v >>= 1) {
+            bit(tags, 0);
+            ++n;
+        }
+        for (; n >= 0; --n)
+            bit(tags, back >> n);
+    }
+};
+
 // Reuse consecutive 11x12 bitmaps and omit blank top rows. Metrics
 // and character maps stay local to each language.
 // 只合并相同点阵并省略空白首行，不合并字宽和字符映射。
-static Bytes planGlyphs(const u8 *pixels, u32 count, const u8 *native, u32 available, bool dense)
+static Bytes planGlyphs(const u8 *pixels, u32 count, const u8 *native, u32 available,
+                        const u16 *characters, bool dense, const ColumnCosts *costs = nullptr)
 {
     map<string, u32> index;
     auto key = [](const u8 *p) { return string((const char *)p, 18); };
     for (u32 i = 0; i < available; i++)
-        index.emplace(key(native + 18 * i), i);
-    Bytes runs(2);
+        if (!pendingHangul(i))
+            index.emplace(key(native + 18 * i), i);
+    Bytes runs(4), tags;
+    PrefixIndex prefixes;
+    if (!available)
+        tags = hangulTags(pixels, characters);
     auto emit = [&](u32 n) {
         require(n <= 65535, "glyph run overflow");
         runs.push_back(n);
@@ -52,7 +151,7 @@ static Bytes planGlyphs(const u8 *pixels, u32 count, const u8 *native, u32 avail
         u32 end = g + 1;
         if (found != index.end()) {
             u32 k = found->second;
-            while (end < count && k + end - g < available &&
+            while (end < count && k + end - g < available && !pendingHangul(k + end - g) &&
                    !memcmp(pixels + end * 18, native + (k + end - g) * 18, 18))
                 end++;
             emit(end);
@@ -74,14 +173,27 @@ static Bytes planGlyphs(const u8 *pixels, u32 count, const u8 *native, u32 avail
             emit(first);
             if (first)
                 blank += end - g;
+            if (available)
+                for (u32 j = g; j < end; ++j)
+                    prefixes.emit(tags, pixels + j * 18, j, costs);
         }
         g = end;
     }
     require(runs.size() <= 65535, "glyph run table overflow");
+    require(tags.size() <= 65535, "glyph tag table overflow");
     runs[0] = runs.size();
     runs[1] = runs.size() >> 8;
-    cout << "Shared: " << copied << ", blank top: " << blank << ", runs: " << runs.size() / 4 << endl;
+    runs[2] = tags.size();
+    runs[3] = tags.size() >> 8;
+    if (available && costs)
+        cout << "iQue 3-column: " << prefixes.hits[0] << ", 4-column: " << prefixes.hits[1] << endl;
+    if (!available || costs)
+        cout << "Shared: " << copied << ", blank top: " << blank << ", runs: " << (runs.size() - 4) / 4
+             << ", tags: " << tags.size() << endl;
+    // Leave room for the range stream. fontcodec moves the tags next to its last byte.
+    // 为区间编码预留空间，编码结束时将标记紧接到实际流末尾。
     runs.resize(runs.size() + 32 * (count - copied) + 16);
+    append(runs, tags);
     return runs;
 }
 
@@ -96,11 +208,20 @@ static void checkLiteralWeights()
     for (int a : lg)
         for (int b : lg)
             score = max(score, abs(a - b));
-    require(CONTEXTS * 32768 * score <= 750 * 16384, "glyph score exceeds ARM9 probability table");
+    // Arithmetic shift by 7 rounds negative scores down. Check both extremes
+    // against the initialized part of Work::padded, including unseen states.
+    // 算术右移负数向下取整。按各列的最大绝对分值检查曲线表两端。
+    for (const auto &plane : glyphWeights)
+        for (const auto &column : plane) {
+            int bound = 0;
+            for (int weight : column)
+                bound += weight * score;
+            require(bound <= 247 * 128, "glyph score exceeds ARM9 probability table");
+        }
     for (auto &stream : literalWeights)
         for (auto &lane : stream)
             for (auto &w : lane)
-                require(abs(w[0]) * base + (abs(w[1]) + abs(w[2])) * score <= 128 * 16384,
+                require(abs(w.base) * base + (abs(w.previous) + abs(w.node)) * score <= 128 * 16384,
                         "literal score exceeds ARM9 probability table");
 }
 
@@ -110,7 +231,9 @@ static void pack(string root, string symbols, string file, bool dense)
     Header h = {};
     h.magic = MAGIC;
     Bytes program, original;
-    for (int i = 0; i < 4; i++) {
+    // The boot pair comes first. Keep the LZ model alive for the two UI images.
+    // 先解启动双核程序，再用同一字典续解两段界面程序。
+    for (int i : {0, 1, 2, 3}) {
         auto part = load(root + "/p" + to_string(i + 1) + ".bin");
         require(!part.empty() && !(part.size() & 3), "invalid program alignment");
         h.size[i] = part.size();
@@ -119,7 +242,10 @@ static void pack(string root, string symbols, string file, bool dense)
     require(h.size[0] <= COMPACT_STREAMS - 0x02320000 && h.size[1] <= 0x13800 &&
                 h.size[2] <= COMPACT_CAPACITY && h.size[3] <= 0x14000,
             "program exceeds RAM");
-    require(h.size[1] >= sizeof(StreamWork), "P2 must cover the temporary ARM7 stream tables");
+
+    const u32 split = h.size[0] + h.size[1];
+    require((program[split - 1] & 248) != 240 || (program[split + 1] & 248) != 248,
+            "Thumb call split across P2/P3");
     original = program;
     // Group Thumb call targets by absolute halfword address. / 将 Thumb
     // 调用目标转换为绝对半字地址。
@@ -163,7 +289,7 @@ static void pack(string root, string symbols, string file, bool dense)
         };
         h.small = small("3", 503);
         u32 zh = small("Zh3", 680);
-        require(h.small + 503 * 12 <= zh, "small font order");
+        require(h.small + 2 * SMALL_ZH == zh, "unexpected 9x9 font spacing");
         int shared = 0;
         for (int i = 0; i < 503; i++) {
             auto *p = (u16 *)(resources.data() + h.small + 12 * i);
@@ -203,20 +329,37 @@ static void pack(string root, string symbols, string file, bool dense)
             require(!(r[j + 16] & 240) && !r[j + 17], "nonzero glyph padding");
         auto native = r.data() + h.fonts[0].pixels;
         u32 available = i ? h.fonts[0].glyphs : 0;
-        auto bits = planGlyphs(r.data() + plane.pixels, plane.glyphs, native, available, dense);
-        memset(&workspace, 0, sizeof workspace);
-        plane.bytes = fontcodec(r.data() + plane.pixels, bits.data(), &workspace.work, 1,
-                                plane.glyphs, native, available, bits.size());
-        require(plane.bytes && plane.bytes <= bits.size(), "invalid glyph plan");
-        bits.resize(plane.bytes);
-        append(glyph, bits);
-        cout << (i ? "iQue" : "Korean") << ": " << plane.glyphs << " glyphs -> " << plane.bytes << endl;
         plane.mapList = map + 8 + *(u32 *)(r.data() + map + 12);
         require(plane.mapList + 4 < font, "invalid map");
         u16 *p = (u16 *)(r.data() + plane.mapList);
         int count = *p;
-        p += 2;
         require(plane.mapList + 4 + 2 * count <= font, "invalid character count");
+        if (!i)
+            require(count == KOREAN_MAP_COUNT && p[1] == KOREAN_MAP_FIRST &&
+                        plane.glyphs == KOREAN_MAP_FIRST + KOREAN_MAP_COUNT, "unexpected Korean character map");
+        p += 2;
+        if (i) {
+            require(plane.glyphs == 7226, "iQue plane changed");
+            SwapWarningGlyphs((u16 *)(r.data() + plane.pixels));
+        }
+        auto *pixels = r.data() + plane.pixels;
+        auto bits = planGlyphs(pixels, plane.glyphs, native, available, p, dense);
+        if (available) {
+            // Measure the first four columns before choosing any strip references.
+            // 先禁用列引用试编码，估算每个字形前四列的实际位数。
+            vector<ColumnCosts> costs(plane.glyphs);
+            memset(&workspace, 0, sizeof workspace);
+            require(fontcodec(pixels, bits.data(), &workspace.work, 1, plane.glyphs,
+                              native, available, bits.size(), p, costs.data()), "invalid column trial");
+            bits = planGlyphs(pixels, plane.glyphs, native, available, p, dense, costs.data());
+        }
+        memset(&workspace, 0, sizeof workspace);
+        plane.bytes = fontcodec(r.data() + plane.pixels, bits.data(), &workspace.work, 1,
+                                plane.glyphs, native, available, bits.size(), p);
+        require(plane.bytes && plane.bytes <= bits.size(), "invalid glyph plan");
+        bits.resize(plane.bytes);
+        append(glyph, bits);
+        cout << (i ? "iQue" : "Korean") << ": " << plane.glyphs << " glyphs -> " << plane.bytes << endl;
         for (int j = count - 1; j >= 0; j--)
             p[j] -= p[j - 1];
     }
@@ -268,8 +411,8 @@ static void assemble(string root, string output)
     // 引导代码增大时，自动布局可能把 P2 放到压缩包内。
     u32 boot9 = fields[6] << (2 + (fields[10] & 7));
     u32 boot7 = fields[8] << (2 + ((fields[10] >> 6) & 7));
-    require(boot9 == 0x200 && boot9 < boot7 && boot7 < start,
-            "BIOS boot streams must start at 0x200 and fit before the archive");
+    require(boot9 == 0x180 && boot9 < boot7 && boot7 < start,
+            "BIOS boot streams must start at 0x180 and fit before the archive");
     auto p3 = load(root + "/p3.bin"), p4 = load(root + "/p4.bin");
     static StreamWork work;
     static StreamBuffer buffer;

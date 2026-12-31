@@ -32,7 +32,7 @@ clean-tools: clean-compact $(addprefix clean-,$(HOST_TOOLS))
 clean-compact:
 	$(MAKE) -C tools/compact clean
 
-$(COMPACT_TOOL): $(wildcard tools/compact/*.cpp compact/*.h) include/compact_layout.h tools/compact/Makefile
+$(COMPACT_TOOL): $(wildcard tools/compact/*.cpp compact/*.h) include/compact_layout.h include/compact_warning.h tools/compact/Makefile
 	$(MAKE) -C tools/compact
 
 define host_tool

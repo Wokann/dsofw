@@ -401,19 +401,43 @@ void RestoreBacklight(void)
 }
 #endif
 
+#ifdef COMPACT_256
+#include "compact_layout.h"
+#include "messages.h"
+#include "sound_archive.h"
+void RestoreWarningOrder(void);
+extern u8 P345DecodeWorkspaceEnd[];
+
+void FinishBootFonts(void (*draw)(unsigned))
+{
+    ((void (*)(void (*)(unsigned)))COMPACT_FONT_ENTRY)(draw);
+    RestoreWarningOrder();
+    // Index only the verified banks. The running sound archive stays intact.
+    // 仅发布校验过的消息表，保留运行中的音效数据。
+    DecompressAndCheckP5();
+    MIi_CpuCopy32(COMPACT_FLAT + COMPACT_EARLY, (void *)COMPACT_TAIL,
+                  P345DecodeWorkspaceEnd - (u8 *)COMPACT_TAIL);
+    InitMessageBanks();
+    Arm9OrSharedEventFlags(BOOT_DEVICES_READY);
+}
+#endif
+
 void DecompressAndCheckP5(void)
 {
 #ifdef COMPACT_256
-    /* The bootstrap already restored all resources at their linked address. */
-    extern u8 P345DecodeWorkspaceEnd[];
-    u32 size = P345DecodeWorkspaceEnd - (u8 *)&ButtonLayouts;
+    u32 crc = Arm9SwiGetCrc16(0xffff, &ButtonLayouts, (u8 *)&NitroSoundArchive - (u8 *)&ButtonLayouts);
+    crc = Arm9SwiGetCrc16(crc, COMPACT_SNAPSHOT, P345DecodeWorkspaceEnd - (u8 *)&NitroSoundArchive);
 #else
     u32 size = DecompressP345(&ButtonLayouts, STAGING);
-#endif
     u32 crc = Arm9SwiGetCrc16(0xffff, &ButtonLayouts, size);
+#endif
     CleanAndInvalidateEntireDataCacheByIndex();
     if (crc == BOOT_SHARED->resourceCrc)
         Arm9OrSharedEventFlags(0x10000000);
+#ifdef COMPACT_256
+    else
+        for (;;) {}
+#endif
 }
 
 void DecompressAndCheckP3P4(void)

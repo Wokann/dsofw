@@ -48,9 +48,12 @@ static void FadeInButtons(void);
 static void FadeInBackground(void);
 static int FadeOutIntro(void);
 static void WaitForIntroInput(void);
+#ifndef COMPACT_256
 static void FadeInWarning(void);
 
-static void FadeInWarning(void)
+static
+#endif
+void FadeInWarning(void)
 {
     BootMenu.fade++;
     UpdateBootAnimation(&BootMenu.animation);

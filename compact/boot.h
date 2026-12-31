@@ -1,9 +1,10 @@
 #pragma once
 #define SYNC (*(volatile u16 *)0x04000180)
-#define ARCHIVE ((Header *)0x02000000)
-#include "codec.h"
-#define SCRATCH ((void *)0x02040000)
+#define ARCHIVE ((Header *)0x021c0000)
 #define EXPANDED ((u8 *)0x02120000)
+#include "codec.h"
+#define SCRATCH ((void *)0x01ff9000)
+#define BOOT_PAIR ((u8 *)0x02200000)
 #define SIGNED_STREAMS ((u8 *)COMPACT_STREAMS)
 #define ORIGINAL9 ((u8 *)0x02320000)
 #define ORIGINAL7 ((u8 *)0x037fa800)

@@ -13,6 +13,8 @@ typedef struct {
 // for a 258-byte match one byte ahead. Block starts stay word-aligned.
 // 每块保留 2048 字节历史及延迟匹配所需的前瞻，下一块从字对齐处开始。
 enum { WINDOW = 8192, LOOKAHEAD = 260, STRIDE = WINDOW - 2048 - LOOKAHEAD };
+// An empty chain starts at -2049. Even that distance fits without clamping.
+// 空链起点为 -2049，窗口内最大距离也能放入半字，遍历时再判断是否超过 2048。
 typedef struct {
     u32 last[4096], input[WINDOW / 4];
     u16 previous[WINDOW];
@@ -82,13 +84,20 @@ static void paths(StreamWork *w, Writer *bits, int id, int width, u32 path, int 
  * 长度相同时选择窗口中距离最远的匹配。 */
 static int longest(MatchWindow *w, const u8 *data, int pos, int size, int *distance)
 {
-    int best = 2, end = size - pos;
-    if (end > 258)
-        end = 258;
-    for (int back = w->previous[pos]; back <= 2048; back += w->previous[pos - back]) {
-        int n = 0;
-        while (n < end && data[pos + n] == data[pos - back + n])
-            n++;
+    const u8 *start = data + pos;
+    const u8 *end = data + size;
+    const u16 *previous = w->previous + pos;
+    if (end - start > 258)
+        end = start + 258;
+    int best = 2;
+    for (int back = *previous; back <= 2048; back += previous[-back]) {
+        // The last two positions have no chain. / 最后两个位置的链均为空。
+        const u8 *p = start;
+        do {
+            if (*p != p[-back])
+                break;
+        } while (++p != end);
+        int n = p - start;
         if (n >= best && n >= 3) {
             best = n;
             *distance = back;
@@ -118,7 +127,7 @@ static int tokenize(MatchWindow *w, StreamBuffer *buf, const u8 *input, u32 byte
             u32 key = (window * 0x9e377900u) >> 20;
             u32 offset = i - w->last[key];
             w->last[key] = i;
-            w->previous[i] = offset <= 2048 ? offset : 2049;
+            w->previous[i] = offset;
         }
         w->previous[size - 2] = w->previous[size - 1] = 2049;
         while (pos < limit) {
