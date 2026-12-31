@@ -341,12 +341,12 @@ void RestoreBacklight(void)
 #endif
 
 #ifdef COMPACT_256
-/* Preserve entry addresses used by the signed UI and wireless programs.
- * 保持界面和无线组件引用的入口地址不变。 */
-asm void DecompressAndCheckP5Padding(void)
+/* Keep the next entry at its retail address. / 补足原函数尾部，后续入口保持原址。 */
+void DecompressAndCheckP5Padding(void)
 {
-    dcd 0
-    dcd 0
+    asm {
+        dcd 0
+    }
 }
 #endif
 

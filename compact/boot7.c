@@ -11,9 +11,14 @@ static u8 transfer(u8 value)
     return DATA;
 }
 
-static void readArchive(void)
+// Fold the CRC into SPI wait time. Publish only complete cache lines.
+// 利用 SPI 传输间隙校验整包，只发布完整缓存行。
+static __attribute__((noinline)) void readArchive(void)
 {
-    volatile u8 *dst = (volatile u8 *)ARCHIVE;
+    u32 table[256], crc = ~0u;
+    initCrc(table);
+    volatile Header *h = ARCHIVE;
+    volatile u8 *dst = (volatile u8 *)h;
     while (CONTROL & 0x80) {
     }
     CONTROL = 0x8900;
@@ -21,23 +26,34 @@ static void readArchive(void)
     transfer(PAYLOAD >> 16);
     transfer((PAYLOAD >> 8) & 255);
     transfer(PAYLOAD & 255);
-    // Start the next byte before storing the previous one in main RAM.
-    // Keep chip select asserted until the final byte, as in transfer().
-    // 先启动下一字节，再写回前一字节。最后一字节才释放片选。
+    for (u32 i = 0; i < 12; i++)
+        dst[i] = transfer(0);
+    u32 bytes = h->bytes;
+    if (bytes < PREFIX_BYTES + 2 || bytes > MAX_PACKED) {
+        CONTROL = 0;
+        stop();
+    }
     DATA = 0;
-    for (u32 i = 0; i < MAX_PACKED - 1; i++) {
+    for (u32 i = 12; i < bytes - 1; i++) {
         while (CONTROL & 0x80) {
         }
         u8 value = DATA;
-        if (i == MAX_PACKED - 2)
+        if (i == bytes - 2)
             CONTROL = 0x8100;
         DATA = 0;
         dst[i] = value;
+        crc = (crc >> 8) ^ table[(u8)(crc ^ value)];
+        if (i == PREFIX_BYTES - 1)
+            SYNC = 0x700;
     }
     while (CONTROL & 0x80) {
     }
-    dst[MAX_PACKED - 1] = DATA;
+    u8 last = DATA;
     CONTROL = 0;
+    dst[bytes - 1] = last;
+    crc = (crc >> 8) ^ table[(u8)(crc ^ last)];
+    if (~crc != h->crc)
+        stop();
 }
 
 void stage(void)
@@ -54,8 +70,9 @@ void stage(void)
     SYNC = 0x500;
     waitFor(6);
     readArchive();
-    SYNC = 0x700;
-    waitFor(ARCHIVE_CHECKED);
+    waitFor(PREFIX_CHECKED);
+    SYNC = ARCHIVE_CHECKED << 8;
+    __asm__ volatile("" ::: "memory");
     if (expandFont(ARCHIVE, (u8 *)ARCHIVE->resourceAddress))
         stop();
     SYNC = FONT_READY << 8;

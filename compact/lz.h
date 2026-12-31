@@ -66,7 +66,18 @@ static int unpack(u8 *out, int end, const u8 *src, Model *m, int cpu)
     for (unsigned j = 0; j < sizeof(*m) / 2; j++)
         ((u16 *)m)[j] = 1024;
     int st = 0, d = 1, b = 1, c = 1, e = 1;
+#ifdef COMPACT_ARM9
+    // One token reads fewer than 64 bytes even at maximum length and distance.
+    // 一个符号即使用最大长度和距离，补读也少于 64 字节。
+    u32 limit = cpu ? (u32)src + PREFIX_BYTES - sizeof(Header) - 64 : ~0u;
+#endif
     for (int i = 0; i < end;) {
+#ifdef COMPACT_ARM9
+        if ((u32)s->p >= limit) {
+            waitArchive();
+            limit = ~0u;
+        }
+#endif
         int k = i & 1, n = 1;
         if (!get(s, &m->match[st][k])) {
             u16 *lit = m->lit[cpu ? (k << 2) + (i ? out[i - 1] >> 6 : 0) : 0];
@@ -175,14 +186,12 @@ static int unpack(u8 *out, int end, const u8 *src, Model *m, int cpu)
     }
     if (cpu)
         for (int i = 0; i + 3 < end; i += 2) {
-            u8 *a = out + i;
-            if ((a[1] & 248) == 240 && (a[3] & 248) == 248) {
-                u32 x =
-                    (((a[1] & 7) << 19) | ((a[3] & 7) << 16) | (a[2] << 8) | a[0]) - ((i + 4) >> 1);
-                a[0] = x >> 11;
-                a[1] = 240 | ((x >> 19) & 7);
-                a[2] = x;
-                a[3] = 248 | ((x >> 8) & 7);
+            u16 *a = (u16 *)(out + i);
+            u32 p = a[0], q;
+            if ((p >> 11) == 30 && ((q = a[1]) >> 11) == 31) {
+                u32 x = ((p & 255) | ((p & 0x700) << 11) | ((q & 2047) << 8)) - ((i + 4) >> 1);
+                a[0] = 0xf000 | ((x >> 11) & 2047);
+                a[1] = 0xf800 | (x & 2047);
                 i += 2;
             }
         }

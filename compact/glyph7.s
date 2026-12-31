@@ -3,7 +3,7 @@
 .text
 .global decodeGlyphs
 .type decodeGlyphs, %function
-@ r0 = output, r1 = input, r2 = byte count, r3 = zeroed GlyphModel.
+@ r0 = output, r1 = input, r2 = byte count, r3 = initialized GlyphModel.
 @ The fifth argument is the number of glyphs. As in fontcodec, return the
 @ exact number of bytes consumed or zero on truncated input.
 @ 第五个参数是字形数。归档已确认字形数非零且输入至少有四字节。
@@ -26,6 +26,9 @@ decodeGlyphs:
     mvn r7, #0
     mov r8, #512
 .Lpixel:
+    @ A group never crosses a halfword or glyph boundary.
+    @ 每组像素都在同一个半字内，末尾四个像素也能整组处理。
+    .rept 4
     @ Neighbor index and byte offset into the current position row.
     @ 由历史像素得到邻域编号和位置表内的半字偏移。
     and r1, r7, #0x700000
@@ -38,8 +41,7 @@ decodeGlyphs:
     add r2, r8, r2
     ldrsh r3, [r1]
     ldrsh r10, [r9, r2]
-    add r11, r3, r10
-    adds r11, r11, #32
+    adds r11, r3, r10
     movle r11, #1
     cmp r11, #63
     movgt r11, #63
@@ -52,25 +54,29 @@ decodeGlyphs:
     movhs r5, lr
     addlo r4, lr, #1
     rrx r7, r7
-    add r11, r11, #7
-    movhs ip, #4
-    movlo ip, #0
-    subs ip, ip, r11, lsr #4
-    addne r3, r3, ip
-    addne r10, r10, ip
-    strhne r3, [r1]
-    strhne r10, [r9, r2]
-.Lnorm:
+    @ Subtract (p + 7 - 64 * bit) >> 4, keeping the signed rounding.
+    @ 用算术右移保留负值的取整规则，再从两项权重中减去该值。
+    subhs r11, r11, #57
+    addlo r11, r11, #7
+    movs ip, r11, asr #4
+    beq 1f
+    sub r3, r3, ip
+    sub r10, r10, ip
+    strh r3, [r1]
+    strh r10, [r9, r2]
+1:
     eor r1, r4, r5
     cmp r1, #0x1000000
-    blo .Lbyte
-    @ A model row spans 16 bytes. Flush a halfword every 16 pixels.
-    @ 每个像素位置占 16 字节，每还原 16 个像素写出一个半字。
+    bllo .Lbyte
     add r8, r8, #16
+    .endr
+    @ Flush a halfword every 16 pixels. / 每还原 16 个像素写出一个半字。
     tst r8, #255
-    beq .Lstore
-    cmp r8, #2624
+    @ Carry is set after normalization. / 归一化后进位为 1。
+    cmpne r8, #2624
     blo .Lpixel
+    cmp r8, #2624
+    blo .Lstore
     @ Four final bits, followed by twelve zero padding bits.
     @ 最后一个半字只存四个像素，其余十二位为零。
     ldr r1, [sp]
@@ -100,7 +106,10 @@ decodeGlyphs:
     mov r5, r5, lsl #8
     orr r5, r5, #255
     orr r6, r1, r6, lsl #8
-    b .Lnorm
+    eor r1, r4, r5
+    cmp r1, #0x1000000
+    blo .Lbyte
+    bx lr
 .Ltruncated:
     mov r0, #0
     add sp, sp, #16

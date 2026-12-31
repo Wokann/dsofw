@@ -120,6 +120,9 @@ static void pack(string root, string symbols, string file)
     append(result, glyph);
     require(result.size() <= MAX_PACKED, "payload overlaps settings");
     h.bytes = result.size();
+    require(code.size() + sizeof h >= PREFIX_BYTES, "program shorter than SPI prefix");
+    memcpy(result.data(), &h, sizeof h);
+    h.prefixCrc = checksum(result.data() + 16, PREFIX_BYTES - 16);
     memcpy(result.data(), &h, sizeof h);
     h.crc = checksum(result.data() + 12, h.bytes - 12);
     memcpy(result.data(), &h, sizeof h);

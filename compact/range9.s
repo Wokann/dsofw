@@ -36,13 +36,20 @@ tree:
     ldmia r0, {r4-r7}
     mov r3, r2
     mov r8, #1
-    mov r9, #0
+    @ All trees have 1..8 levels. Enter the last r2 unrolled levels.
+    @ 所有树深度均在 1 至 8 间，从末尾 r2 层开始。
+    rsb r9, r2, #8
+    mov r0, #(.LtreeEnd - .Ltree) / 8
+    mul r9, r0, r9
+    adr r0, .Ltree
+    add pc, r0, r9
 .Ltree:
+    .rept 8
     add r10, r1, r8, lsl #1
     bit
     rrx r9, r9
-    subs r2, r2, #1
-    bne .Ltree
+    .endr
+.LtreeEnd:
     pop {r0, r1}
     stmia r0, {r4-r7}
     cmp r1, #0
@@ -73,16 +80,24 @@ readLiteral:
     bit
     teq r2, r8, lsl #31
     mov r2, r2, lsl #1
-    bmi .Lcheck
+    bmi .Lresume
     cmp r8, #256
     blo .Lmatch
     b .Lreturn
+.Lresume:
+    @ The leading one in r8 marks the number of bits already decoded.
+    @ r8 最高的 1 标出已解位数，失配后跳过相应的普通位。
+    clz r3, r8
+    rsb r3, r3, #31
+    mov r0, #(.Lreturn - .Lordinary) / 8
+    mul r3, r0, r3
+    adr r0, .Lordinary
+    add pc, r0, r3
 .Lordinary:
+    .rept 8
     add r10, r1, r8, lsl #1
     bit
-.Lcheck:
-    cmp r8, #256
-    blo .Lordinary
+    .endr
 .Lreturn:
     pop {r0}
     stmia r0, {r4-r7}

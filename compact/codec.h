@@ -3,22 +3,32 @@
 typedef uint32_t u32;
 typedef uint16_t u16;
 typedef uint8_t u8;
-#include "lz.h"
+// A whole number of cache lines. / 首段必须按缓存行对齐。
+enum { PREFIX_BYTES = 64 * 1024 };
+#ifdef COMPACT_ARM9
+static void waitArchive(void);
+#endif
 #include "glyph.h"
 typedef struct {
-    u32 magic, bytes, crc, codeBytes, dataBytes, fontBytes;
-    u32 size[5], fontOffset, glyphs, mapOffset, resourceAddress, fontFormat;
+    // Full CRC from byte 12, prefix CRC from byte 16. / 整包从第 12 字节偏移起算，首段从 16 起算。
+    u32 magic, bytes, crc, prefixCrc, codeBytes, dataBytes, fontBytes;
+    u32 size[5], fontOffset, glyphs, mapOffset, resourceAddress, fontFormat, reserved;
 } Header;
+#include "lz.h"
 enum { MAGIC = 0x36353244, PAYLOAD = 0x2000, LIMIT = 0x3fa00, MAX_PACKED = LIMIT - PAYLOAD };
-static u32 checksum(const u8 *p, u32 n)
+static void initCrc(u32 *table)
 {
-    u32 table[256];
     for (u32 i = 0; i < 256; i++) {
         u32 v = i;
         for (int j = 0; j < 8; j++)
             v = (v >> 1) ^ ((0 - (v & 1)) & 0xedb88320u);
         table[i] = v;
     }
+}
+static u32 checksum(const u8 *p, u32 n)
+{
+    u32 table[256];
+    initCrc(table);
     u32 crc = ~0u;
     while (n--)
         crc = (crc >> 8) ^ table[(u8)(crc ^ *p++)];
@@ -26,10 +36,14 @@ static u32 checksum(const u8 *p, u32 n)
 }
 static inline int checkArchive(const Header *h)
 {
-    if (h->magic != MAGIC || h->bytes > MAX_PACKED || h->bytes < sizeof(Header) ||
-        checksum((const u8 *)h + 12, h->bytes - 12) != h->crc)
+    if (h->magic != MAGIC || h->bytes > MAX_PACKED || h->bytes < PREFIX_BYTES + 2 ||
+        checksum((const u8 *)h + 16, PREFIX_BYTES - 16) != h->prefixCrc)
         return 1;
-    if (h->codeBytes > h->bytes - sizeof(Header) ||
+#ifndef COMPACT_ARM9
+    if (checksum((const u8 *)h + 12, h->bytes - 12) != h->crc)
+        return 1;
+#endif
+    if (h->codeBytes < PREFIX_BYTES - sizeof(Header) || h->codeBytes > h->bytes - sizeof(Header) ||
         h->dataBytes > h->bytes - sizeof(Header) - h->codeBytes ||
         h->fontBytes != h->bytes - sizeof(Header) - h->codeBytes - h->dataBytes ||
         !h->glyphs || h->glyphs > h->size[4] / GLYPH_BYTES)
@@ -82,6 +96,9 @@ static inline int expandBody(Header *h, u8 *dst, u8 *resources, Model *model)
     u32 pixels = h->glyphs * GLYPH_BYTES, other = h->size[4] - pixels;
     if (unpack(dst, program, src, model, 1))
         return 2;
+#ifdef COMPACT_ARM9
+    waitArchive();
+#endif
     dst += program;
     src += h->codeBytes;
     if (unpack(dst, other, src, model, 0))
@@ -112,7 +129,7 @@ _Static_assert(GLYPH_BITS == 132 && GLYPH_BYTES == 18 &&
 u32 decodeGlyphs(u8 *dst, const u8 *src, u32 bytes, GlyphModel *model, u32 glyphs);
 #endif
 
-// Called only after ARM9 has checked the archive. / ARM9 校验通过后才可调用。
+// Both CRCs must pass before decoding fonts. / 两项校验都通过后才还原字形。
 static inline int expandFont(Header *h, u8 *resources)
 {
     u8 *dst = resources + h->fontOffset;
@@ -124,8 +141,10 @@ static inline int expandFont(Header *h, u8 *resources)
     }
     GlyphModel model;
 #ifdef COMPACT_ARM7
+    // Fold the constant bias into the initial neighbor weights.
+    // 邻域初值包含固定偏置，每个像素少做一次加法。
     for (unsigned i = 0; i < sizeof(model) / 2; i++)
-        ((u16 *)&model)[i] = 0;
+        ((u16 *)&model)[i] = i < 256 ? 32 : 0;
     return decodeGlyphs(dst, src, h->fontBytes, &model, h->glyphs) != h->fontBytes;
 #else
     return fontcodec(dst, src, h->fontBytes, &model, 0, h->glyphs) != h->fontBytes;

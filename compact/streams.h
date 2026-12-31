@@ -74,84 +74,129 @@ static void paths(StreamWork *w, Writer *bits, int id, int width, u32 path, int 
 
 /* The retail encoder resolves ties in favor of the oldest match.
  * 长度相同时选择窗口中距离最远的匹配。 */
-static int longest(StreamWork *w, const u8 *data, int pos, int size, int *distance)
+static int longest(const u16 *prev, const u8 *start, int size, int *distance, int minLen)
 {
-    int best = 2, end = size - pos;
-    if (end > 258)
-        end = 258;
-    for (int back = w->previous[pos]; back <= 2048; back += w->previous[pos - back]) {
-        int n = 0;
-        while (n < end && data[pos + n] == data[pos - back + n])
-            n++;
-        if (n >= best && n >= 3) {
+    if (size < minLen)
+        return 0;
+    const u8 *end = start + (size > 258 ? 258 : size);
+    int best = minLen;
+    for (int back = *prev; back <= 2048; back += prev[-back]) {
+        const u8 *p = start;
+        if (p[best - 1] != p[best - 1 - back])
+            continue;
+        do {
+            if (*p != p[-back])
+                break;
+        } while (++p != end);
+        int n = p - start;
+        if (n >= best) {
             best = n;
             *distance = back;
         }
     }
-    return best;
+    return *distance ? best : 0;
+}
+
+static inline void moveWindow(u8 *dst, const u8 *src, u32 size)
+{
+#ifdef COMPACT_ARM9
+    copyBody(dst, src, size);
+#else
+    __builtin_memcpy(dst, src, size);
+#endif
 }
 
 static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *input, u32 size)
 {
     if (!size || size > sizeof(w->input) || ((size | start) & 3) || start > 0x1fff0)
         return 0;
-    // The source is uncached on ARM9. Keep the match window in cached scratch.
-    // 原数据所在区域不使用数据缓存。先复制到工作区，再反复查找匹配。
-    for (u32 i = 0; i < size / 4; i++)
-        w->input[i] = ((const u32 *)input)[i];
-    const u8 *data = (const u8 *)w->input;
+    // Beyond the descending ITCM stack, keep the 2 KB history plus one
+    // lookahead match (1 + 258, rounded to a word).
+    // ITCM 栈向低地址增长。栈顶以上保留 2 KB 历史及一次向前试探所需的字节。
+    enum { history = 2048, chunk = 6144, ahead = 260, span = history + chunk + ahead };
+#ifdef COMPACT_ARM9
+    u8 *buffer = (u8 *)0x01ff9000;
+    u16 *links = (u16 *)(buffer + span);
+    _Static_assert(3 * span <= 0x7000, "ITCM window too large");
+#else
+    u8 *buffer = (u8 *)w->input;
+    u16 *links = w->previous;
+#endif
     for (int i = 0; i < 4096; i++)
         w->last[i] = -2049u;
     // The low eight zero bits in the multiplier discard bytes older than
     // the current triple. All matches are still checked byte for byte.
     // 乘数低八位为零，哈希只取最近三个字节。匹配仍须逐字节确认。
-    u32 window = data[0] * 256u + data[1];
-    for (u32 i = 0; i < size - 2; i++) {
-        window = (window << 8) | data[i + 2];
-        u32 key = (window * 0x9e377900u) >> 20;
-        u32 offset = i - w->last[key];
-        w->last[key] = i;
-        w->previous[i] = offset <= 2048 ? offset : 2049;
-    }
-    w->previous[size - 2] = w->previous[size - 1] = 2049;
-    int count = 0;
-    for (u32 i = 0; i < size;) {
-        int distance = 0;
-        if (w->previous[i] > 2048) {
-            w->tokens[count++] = data[i++];
-            continue;
+    u32 window = input[0] * 256u + input[1];
+    // Store distances from the other end to traverse each alphabet just once.
+    // 距离从尾部倒排，按原顺序单独统计和编码。
+    const int capacity = sizeof(w->tokens) / sizeof(w->tokens[0]);
+    int count = 0, tail = capacity;
+    u8 *data = buffer + history;
+    links += history;
+    int i = 0;
+    for (u32 pos = 0; pos < size; pos += chunk) {
+        int left = size - pos;
+        int end = left < chunk ? left : chunk;
+        int loaded = left < chunk + ahead ? left : chunk + ahead;
+        if (pos) {
+            // The last search also needed the first link of the next block.
+            // 上一块的前瞻匹配已经计算了本块的第一个链接。
+            moveWindow(buffer, data + chunk - history, history);
+            moveWindow((u8 *)(links - history), (u8 *)(links + chunk - history), 2 * (history + 1));
+            i -= chunk;
         }
-        int n = longest(w, data, i, size, &distance);
-        // Reuse the next match when lazy parsing emits a literal. No match
-        // can beat 257 by two. / 延迟匹配命中后复用结果。最长匹配只有 258 字节。
-        if (n >= 3 && n < 257) {
-            int next = 0;
-            int len = longest(w, data, i + 1, size, &next);
-            if (len > n + 1) {
+        moveWindow(data, input + pos, loaded);
+        int limit = left > chunk ? chunk + 1 : left - 2;
+        for (int k = pos ? 1 : 0; k < limit; k++) {
+            window = (window << 8) | data[k + 2];
+            u32 key = (window * 0x9e377900u) >> 20;
+            u32 offset = pos + k - w->last[key];
+            w->last[key] = pos + k;
+            links[k] = offset <= 2048 ? offset : 2049;
+        }
+        if (left <= chunk)
+            links[left - 2] = links[left - 1] = 2049;
+        while (i < end) {
+            int distance = 0;
+            if (links[i] > 2048) {
                 w->tokens[count++] = data[i++];
-                distance = next;
-                n = len;
+                continue;
             }
-        }
-        if (n < 3)
-            w->tokens[count++] = data[i++];
-        else {
-            w->tokens[count++] = 256 + n - 3;
-            w->tokens[count++] = 512 + distance - 1;
-            i += n;
+            int n = longest(links + i, data + i, left - i, &distance, 3);
+            // A match one byte later must be at least two bytes longer.
+            // 向前试探的匹配至少要长两字节，最长只有 258 字节。
+            if (n >= 3 && n < 257 && links[i + 1] <= 2048) {
+                int next = 0;
+                int len = longest(links + i + 1, data + i + 1, left - i - 1, &next, n + 2);
+                if (len) {
+                    w->tokens[count++] = data[i++];
+                    distance = next;
+                    n = len;
+                }
+            }
+            if (n < 3)
+                w->tokens[count++] = data[i++];
+            else {
+                w->tokens[count++] = 256 + n - 3;
+                w->tokens[--tail] = distance - 1;
+                i += n;
+            }
         }
     }
     Writer bits = {block, (start + 12) * 8, 0};
     u32 distanceStart = 0;
     for (int stream = 0; stream < 2; stream++) {
-        int width = stream ? 11 : 9, limit = 1 << width, base = stream ? 512 : 0;
+        int width = stream ? 11 : 9, limit = 1 << width;
+        // Walk only the current alphabet and retain the original token order.
+        // 只遍历当前树的符号，按原来的出现顺序编码。
+        int step = stream ? -1 : 1;
+        int first = stream ? capacity - 1 : 0;
+        int end = stream ? tail - 1 : count;
         for (int i = 0; i < limit; i++)
             w->nodes[i].weight = 0;
-        for (int i = 0; i < count; i++) {
-            unsigned sym = w->tokens[i] - base;
-            if (sym < (unsigned)limit)
-                w->nodes[sym].weight++;
-        }
+        for (int i = first; i != end; i += step)
+            w->nodes[w->tokens[i]].weight++;
         int n = 0;
         for (int i = 0; i < limit; i++)
             if (w->nodes[i].weight)
@@ -175,10 +220,9 @@ static u32 restoreStream(StreamWork *w, u8 *block, u32 start, const u8 *input, u
         paths(w, &bits, w->heap[1], width, 0, 0);
         if (bits.pos > 0x20000 * 8)
             return 0;
-        for (int i = 0; i < count; i++) {
-            unsigned sym = w->tokens[i] - base;
-            if (sym < (unsigned)limit)
-                putbits(&bits, w->nodes[sym].code, w->nodes[sym].width);
+        for (int i = first; i != end; i += step) {
+            unsigned sym = w->tokens[i];
+            putbits(&bits, w->nodes[sym].code, w->nodes[sym].width);
         }
         putbits(&bits, 0, (0u - bits.pos) & 31);
         if (!stream)

@@ -2,7 +2,7 @@
 #include "codec.h"
 // IPCSYNC values between archive transfer (7) and program handoff (8).
 // 读取完成 (7) 和交接 (8) 之间的双核同步信号。
-enum { ARCHIVE_CHECKED = 10, FONT_READY = 11 };
+enum { PREFIX_CHECKED = 10, ARCHIVE_CHECKED = 11, FONT_READY = 12 };
 #define SYNC (*(volatile u16 *)0x04000180)
 #define ARCHIVE ((Header *)0x02000000)
 #define SCRATCH ((void *)0x02040000)
