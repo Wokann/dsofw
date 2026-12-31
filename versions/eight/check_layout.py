@@ -145,8 +145,9 @@ def warning_order(build, parts, base):
     later = unpack_from("<25H", parts[1], table("later", 50))
     expect("disjoint warning swaps", min(later) >= 352 and len(set(later)) == len(later), True)
     pages = table("pages", 64)
-    limits = unpack_from("<8H", parts[1], table("warningAt", 16))
-    for lang, limit in enumerate(limits):
+    # At WARNING_READY the native plane and 352 packed iQue glyphs are ready.
+    # 八语使用同一时点，韩版字库已完成，神游字库已解出压缩顺序的前 352 字。
+    for lang in range(8):
         chars = chinese if lang == 6 else native
         page = unpack_from("<I", parts[1], pages + lang*8)[0] - base
         expect("warning layout", src[page:page+4], b"JNLL")
@@ -165,10 +166,8 @@ def warning_order(build, parts, base):
                 pos += 2
         if lang == 6:
             expect("early Chinese glyphs", used - set(range(327)), set(later))
-            expect("Chinese warning threshold", limit, len(native) + 352)
         else:
-            check(f"warning {lang} glyphs", max(used) + 1, limit)
-            check(f"warning {lang} threshold", limit, len(native))
+            check(f"warning {lang} glyphs", max(used) + 1, len(native))
     packed = bytearray(src)
     pixels = addr["FontResourceZh2"] - base + 10 + 2*len(chinese)
     for i, j in enumerate(later, 327):
@@ -200,7 +199,7 @@ def check_compact(build, image, parts, p3, p5, sound):
     stream_end = unpack_from("<H", reference, 22)[0] << 3
     check("P3/P4 temporary streams", p3 + stream_end - offset, p5)
     magic, length, crc, code, data, address = unpack_from("<6I", image, offset)
-    expect("eight archive", magic, 0x3635324E)
+    expect("eight archive", magic, 0x36353250)
     header_bytes, prefix_bytes = 88, 0xc000
     check("SPI prefix", prefix_bytes, length)
     end = offset + length
@@ -279,7 +278,7 @@ def main(build, hotplug, passme, mode, image=None):
         tail = a["Slot2TailEnd"] - a["Slot2TailStart"]
         if tail <= 0 or tail % 4:
             raise SystemExit("Invalid Slot-2 ARM9 tail length")
-        check("Slot-2 work before raw cleanup", 0x02280000 + max(0x100, tail), 0x02280220)
+        check("PassMe work before raw cleanup", 0x02280000 + max(0x220, tail), 0x02280220)
         expect("Slot-2 raw cleanup base", min(a["UiBootZeroStart"], a["P345DecodeWorkspace"]),
                0x02280220)
         # Phase E clears both sides of the ARM9 running code in 32-byte blocks.
@@ -313,16 +312,24 @@ def main(build, hotplug, passme, mode, image=None):
         expect("ARM7 CRT payload end", cursor, b["Arm7CopyTable"])
     header = image if image is not None else (build / "h.bin").read_bytes()
     compact = mode == "compact"
-    bios = (0x02100000, 0x0380E000) if compact else (p1, p2)
+    bios = (0x023F6000, 0x0380E000) if compact else (p1, p2)
     if mode == "1" and image is not None:
         bios = (0x023FC000, 0x0380E000)
     expect("BIOS load addresses", boot_addresses(header), bios)
     if compact:
+        # P1 calls back into the bootstrap after the original CRT has run.
+        # 防止增量构建残留旧的字库或校验入口。
+        for entry in (bios[0] + 0x24, bios[0] + 0x28):
+            expect(f"P1 bootstrap entry {entry:#x}", entry.to_bytes(4, "little") in parts[1], True)
         expect("temporary streams", (p3, p5), (0x02362000, 0x0237E000))
         # The immutable P5 dictionary is also the snapshot for the sound CRC.
         # 保留原始 P5 字典，用于续解及声音区校验。
         check("expanded P1-P4 before P5 dictionary", 0x02120000 + sum(len(parts[i]) for i in range(1, 5)), 0x02170000)
-        expect("early resource boundary", a["Messages_Japanese"], 0x023E968C)
+        expect("message boundary", a["Messages_Japanese"], 0x023E968C)
+        expect("compact graphics boundaries",
+               tuple(a[k] for k in ("BgTiles1", "BgMap0", "AsciiKeys", "MenuOverlayCells")),
+               (0x023C03F4, 0x023C6F74, 0x023CD174, 0x023E3CA8))
+        expect("reserved menu OBJ tiles", unpack_from("<I", parts[5], a["MenuCells"] - p5 + 20)[0], 67840)
         expect("sound snapshot offset", a["NitroSoundArchive"], 0x023BBE64)
         check("flat P5 before archive", 0x02170000 + len(parts[5]) - 18 * (2930 + 7226), 0x021C0000)
         # Late decoding walks exactly eight contiguous BMG files. The packing
@@ -353,11 +360,13 @@ def main(build, hotplug, passme, mode, image=None):
         check("ARM7 helper copy before UI", 0x02260000 + 0x1000, a["UiBootZeroStart"])
         check("late font workspace after ITCM code", a["ItcmRuntimeEnd"], 0x01FF9000)
         sound = a["NitroSoundArchive"]
-        check("sound within P5", p5, sound)
-        check("sound before P5 end", sound, p5 + len(parts[5]))
+        # Two nonempty, word-aligned CRC16 spans. / 两段整字校验范围均须非空。
+        expect("P5 CRC split", p5 < sound < p5 + len(parts[5]), True)
         expect("sound snapshot alignment", (sound | (p5 + len(parts[5]))) & 3, 0)
         expect("P5 word alignment", p5 & 3, 0)
-        check("P5 before BIOS mirror", p5 + len(parts[5]), 0x023F8000)
+        check("P5 before ARM9 bootstrap stack", p5 + len(parts[5]), bios[0] - 0x1000)
+        check("ARM9 bootstrap before BIOS mirror", bios[0] + (build / "stage9.bin").stat().st_size, 0x023F8000)
+        check("ARM7 match chains before tokens", 0x02200000 + 4 * 8192 + 2 * (p5 - p3), 0x02240000)
         check("ARM7 tokens before decoder", 0x02240000 + 2 * (p5 - p3), 0x02280000)
         check("P2 before ARM7 bootstrap", p2 + len(parts[2]), bios[1])
     if image is not None:

@@ -11,6 +11,10 @@ static struct SoundHandle UiSound;
     u32 SoundIdleFrames;
 #endif
 static struct SoundArchive ArchiveState;
+#ifdef EXTEND_VERSION
+/* Keep capture invalidation out of neighboring buffers. / 音频缓存失效不能影响相邻缓冲区。 */
+__attribute__((aligned(32)))
+#endif
 static u32 StereoBuffer[0x1000 / sizeof(u32)];
 
 void StopStereoEffect(void);

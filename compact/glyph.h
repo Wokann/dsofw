@@ -114,10 +114,14 @@ typedef struct {
     const u8 *limit;
     Work *work;
 } GlyphDecoder;
+_Static_assert(WARNING_NATIVE == 2930 && WARNING_END == 352 && WARNING_READY == 3282,
+               "update shared warning checkpoint and verify the eight pages");
 _Static_assert(CONTEXTS == 3 && sizeof(GlyphCell) == 72 &&
                __builtin_offsetof(GlyphCell, counters) == 0 &&
                __builtin_offsetof(GlyphCell, column) == 64 &&
                __builtin_offsetof(GlyphCell, weight) == 66 &&
+               __builtin_offsetof(GlyphCell, weight[1]) == 68 &&
+               __builtin_offsetof(Counter, next) == 0 && sizeof(Counter) == 4 &&
                __builtin_offsetof(Work, cell) == 1540 &&
                __builtin_offsetof(Work, padded[247]) == 12032 &&
                __builtin_offsetof(Work, localIndex) == 13312 &&
@@ -181,8 +185,19 @@ static u32 fontcodec(u8 *buf, u8 *stream, Work *w, int enc, unsigned glyphs,
             code = (code << 8) | *stream++;
     initTables(&w->tables);
 #ifdef COMPACT_ARM9
-    for (int i = 0; i < 1024; i++)
-        w->localIndex[i] = (i & 3) | ((i >> 2) & 28) | ((i >> 4) & 32);
+    // A set bit is more common in the fonts. Put its transition in the
+    // low byte for direct STRB. The independent LZ tables keep their order.
+    // 字库中 1 更常见，把它的下一状态放在低字节，便于直接写回。LZ 状态表不变。
+    for (int i = 0; i < 256; i++) {
+        u8 *next = w->tables.counter[i].next;
+        u8 t = next[0];
+        next[0] = next[1];
+        next[1] = t;
+    }
+    for (int i = 0; i < 1024; i++) {
+        unsigned near = (i & 3) | ((i >> 2) & 28) | ((i >> 4) & 32);
+        w->localIndex[i] = __builtin_offsetof(GlyphCell, weight[1]) - near;
+    }
     for (int i = 0; i <= 247; i++) {
         u16 value = sig[i < 128 ? i : 128];
         w->padded[247 - i] = (u32)value << 16;
@@ -214,7 +229,7 @@ static u32 fontcodec(u8 *buf, u8 *stream, Work *w, int enc, unsigned glyphs,
         // All eight warning pages can now be rendered. Also resume once
         // on the direct path, where draw is null and no page is rendered.
         // 此时八语提示都已具备字形。直接启动虽无绘制回调，也必须续解一次。
-        if (g + count == WARNING_NATIVE + WARNING_END)
+        if (g + count == WARNING_READY)
             resumeImages(draw);
 #endif
         if (g == end) {
@@ -339,13 +354,15 @@ static u32 fontcodec(u8 *buf, u8 *stream, Work *w, int enc, unsigned glyphs,
                 u32 mid = (row & 7) | (u & 248) | ((v & 240) << 4) | ((t & 96) << 7);
                 // Reindex the same six neighbours. / 邻域仍取相同的六个像素。
                 u32 near = (mid & 3) | ((mid >> 2) & 28) | ((mid >> 4) & 32);
-                u32 pair = (u & 1023) + (row << 10);
+                // Mix the prefix while the previous row is shifted into position.
+                // 先把行前缀相乘，再加入上一行的 11 位邻域，省去拼接与旋转。
+                u32 pair = row * 67127507u + (u << 21);
                 // Put common all-one borders at the start of the middle table.
                 // 将常见的全 1 边界放在高速工作区前部。
                 u8 *slot[CONTEXTS] = {
                     &w->cell[j].counters[near],
                     &w->middle[mid ^ 16383][y],
-                    &w->horizontal[(pair * 2654435769u) >> 14]
+                    &w->horizontal[pair >> 14]
                 };
                 const short *m = w->cell[j].weight;
                 int sum = 0;

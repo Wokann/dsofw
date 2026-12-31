@@ -3,6 +3,9 @@
 #include "spi.h"
 #include "arm7_irq.h"
 #include "arm7_keys.h"
+#ifdef EXTEND_HOTPLUG
+#include "boot_transfer.h"
+#endif
 
 enum { PMIC_CONTROL, PMIC_BATTERY, PMIC_AMPLIFIER, PMIC_GAIN };
 enum { SPI_READ = 0x80, SPI_1MHZ = 2 };
@@ -56,7 +59,11 @@ void EnterArm7Sleep(void)
     u8 control = ReadPmicRegister(PMIC_CONTROL);
     /* Only the RTC wake path saves RCNT. V1 always writes r5 on wake.
      * 只有 RTC 唤醒路径保存 RCNT，唤醒后 V1 总会把 r5 写回。 */
+#ifdef EXTEND_HOTPLUG
+    u16 rcnt = RCNT;
+#else
     u16 rcnt;
+#endif
 
     SetLedPattern(2);
     SetPmicLed(2);
@@ -71,7 +78,9 @@ void EnterArm7Sleep(void)
     if (WakeSources & 4)
         Arm7EnableIrqMask(1 << 22);
     if (WakeSources & 2) {
+#ifndef EXTEND_HOTPLUG
         rcnt = RCNT;
+#endif
         Arm7SetRcntMode(RCNT_GPIO);
     #if (FW_REGION == INTL && FW_INTL_VERSION == 5) || defined(USG)
         Arm7UpdateRcnt(0x40, 0);
@@ -81,14 +90,37 @@ void EnterArm7Sleep(void)
         Arm7UpdateRcnt(0x100, 0x100);
         Arm7EnableIrqMask(1 << 7);
     }
+#ifndef EXTEND_HOTPLUG
     if (WakeSources & 8)
         Arm7EnableIrqMask(1 << 20);
+#endif
     if (WakeSources & 16)
         Arm7EnableIrqMask(1 << 13);
 
-    Arm7RestoreIrq(mask);
+#ifdef EXTEND_HOTPLUG
+    if (WakeSources & 8) {
+        /* Sample IF before IRQ dispatch acknowledges it. Keep the LCD off
+         * for a card-only wake and leave lid/RTC requests pending.
+         * 先锁存卡槽事件。仅卡槽唤醒时保持熄屏，不吞掉开盖或闹钟。 */
+        REG_IF = 1 << 20;
+        REG_IE |= 1 << 20;
+    } else
+#endif
+        Arm7RestoreIrq(mask);
     SetMasterIrq(1);
     SwiStop();
+#ifdef EXTEND_HOTPLUG
+    if (WakeSources & 8) {
+        REG_IE &= ~(1 << 20);
+        if (REG_IF & (1 << 20)) {
+            REG_IF = 1 << 20;
+            Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
+            if ((KEY_XY & 0x80) && !(REG_IE & REG_IF))
+                SwiStop();
+        }
+        Arm7RestoreIrq(mask);
+    }
+#endif
     WritePmicRegister(PMIC_CONTROL, control);
     RCNT = rcnt;
     SetPmicControlBits(SOUND);

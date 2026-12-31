@@ -26,7 +26,7 @@ int BannerAvailable;
 struct LaunchWork LaunchWork;
 struct CardBanner CachedBanner;
 
-#if FW_REGION == KOR
+#if FW_REGION == KOR && !(defined(EXTEND_PASSME) && defined(EXTEND_HOTPLUG) && !defined(FW_RESIDENT_ABI))
 
     static struct BannerRange {
         void *data;
@@ -46,10 +46,9 @@ void DmaCopy16(u32 channel, const void *src, void *dst, u32 size);
 void CleanAndInvalidateDataCacheRange(const void *addr, u32 size);
 void CleanAndInvalidateEntireDataCacheByIndex(void);
 #ifdef EXTEND_HOTPLUG
-int ReadCardData(u32 offset, void *dst, int size);
-#else
-void ReadCardData(u32 offset, void *dst, int size);
+int ReadMenuCardData(u32 offset, void *dst, int size);
 #endif
+void ReadCardData(u32 offset, void *dst, int size);
 int WriteRtcAdjustment(const u8 *value);
 int SendPxiWord(u32 tag, u32 data, int error);
 u32 Arm9DisableIrqReturnPriorMask(void);
@@ -162,20 +161,24 @@ int CopyCardBanner(struct CardBanner *dst)
 #ifdef EXTEND_HOTPLUG
 static int ReadCardMetadata(u32 offset, void *dst, u32 size)
 {
-    int ok;
+    int ok = 1;
+    int menu = BOOT_FLAGS & BOOT_CARD_INSERTED;
     int id = AllocateLockId();
     if (id <= 0)
         return 0;
-    if (BOOT_FLAGS & BOOT_CARD_INSERTED) {
+    if (menu) {
         if (TryLockShared(id, CARD_LOCK, 0)) {
             FreeLockId(id);
             return 0;
         }
     } else {
-        LockShared(id, CARD_LOCK, 0);
+        LockCard(id);
     }
     CleanAndInvalidateDataCacheRange(dst, size);
-    ok = ReadCardData(offset, dst, size);
+    if (menu)
+        ok = ReadMenuCardData(offset, dst, size);
+    else
+        ReadCardData(offset, dst, size);
     ReleaseCard(id);
     FreeLockId(id);
     return ok;
@@ -210,7 +213,11 @@ void CacheCardBanner(void)
     }
     /* A zero ID skips the read but still tests the cache. / 锁 ID 为零时仍校验缓存。 */
 #endif
-#if FW_REGION == INTL || FW_REGION == IQUE
+#if defined(EXTEND_PASSME) && defined(EXTEND_HOTPLUG) && !defined(FW_RESIDENT_ABI)
+    BannerAvailable = ValidateMenuBanner(banner);
+    if (!BannerAvailable)
+        MIi_CpuClear16(0, banner, sizeof(*banner));
+#elif FW_REGION == INTL || FW_REGION == IQUE
     #if FW_REGION == INTL
     if (banner->crc != Arm9SwiGetCrc16(0xffff, &banner->content, sizeof(banner->content))) {
     #elif FW_REGION == IQUE
@@ -415,7 +422,7 @@ void FinishBootFonts(void (*draw)(unsigned))
     // Index only the verified banks. The running sound archive stays intact.
     // 仅发布校验过的消息表，保留运行中的音效数据。
     DecompressAndCheckP5();
-    MIi_CpuCopy32(COMPACT_FLAT + COMPACT_EARLY, (void *)COMPACT_TAIL,
+    MIi_CpuCopy32(COMPACT_FLAT + COMPACT_MESSAGES, (void *)COMPACT_TAIL,
                   P345DecodeWorkspaceEnd - (u8 *)COMPACT_TAIL);
     InitMessageBanks();
     Arm9OrSharedEventFlags(BOOT_DEVICES_READY);
@@ -425,8 +432,12 @@ void FinishBootFonts(void (*draw)(unsigned))
 void DecompressAndCheckP5(void)
 {
 #ifdef COMPACT_256
-    u32 crc = Arm9SwiGetCrc16(0xffff, &ButtonLayouts, (u8 *)&NitroSoundArchive - (u8 *)&ButtonLayouts);
-    crc = Arm9SwiGetCrc16(crc, COMPACT_SNAPSHOT, P345DecodeWorkspaceEnd - (u8 *)&NitroSoundArchive);
+    // Same seed and byte ranges, including the original SDAT snapshot.
+    // 保持原来的初值和两段校验范围，音效仍取未修改的副本。
+    typedef u32 (*CrcBlock)(u32, const void *, u32);
+    CrcBlock update = (CrcBlock)COMPACT_CRC_ENTRY;
+    u32 crc = update(0xffff, &ButtonLayouts, (u8 *)&NitroSoundArchive - (u8 *)&ButtonLayouts);
+    crc = update(crc, COMPACT_SNAPSHOT, P345DecodeWorkspaceEnd - (u8 *)&NitroSoundArchive);
 #else
     u32 size = DecompressP345(&ButtonLayouts, STAGING);
     u32 crc = Arm9SwiGetCrc16(0xffff, &ButtonLayouts, size);

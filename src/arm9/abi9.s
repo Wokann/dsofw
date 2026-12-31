@@ -87,7 +87,7 @@ TargetSetBeforeSleepCallback: .word ExtendSetBeforeSleepCallback
 #endif
 #endif
 
-#if defined(EXTEND_HOTPLUG) || defined(EXTEND_BACKLIGHT5)
+#if defined(EXTEND_HOTPLUG) || defined(EXTEND_BACKLIGHT5) || defined(EXTEND_PASSME)
 .section .abi_menu_draw,text
 .thumb
 .align 2

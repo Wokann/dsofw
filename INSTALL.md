@@ -30,11 +30,19 @@ They share the Korean ARM7 linker script and have independent feature settings.
 | Switch | Feature |
 | --- | --- |
 | `EXTEND_HOTPLUG` | Slot-1 and Slot-2 hotplug in the menu |
-| `EXTEND_PASSME` | Start DS programs from Slot-2 using the revision's languages |
+| `EXTEND_PASSME` | Start DS programs from Slot-2 or an MK2, MK3 or DSLink in Slot-1 |
 | `EXTEND_BACKLIGHT5` | Five backlight levels on supported hardware |
 | `EXTEND_RSAPATCH` | Bypass download digest and staged firmware verification |
-| `EXTEND_TVOUT` | USG only. Hold L + X for two seconds in the main menu to toggle TV output |
+| `EXTEND_TVOUT` | USG only. Hold L + Select for two seconds in the main menu to toggle TV output |
 | `EXTEND_FAILSAFE` | Dual-slot recovery when holding Start and Select at startup |
+
+With hotplug enabled, the menu keeps valid banners even when their titles are blank. Without a valid banner, it displays the short header title, including a blank title for ordinary cards. **Auto Start** is reserved for flagged cards the old menu could not load that now load successfully from the cached prefix and have neither a banner nor a short title. With PassMe also enabled, repeated blank header replies trigger an accessory check. Two consecutive MK2, MK3 or DSLink signature matches show **Legacy Slot-1**. Tap the tile or select it and press **A** to launch. Only then does the firmware read and verify the legacy program. A failed header read alone never identifies an auto-start card.
+
+With PassMe enabled, you can switch Slot-2 modes from anywhere in the main menu. Press **R** for a dual-mode card or hold **R** for about two seconds for a regular GBA game. Raw DS images and accessories have no mode switch.
+
+In DS mode, Slot-2 checks for a directly mapped DS image just as it does for a DS-only card. A valid banner supplies the original icon and title. A missing or damaged banner falls back to the DS mode label. Each slot has its own banner and icon storage. Dual-mode cards that expose only a boot stub still use their own loader.
+
+Hold **L + Select** in the main menu for 120 frames (about two seconds) to toggle TV output when enabled.
 
 `v6`, `v7`, `ique_v2`, `kor_v1` and both sizes of `eight` include TV-out support by default. Every boot starts with two LCDs. Release either key before holding again to restore dual screens. The shortcut is inactive in games. TV output requires compatible hardware and may turn the built-in upper screen yellow. Backlight and user settings remain unchanged.
 

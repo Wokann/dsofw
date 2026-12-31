@@ -45,9 +45,9 @@ void Arm7OrSharedEventFlags(u32 flags)
 void ReceiveBootRequest(u32 tag, u32 data, int error)
 {
 #ifdef EXTEND_HOTPLUG
-    if (!error && data >= MENU_IO_MIN && data <= MENU_IO_LIMIT - sizeof(struct MenuCardRead)
-        && !(data & 31)) {
-        ServeMenuCardRead((volatile struct MenuCardRead *)data);
+    u32 address = data & ~31UL;
+    if (!error && address >= MENU_IO_MIN && address <= MENU_IO_LIMIT - sizeof(struct MenuCardRead)) {
+        ServeMenuCardRead((volatile struct MenuCardRead *)address, data & 31);
         return;
     }
 #endif
@@ -146,6 +146,12 @@ void ClearMainRamOutsideArm9Image(void)
     u32 start = CARD_HEADER->arm9.start;
     u32 end;
 
+#ifdef COMPACT_256
+    /* StartCard skips the prefix already loaded by the BIOS. Restore it before
+     * clearing the decoder workspace. / 冷启动不会重读首段，清理工作区前先还原。 */
+    if (COMPACT_CARD_RANGE(start) && CARD_HEADER->arm9Offset < 0x8000)
+        Arm7SwiCpuFastSet(COMPACT_CARD_SAVE, (void *)start, COMPACT_CARD_BYTES / 4);
+#endif
     if (start > low)
         ClearRange(low, start - low);
     end = CARD_HEADER->arm9.start + CARD_HEADER->arm9.length;

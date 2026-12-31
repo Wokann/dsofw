@@ -3,6 +3,9 @@
 #include "timer.h"
 #include "backlight.h"
 #include "boot_launch.h"
+#ifdef EXTEND_HOTPLUG
+    #include "menu_cards.h"
+#endif
 #include "lid.h"
 #include "boot_menu.h"
 #include "dtcm.h"
@@ -146,7 +149,7 @@ void FirmwareMainLoop(void)
         RefreshFirmwareUiRenderBuffers();
 #ifdef EXTEND_HOTPLUG
         /* Commit the icon alongside the title for the OAM list just presented. */
-        if (menuActive)
+        if (menuActive && MenuCardsActive)
             UploadPendingMenuIcon();
 #endif
         UploadTextTiles(ResetMainTextContext());
@@ -160,6 +163,10 @@ void FirmwareMainLoop(void)
         if (menuActive) {
             target = UpdateBootMenu();
             if (target != STAY_IN_MENU) {
+#ifdef EXTEND_HOTPLUG
+                if (target == OPEN_SETTINGS || target == OPEN_PICTOCHAT || target == OPEN_DOWNLOAD_PLAY)
+                    BeginBackgroundCards();
+#endif
                 switch (target) {
                 case OPEN_SETTINGS: RequestSettings(); break;
                 case OPEN_PICTOCHAT: RequestPictoChat(); break;
@@ -185,7 +192,7 @@ void FirmwareMainLoop(void)
             DisableMainDisplay();
             SUB_DISPLAY &= ~0x10000;
 #ifdef EXTEND_PASSME
-            if (MenuSlot2NdsMode()) {
+            if (!GetFrameState()->bootSlot2 && MenuSlot2NdsMode()) {
                 LaunchSlot2Nds();
                 for (;;) {}
             }

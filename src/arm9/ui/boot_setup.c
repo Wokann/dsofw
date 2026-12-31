@@ -46,6 +46,7 @@ unsigned SetVBlankIrq(int enabled);
 #ifdef COMPACT_256
 #include "ui_sound.h"
 #include "compact_warning.h"
+#include "compact_layout.h"
 #include "font_resources.h"
 void FinishBootFonts(void (*draw)(unsigned));
 void InitSystemFonts(void);
@@ -85,7 +86,6 @@ static void InitWarning(void)
 }
 
 void PrepareSpriteLists(void);
-void FadeInWarning(void);
 
 static void IntroVBlank(void)
 {
@@ -100,8 +100,9 @@ static void DrawIntroFrame(unsigned ready)
     // Draw once while the warning glyphs are ready. Restore the stream order
     // immediately because later column references still use the packed order.
     // 仅绘制提示时临时还原字序，后续列引用仍使用压缩时的字序。
-    static const u16 warningAt[8] = {578, 90, 138, 157, 90, 130, WARNING_NATIVE + WARNING_END, 2825};
-    if (ready == warningAt[BootMenu.language] && !GetFrameState()->allowShortcut) {
+    // The decoder resumes P3/P4 here for every language, just after drawing.
+    // 八语共用首个全部提示字形就绪的时点，画完后立即续解 P3/P4。
+    if (ready == WARNING_READY && !GetFrameState()->allowShortcut) {
         if (BootMenu.language == CHINESE)
             RestoreWarningOrder();
         InitWarning();
@@ -111,11 +112,10 @@ static void DrawIntroFrame(unsigned ready)
     if (BootMenu.introDue) {
         BootMenu.introDue = 0;
         ResetSpriteLists();
-        if (BootMenu.updateShades)
+        if (BootMenu.updateShades) {
             DrawLayoutMode(GetSubSpriteList(), &MenuOverlayCells, BootMenu.layout, 1);
-        if (BootMenu.updateShades && BootMenu.state == FADE_IN_WARNING)
-            FadeInWarning();
-        else
+            UpdateDecodingIntro();
+        } else
             UpdateBootAnimation(&BootMenu.animation);
         DrawBootAnimation(&BootMenu.animation, BootMenu.slot1);
         PrepareSpriteLists();
@@ -126,9 +126,7 @@ static void DrawIntroFrame(unsigned ready)
 
 void InitBootMenu(void)
 {
-#ifndef EXTEND_HOTPLUG
     u16 title[129];
-#endif
     struct Date date;
     volatile u32 clearOam, clearMenu;
 #if !defined(COMPACT_256) && (FW_REGION == IQUE || FW_REGION == KOR || defined(NTR))
@@ -215,7 +213,13 @@ void InitBootMenu(void)
     MIi_CpuCopy32(BgMap5, SUB_MAPS + 0x3800, (u32)BgMap5_End - (u32)BgMap5);
     MIi_CpuCopy32(BgMap1, SUB_MAPS + 0x4800, (u32)BgMap1_End - (u32)BgMap1);
     InitSpriteList(GetSubSpriteList());
+#ifdef COMPACT_256
+    // Reserve the normal menu tiles so the overlay never changes VRAM address.
+    // 预留菜单图块，保证健康提示的覆盖层在续解前后使用同一显存地址。
+    GetSubSpriteList()->size = COMPACT_MENU_TILES;
+#else
     LoadSpriteResource(GetSubSpriteList(), &MenuCells);
+#endif
     LoadSpriteResource(GetSubSpriteList(), &MenuOverlayCells);
     LoadSpriteResource(GetMainSpriteList(), GetBootLogoCells());
 
@@ -228,13 +232,20 @@ void InitBootMenu(void)
     Arm9SetIrqHandlers(1, IntroVBlank);
     EnableMainDisplay();
     FinishBootFonts(DrawIntroFrame);
+    InitSpriteList(GetSubSpriteList());
+    LoadSpriteResource(GetSubSpriteList(), &MenuCells);
+    LoadSpriteResource(GetSubSpriteList(), &MenuOverlayCells);
     Arm9SetIrqHandlers(1, BootMenuVBlank);
 #endif
 
     InitDialogChoices(37, 41, 6);
     ResetDialogPanel();
     context = ResetSubTextContext();
+#ifdef COMPACT_256
+    InitTextContext(context, GetSubSpriteList()->size);
+#else
     InitTextContext(context, GetCellTileSize(&MenuCells) + GetCellTileSize(&MenuOverlayCells));
+#endif
     InitDialogChoiceText(context);
     InitDialogText(context);
     for (i = 0; i < 5; i++) {
@@ -246,15 +257,11 @@ void InitBootMenu(void)
     BootMenu.slot1 = (BOOT_FLAGS & 2) ? 1 : 0;
 #endif
     if (BootMenu.slot1) {
-    #ifdef EXTEND_HOTPLUG
-        ShowMenuCardBanner();
-    #else
         ZeroBytes(title, sizeof(title));
         CopyCardBanner(&BootMenu.banner);
         LoadSubObjTiles(BootMenu.banner.content.tiles, 0x1fe00, 512);
         CopyMenuCardTitle(title);
         DrawMessageText(&BootMenu.tiles[SLOT1].label, title);
-    #endif
     #ifndef COMPACT_256
         LoadCardLogo();
     #endif

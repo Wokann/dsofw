@@ -23,8 +23,9 @@ int ReleaseSharedLock(u16 id, struct BusLock *lock, BusCallback release);
 u32 Arm9SetIrqMask(u32 mask);
 u32 ClearIrqFlags(u32 bits);
 void Arm9SetIrqHandlers(u32 bits, void (*handler)(void));
-#ifndef EXTEND_HOTPLUG
 void WaitForCardId(void);
+#ifdef EXTEND_HOTPLUG
+#include "menu_cards.h"
 #endif
 unsigned SetVBlankIrq(int enabled);
 void WaitForIrq(int clear, u32 mask);
@@ -146,11 +147,9 @@ void PrepareHandoff(void)
     CleanDataCacheRange(HandoffStart, 0x200);
     for (i = 0; i <= 3; i++)
         StopDma(i);
-#ifndef EXTEND_HOTPLUG
     WaitForCardId();
-#else
-    /* Normal game launch must never pulse Slot-1 reset on a later switch. */
-    if (BOOT_FLAGS & BOOT_SLOT1)
+#ifdef EXTEND_HOTPLUG
+    if (MenuCardsActive && (BOOT_FLAGS & BOOT_SLOT1))
         SLOT1_ROMCTRL = 0x20000000;
 #endif
     ClearLaunchHardware();

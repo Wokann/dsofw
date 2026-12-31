@@ -31,7 +31,7 @@ $(BUILD)/reference.bin: $(COMPONENTS) $(BUILD)/stage9.bin $(BUILD)/stage7.bin la
 		-p3 -comp $(BUILD)/p3.bin -p4 -comp $(BUILD)/p4.bin -p5 -comp $(BUILD)/p5.bin
 
 $(BUILD)/payload.bin: $(COMPONENTS) $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(COMPACT_TOOL) compact.mk | $(SYMBOLS)
-	"$(COMPACT_TOOL)" pack $(BUILD) $(SYMBOLS) $@ $(if $(filter 1,$(EXTEND_TVOUT)),--dense)
+	"$(COMPACT_TOOL)" pack $(BUILD) $(SYMBOLS) $@ $(if $(or $(filter 1,$(EXTEND_TVOUT)),$(filter 11,$(EXTEND_HOTPLUG)$(EXTEND_PASSME))),--dense)
 
 $(OUTPUT): $(BUILD)/reference.bin $(BUILD)/payload.bin $(COMPACT_TOOL)
 	"$(COMPACT_TOOL)" assemble $(BUILD) $@

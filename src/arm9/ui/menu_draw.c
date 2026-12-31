@@ -42,6 +42,11 @@ void DrawBootMenu(void)
         struct MenuTile *tile = &BootMenu.tiles[i];
         int mode = 1;
         int palette;
+    #ifdef EXTEND_PASSME
+        int second = i == SLOT2 && Slot2Banner.version;
+    #else
+        enum { second = 0 };
+    #endif
         y = tile->config.y + BootMenu.offset;
         if (y > 128)
             y = 128;
@@ -61,21 +66,28 @@ void DrawBootMenu(void)
             palette = ButtonPalettes[0];
             break;
         }
-        if (i == SLOT1) {
+        if (i == SLOT1 || second) {
         #ifdef EXTEND_HOTPLUG
-            if (BootMenu.banner.version) {
+            if (second || BootMenu.banner.version) {
         #else
-            if (BootMenu.slot1) {
+            if (second || BootMenu.slot1) {
         #endif
                 union Sprite sprite;
                 sprite.words[0] = (((tile->config.x + 40) & 0x1ff) << 16)
                                 | (((y + 79) & 0xff) | (mode << 10) | OBJ_32x32);
-                sprite.halves[2] = 0xe7fc;
+                sprite.halves[2] = second ? 0xd7f8 : 0xe7fc;
                 AppendSprite(list, &sprite, 0);
             } else {
+            #ifdef EXTEND_HOTPLUG
+                if (!BootMenu.slot1)
+                    palette = 4;
+                DrawCellEx(list, &MenuCells, &CellLayouts.boot, 4,
+                           tile->config.x, y, palette, mode, 1);
+            #else
                 palette = 4;
                 DrawCellEx(list, &MenuCells, &CellLayouts.boot, 4,
                            tile->config.x, y, 4, mode, 1);
+            #endif
             }
         } else if (i == SLOT2) {
             int icon;

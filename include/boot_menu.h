@@ -81,9 +81,15 @@ struct BootMenu {
 #ifdef EXTEND_TVOUT
     u32 tvOutHold : 7;
 #endif
+#if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
+    u32 legacy : 1;
+#endif
 };
 
 extern struct BootMenu BootMenu;
+#ifdef COMPACT_256
+void UpdateDecodingIntro(void);
+#endif
 extern const struct FocusPoint FocusPositions[7][4];
 extern const int FocusCells[4];
 extern const short JapaneseFallback[BANNER_LANGUAGES], EnglishFallback[BANNER_LANGUAGES];
@@ -104,12 +110,15 @@ void CopyMenuCardTitle(u16 *dst);
 #ifdef EXTEND_HOTPLUG
 void ShowMenuCardBanner(void);
 void UploadPendingMenuIcon(void);
-int MenuSlot1Confirmed(void);
 #endif
 #if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
 void UpdateMenuCards(void);
 #endif
 #ifdef EXTEND_PASSME
+extern struct CardBanner Slot2Banner;
+#ifndef FW_RESIDENT_ABI
+void CopyBannerTitle(u16 *dst, const struct CardBanner *banner);
+#endif
 int UpdateSlot2Mode(int pressed, int held);
 int MenuSlot2NdsMode(void);
 int LoadMenuSlot2Nds(void);

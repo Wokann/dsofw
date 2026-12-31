@@ -10,13 +10,22 @@ int MatchesSlot2Module(unsigned char mask);
 int IsSlot2ModulePresent(unsigned char mask);
 int IsVibrationModulePresent(void);
 
+#ifdef EXTEND_HOTPLUG
+void TryVibrationLock(int *id);
+#endif
+
 static int AcquireVibrationLock(void)
 {
     int id = AllocateLockId();
     if (id == -3)
         return -1;
+#ifdef EXTEND_HOTPLUG
+    TryVibrationLock(&id);
+    return id;
+#else
     LockCartridge(id);
     return id;
+#endif
 }
 
 static int ReleaseVibrationLock(u16 id)

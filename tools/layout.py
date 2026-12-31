@@ -15,7 +15,7 @@ def menu_objects(text):
         anchor = "analog_clock" if section == "data" else "boot_menu"
         text = after(text, f"{anchor}.o(.{section})",
                      [f"{unit}.o(.{section})" for unit in extra9
-                      if unit != "slot2_nds" or section != "data"])
+                      if unit not in ("slot2_nds", "legacy_slot1") or section != "data"])
     return text
 
 
@@ -46,7 +46,7 @@ def resident(script, cpu):
         moved = ["main", "boot_menu"]
         if hotplug:
             moved += ["boot_setup", "lid"]
-        if hotplug or backlight:
+        if hotplug or backlight or passme:
             moved += ["menu_draw"]
         if hotplug or passme:
             moved += ["slot2"]
@@ -68,7 +68,7 @@ def resident(script, cpu):
         moved = (["boot_reset"] if passme else []) + ["boot_control"]
         if hotplug:
             moved += ["boot_transfer", "card_transfer"]
-        extra = []
+        extra = ["legacy_card"] if passme else []
         base = "0x03809000"
         marker = "    .copy7 :"
         copy = "Arm7ResetSize"
@@ -131,7 +131,7 @@ if hotplug or passme:
         extra9.append("menu_slot1")
     extra9.append("menu_slot2")
     if passme:
-        extra9.append("slot2_nds")
+        extra9.extend(("slot2_nds", "legacy_slot1"))
 if revision == "eight":
     if cpu == 9:
         script = menu_objects(script)
@@ -145,4 +145,7 @@ elif hotplug:
     for section in ("text", "rodata", "bss"):
         anchor = "arm7_boot" if section == "rodata" else "boot_control"
         script = after(script, f"{anchor}.o(.{section})", [f"card_transfer.o(.{section})"])
+if cpu == 7 and passme and (revision == "eight" or region == "INTL"):
+    for section in ("text", "bss"):
+        script = after(script, f"boot_control.o(.{section})", [f"legacy_card.o(.{section})"])
 output.write_text(script, encoding="utf-8")

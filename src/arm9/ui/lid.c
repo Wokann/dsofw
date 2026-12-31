@@ -3,6 +3,10 @@
 #include "lid.h"
 #include "alarm_ui.h"
 #include "system_frame.h"
+#ifdef EXTEND_HOTPLUG
+#include "menu_cards.h"
+#include "boot_transfer.h"
+#endif
 
 enum {
     ALARM_ACTIVE = 1,
@@ -31,7 +35,6 @@ void DisableMainDisplay(void);
 void EnableMainDisplay(void);
 void EnterSleep(u32 triggers, u32 keyMode, u32 keys);
 void WaitForIrq(int clear, u32 mask);
-#ifndef EXTEND_HOTPLUG
 void WaitForCardId(void);
 int PollCardChange(void);
 int WasSlot2Removed(void);
@@ -44,7 +47,6 @@ static inline int HadSlot2AtBoot(void)
         return 1;
     return 0;
 }
-#endif
 
 void InitLidAndSleepState(void)
 {
@@ -85,9 +87,7 @@ void UpdateLidAndSleepState(void)
         SuspendSoundPlayback();
         if (BeforeSleepCallbackSlot)
             BeforeSleepCallbackSlot();
-    #ifndef EXTEND_HOTPLUG
         WaitForCardId();
-    #endif
 
     #if FW_REGION == INTL && FW_INTL_VERSION < 3
         StopVibration();
@@ -123,18 +123,27 @@ void UpdateLidAndSleepState(void)
 
     /* Execution resumes here after waking. / 唤醒后继续处理事件和回调。 */
     if ((LidAndSleepState & SLEEPING) == SLEEPING) {
-    #ifndef EXTEND_HOTPLUG
-        PollCardChange();
-        WaitForCardId();
-        if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed()))
-            RequestPowerOff();
+    #ifdef EXTEND_HOTPLUG
+        if (MenuCardsActive) {
+            RecheckMenuSlot1();
+            RecheckMenuSlot2();
+        } else
     #endif
+        {
+            PollCardChange();
+            WaitForCardId();
+            if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed()))
+                RequestPowerOff();
+        }
         if (AfterSleepCallbackSlot)
             AfterSleepCallbackSlot();
         ResumeSoundPlayback();
         LidAndSleepState &= ~SLEEPING;
-#ifndef EXTEND_HOTPLUG
-    } else if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed())) {
+    } else if (
+#ifdef EXTEND_HOTPLUG
+        !MenuCardsActive &&
+#endif
+        (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed()))) {
         SuspendSoundPlayback();
     #if (FW_REGION == INTL && FW_INTL_VERSION >= 2) || FW_REGION == IQUE || FW_REGION == KOR
         /* Card removal also runs the sleep preparation hook. / 移除卡带时也先执行休眠前回调。 */
@@ -142,11 +151,23 @@ void UpdateLidAndSleepState(void)
             BeforeSleepCallbackSlot();
     #endif
         HaltUntilReset();
-#endif
     } else if ((LidAndSleepState & LID_OPENED) == LID_OPENED) {
+#ifdef EXTEND_HOTPLUG
+        if (MenuCardsActive) {
+            RecheckMenuSlot1();
+            RecheckMenuSlot2();
+        }
+#endif
         if (LidOpenedCallbackSlot)
             LidOpenedCallbackSlot();
     }
+#ifdef EXTEND_HOTPLUG
+    if (MenuCardsActive && (BOOT_FLAGS & BOOT_UI_REQUEST) && (BOOT_FLAGS & BOOT_ARM7_READY) &&
+        BOOT_SHARED->arm7State == WAIT_REQUEST) {
+        PollBackgroundSlot1();
+        PollBackgroundSlot2();
+    }
+#endif
 }
 
 void SignalWakeAlarm(void)

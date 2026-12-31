@@ -21,6 +21,7 @@
 
 enum { KEY_A = 1 };
 #ifdef EXTEND_PASSME
+#include "legacy_slot1.h"
 enum { KEY_R = 0x100 };
 #endif
 
@@ -33,7 +34,9 @@ void UpdatePanelFade(void);
 void StartPanelFade(void);
 void SetAlphaBlend(volatile u32 *control, unsigned first, unsigned second, unsigned eva, unsigned evb);
 void SetMasterBrightness(volatile u16 *reg, int brightness);
-#if !defined(EXTEND_HOTPLUG) && !defined(EXTEND_PASSME)
+#ifdef EXTEND_HOTPLUG
+    #include "menu_cards.h"
+#elif !defined(EXTEND_PASSME)
     int WasSlot2Removed(void);
 #endif
 
@@ -48,12 +51,9 @@ static void FadeInButtons(void);
 static void FadeInBackground(void);
 static int FadeOutIntro(void);
 static void WaitForIntroInput(void);
-#ifndef COMPACT_256
 static void FadeInWarning(void);
 
-static
-#endif
-void FadeInWarning(void)
+static void FadeInWarning(void)
 {
     BootMenu.fade++;
     UpdateBootAnimation(&BootMenu.animation);
@@ -66,12 +66,38 @@ void FadeInWarning(void)
     }
 }
 
+enum { INTRO_PROMPT_FRAME = 90 };
+
+#ifdef COMPACT_256
+// Keep the animation running but leave the prompt and input to the menu loop.
+// 解码时推进动画，最多累计到提示前一帧。仅在菜单就绪后显示提示、读取当前输入。
+void UpdateDecodingIntro(void)
+{
+    if (BootMenu.state == FADE_IN_WARNING) {
+        FadeInWarning();
+        return;
+    }
+    if (BootMenu.fade < INTRO_PROMPT_FRAME - 1)
+        BootMenu.fade++;
+    UpdateBootAnimation(&BootMenu.animation);
+}
+#endif
+
 static void WaitForIntroInput(void)
 {
     BootMenu.fade++;
     UpdateBootAnimation(&BootMenu.animation);
     if (BootMenu.blink) {
-        int frame = BootMenu.fade - 90;
+#ifdef COMPACT_256
+        // Same 60-frame triangle wave for both palette entries.
+        // 两个调色板项共用同一条 60 帧三角波。
+        unsigned t = (unsigned)BootMenu.fade % 60;
+        if (t > 30)
+            t = 60 - t;
+        BootMenu.shade1 = t == 30 ? 31 : t;
+        BootMenu.shade2 = 20 + 11 * t / 30;
+#else
+        int frame = BootMenu.fade - INTRO_PROMPT_FRAME;
         int t = frame % 30;
         if ((frame / 30) & 1) {
             BootMenu.shade1 = 31 * t / 30;
@@ -80,12 +106,13 @@ static void WaitForIntroInput(void)
             BootMenu.shade1 = (30 - t) * 31 / 30;
             BootMenu.shade2 = (t * 20 + (30 - t) * 31) / 30;
         }
+#endif
     }
     /* Start blinking at frame 90. All exit paths wait until the next frame.
      * 第 90 帧开始闪烁，从下一帧起才处理输入、超时和快捷启动。 */
-    if (BootMenu.fade == 90)
+    if (BootMenu.fade == INTRO_PROMPT_FRAME)
         BootMenu.blink = 1;
-    if (BootMenu.fade > 90 && (KeysHeld(0xfff) || TouchPressed() || BootMenu.fade > 3600
+    if (BootMenu.fade > INTRO_PROMPT_FRAME && (KeysHeld(0xfff) || TouchPressed() || BootMenu.fade > 3600
         || GetFrameState()->allowShortcut || GetFrameState()->forceSlot1)) {
         if (BootMenu.fade <= 3600 && !GetFrameState()->allowShortcut && !GetFrameState()->forceSlot1)
             PlayUiSound(SFX_BOOT_FADE);
@@ -108,12 +135,6 @@ static int FadeOutIntro(void)
             BootMenu.showLogo = 0;
         }
     } else if (state->autoSlot1 || state->forceSlot1) {
-#ifdef EXTEND_HOTPLUG
-        if (!MenuSlot1Confirmed()) {
-            BootMenu.fade = 15;
-            return STAY_IN_MENU;
-        }
-#endif
 #if FW_REGION == INTL && FW_INTL_VERSION < 3
         result = START_SLOT1;
     } else if (state->allowShortcut) {
@@ -130,6 +151,11 @@ static int FadeOutIntro(void)
 #endif
         SUB_DISPLAY = (SUB_DISPLAY & ~0x1f00) | 0x1200;
         SetAlphaBlend(SUB_BLEND, 2, 32, 0, 16);
+#ifdef EXTEND_HOTPLUG
+        BeginMenuCards();
+        if (BootMenu.slot1 && !BootMenu.banner.version)
+            ShowMenuCardBanner();
+#endif
         SetupMenuPanels();
         BootMenu.reloadPalette = 1;
         BootMenu.showPanels = 1;
@@ -160,6 +186,9 @@ static void FadeInButtons(void)
     } else {
         *(volatile u16 *)SUB_BLEND = 0;
         BootMenu.fade = 0;
+#ifdef COMPACT_256
+        ResetCardButtons(&BootMenu.buttons);
+#endif
         BootMenu.state = BROWSE_MENU;
     }
 }
@@ -228,9 +257,26 @@ static void HandleMenuInput(struct CardButtons *buttons)
         BeginSelection();
         BootMenu.action = DOWNLOAD_PLAY;
     } else if ((BootMenu.slot1 && CardButtonReleased(buttons, 1)) || (KeysPressed(KEY_A) && selected == SLOT1)) {
+#if defined(EXTEND_HOTPLUG) && defined(EXTEND_PASSME)
+        if (BootMenu.legacy) {
+            if (BootLegacySlot1())
+                LaunchSlot2Nds();
+            else
+                PlayUiSound(SFX_INVALID);
+            return;
+        }
+#endif
+#ifdef EXTEND_HOTPLUG
+        if (!SelectSlot1Game())
+            return;
+#endif
         BeginSelection();
         BootMenu.action = SLOT1;
     } else if ((BootMenu.slot2 && CardButtonReleased(buttons, 3)) || (KeysPressed(KEY_A) && selected == SLOT2)) {
+#ifdef EXTEND_HOTPLUG
+        if (!SelectSlot2Game())
+            return;
+#endif
         BeginSelection();
         BootMenu.action = SLOT2;
     } else if (CardButtonPressed(buttons, 4) || (KeysPressed(KEY_A) && selected == ALARM_CLOCK)) {
@@ -294,8 +340,12 @@ static int FadeToGame(void)
 {
     int result = STAY_IN_MENU;
 #ifdef EXTEND_HOTPLUG
-    if (BootMenu.action == SLOT1 && BootMenu.fade == 30 && !MenuSlot1Confirmed())
+    if (BootMenu.fade >= 30 && ((BootMenu.action == SLOT1 && !ConfirmSlot1Launch()) ||
+                                (BootMenu.action == SLOT2 && !ConfirmSlot2Launch()))) {
+        if (BootMenu.state == FADE_TO_GAME && ++BootMenu.fade >= 30 + 120)
+            CancelMenuCardSelection(BootMenu.action);
         return STAY_IN_MENU;
+    }
 #endif
     if (++BootMenu.fade <= 30) {
         int brightness = BootMenu.fade * 16 / 30;
@@ -371,18 +421,15 @@ static void SlideBackToMenu(void)
 }
 
 #ifdef EXTEND_TVOUT
-static void UpdateTvOut(void)
+static void UpdateTvOutShortcut(void)
 {
-    enum { KEY_LX = 0x0200 | 0x0400, HOLD_FRAMES = 120 };
-
-    /* Count consecutive menu frames. Saturate until either key is released.
-     * 只计主菜单内的连续帧，持续按住不会重复触发。 */
-    if (BootMenu.state != BROWSE_MENU || BootMenu.alarm.state != ALARM_IDLE ||
-        KeysHeld(KEY_LX) != KEY_LX) {
+    enum { KEY_L = 0x200, KEY_SELECT = 4 };
+    int keys = BootMenu.state == BROWSE_MENU && BootMenu.alarm.state == ALARM_IDLE &&
+               !TouchPressed() ? KeysHeld(0xfff) : 0;
+    if (keys != (KEY_L | KEY_SELECT))
         BootMenu.tvOutHold = 0;
-    } else if (BootMenu.tvOutHold < HOLD_FRAMES && ++BootMenu.tvOutHold == HOLD_FRAMES) {
+    else if (BootMenu.tvOutHold < 120 && ++BootMenu.tvOutHold == 120)
         BOOT_SHARED->tvOutEnabled ^= 1;
-    }
 }
 #endif
 
@@ -393,11 +440,18 @@ int UpdateBootMenu(void)
     struct AlarmUi *alarm = &BootMenu.alarm;
 
     UpdateInputState();
-#ifdef EXTEND_TVOUT
-    UpdateTvOut();
-#endif
+#if defined(EXTEND_TVOUT) || defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
+    if (BootMenu.showPanels) {
 #if defined(EXTEND_HOTPLUG) || defined(EXTEND_PASSME)
-    UpdateMenuCards();
+        UpdateMenuCards();
+#endif
+#if defined(EXTEND_PASSME) && defined(EXTEND_HOTPLUG)
+        DrainLegacyRequest();
+#endif
+#ifdef EXTEND_TVOUT
+        UpdateTvOutShortcut();
+#endif
+    }
 #endif
 #ifdef EXTEND_PASSME
     if (BootMenu.alarm.state != ALARM_IDLE || BootMenu.state != BROWSE_MENU)

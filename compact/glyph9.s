@@ -30,14 +30,17 @@ decodeGlyph:
     ldr r4, [r0, #20]
     add r7, r1, r1, lsl #3
     add r7, r4, r7, lsl #3
+    @ Anchor each cell at weight[1]. The weight load advances to the next
+    @ cell and the local table gives the distance back to the counter.
+    @ r7 指向每个单元的第二个权重。读权重时前进一格，局部索引给出计数器回退量。
     add r7, r7, #1536
-    add r7, r7, #4
+    add r7, r7, #72              @ Work.cell + 68 = 1540 + 68
     ldmia lr!, {r0, r1, r10, r11}
     add r3, lr, r2, lsl #1
     str r3, [sp, #44]
     str r10, [sp, #48]
     str r11, [sp, #52]
-    ldr r3, =2654435769
+    ldr r3, =67127507
     ldr r10, =14336 + 16383 * 16
     add r10, r4, r10
     add r10, r10, r2
@@ -57,40 +60,39 @@ decodeGlyph:
     @ 一次取回三行历史、散列乘数和两个表基址。
     @ LR holds the column in its low byte and the local weight in its upper half.
     @ LR 的低字节提供列移位量，高半字同时提供局部预测权重。
-    ldr lr, [r7, #64]
+    ldr lr, [r7, #-4]
     ldmia sp, {r0-r2, r4, r10, r11}
-    and r3, r6, #7
+    @ Multiply early. The shifted history contributes the low eleven bits
+    @ of the previous row, matching the unsigned addition in fontcodec.
+    @ 先乘行前缀，再把上一行低 11 位加到高端。与打包器的无符号加法一致。
+    mul r2, r6, r2
     mov r0, r0, lsr lr
     mov r1, r1, lsr lr
+    add r2, r2, r0, lsl #21
+    and r3, r6, #7
     and ip, r0, #248
     orr r3, r3, ip
     and ip, r1, #240
     and r1, r1, #0xc0000
     orr r3, r3, ip, lsl #4
     orr r3, r3, r1, lsr #6
-    @ Before the last pixel the prefix fits in 21 bits. Rotate to form
-    @ (prefix << 10) | (previous & 1023) without a separate mask.
-    @ 解最后一个像素前，前缀至多占 21 位。旋转后低十位正好是上一行的邻域。
-    orr r0, r6, r0, lsl #22
-    ror r0, r0, #22
-    mul r2, r0, r2
     @ Keep both sparse counter addresses for the conditional update.
     @ 取稀疏计数器时一并保存地址，供后面的条件更新使用。
-    ldrb r1, [r10, -r3, lsl #4]!
-    @ The low ten bits select the six local neighbours through a DTCM lookup.
-    @ 用低十位在 DTCM 查表，一次取出六个近邻组成的索引。
-    mov r0, r3, lsl #22
     ldrb r2, [r11, r2, lsr #14]!
+    ldrb r1, [r10, -r3, lsl #4]!
+    @ The low ten bits select six neighbours through an ITCM lookup.
+    @ 用低十位在 ITCM 查表，取出六个近邻组成的索引。
+    mov r0, r3, lsl #22
     add r3, r4, #13312
     ldrb r0, [r3, r0, lsr #22]
-    ldr ip, [r7, #68]
-    add r3, r7, r0
-    ldrb r0, [r3]
     ldr r2, [r4, r2, lsl #2]
-    ldr r0, [r4, r0, lsl #2]
+    sub r3, r7, r0
+    ldrb r0, [r3]
+    ldr ip, [r7], #72
     ldr r1, [r4, r1, lsl #2]
-    smultt lr, r0, lr
+    ldr r0, [r4, r0, lsl #2]
     add r4, r4, #12032
+    smultt lr, r0, lr
     smlatt lr, r2, ip, lr
     smlatb lr, r1, ip, lr
     @ Index the padded curve with the signed score.
@@ -101,29 +103,28 @@ decodeGlyph:
     umull lr, ip, r4, ip
     add lr, ip, r5
     cmp lr, r9
-    movhs r8, lr
-    addlo r5, lr, #1
     adc r6, r6, r6
-    @ In Q32, -p is 1-p. Use the same threshold as the portable encoder.
-    @ 概率已左移 16 位，取负即得到互补概率。阈值和打包器一致。
-    rsbhs r4, r4, #0
-    movhs r0, r0, lsr #8
-    movhs r1, r1, lsr #8
-    movhs r2, r2, lsr #8
-    cmp r4, #0x10000000
-    strbhs r0, [r3]
-    strbhs r1, [r10]
-    strbhs r2, [r11]
-    add r7, r7, #72
+    blo .Lzero
+    @ The same 1/16 error threshold, tested against p or 1-p in Q32.
+    @ 对 1 检查 p <= 15/16，对 0 检查 p >= 1/16。保持打包器的误差阈值。
+    mov r8, lr
+    cmp r4, #0xf0000000
+    strbls r0, [r3]
+    strbls r1, [r10]
+    strbls r2, [r11]
 .Lnormalize:
     @ If normalization is pending, CMP leaves C=Z=0. Otherwise test
     @ the prefix length. A complete row carries the two leading 1 bits.
     @ 需补字节时，CMP 令 C=Z=0。否则检查行前缀，完整行的第 21、20 位均为 1。
+.macro nextPixel
     eor ip, r5, r8
     cmp ip, #0x1000000
     movshs ip, r6, lsr #21
     beq .Lpixel
     blo .Lread
+.endm
+    nextPixel
+.LfinishRow:
     @ Reverse and append this row. At most one full halfword is ready.
     @ 反转后拼接本行，每行至多写出一个完整半字。
     ldr r4, [sp, #12]
@@ -169,6 +170,17 @@ decodeGlyph:
     stmia ip, {r5, r8, r9}
     add sp, sp, #60
     pop {r4-r11, pc}
+.Lzero:
+    add r5, lr, #1
+    cmp r4, #0x10000000
+    movhs r0, r0, lsr #8
+    movhs r1, r1, lsr #8
+    movhs r2, r2, lsr #8
+    strbhs r0, [r3]
+    strbhs r1, [r10]
+    strbhs r2, [r11]
+    nextPixel
+    b .LfinishRow
 .Lread:
     ldr ip, [sp, #28]
     ldr lr, [ip, #12]

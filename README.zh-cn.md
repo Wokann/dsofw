@@ -51,7 +51,7 @@ F-Writer 将其刷写为当时的最新固件，目的可能是封锁这些主�
 
 在仓库根目录运行 `make v6` 等命令可构建对应版本。`make eight` 生成 512 KiB 八语版，`make eight_256` 生成同一版本的 256 KiB 压缩镜像。
 
-十个原版和八语版分别在各自的 `versions/<版本>/config.mk` 中默认开启热拔插、PassMe、五级背光、RSA patch 和双槽救砖。USG 版本另有 TV-out 开关，主菜单长按 **L + X** 两秒切换。命令行可以覆盖单项设置。`make compare_all` 关闭扩展并按固定布局校验十个原版。详见[构建说明](INSTALL.zh-cn.md)。
+十个原版和八语版分别在各自的 `versions/<版本>/config.mk` 中默认开启热拔插、PassMe、五级背光、RSA patch 和双槽救砖。USG 版本另有 TV-out 开关，主菜单长按 **L + Select** 两秒切换。命令行可以覆盖单项设置。`make compare_all` 关闭扩展并按固定布局校验十个原版。详见[构建说明](INSTALL.zh-cn.md)。
 
 ## 关联项目
 

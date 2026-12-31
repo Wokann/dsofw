@@ -43,7 +43,15 @@ _Static_assert(sizeof(literalWeights[0]) == 32 && sizeof(literalWeights[0][0]) =
                __builtin_offsetof(RC, r) == 0 && __builtin_offsetof(RC, c) == 4 &&
                __builtin_offsetof(RC, rate) == 8 && __builtin_offsetof(RC, p) == 12 &&
                __builtin_offsetof(RC, mix) == 16, "update ARM9 range decoder offsets");
-u8 readLiteral(RC *s, u16 *lit, u32 lane, u32 prev);
+_Static_assert(PROGRAM_RATE == 5 && RESOURCE_RATE == 4 && sizeof(Model) == 14440 &&
+               __builtin_offsetof(Model, match) == 0 && __builtin_offsetof(Model, rep) == 48 &&
+               __builtin_offsetof(Model, g0) == 72 && __builtin_offsetof(Model, g1) == 96 &&
+               __builtin_offsetof(Model, g2) == 120 && __builtin_offsetof(Model, zero) == 144 &&
+               __builtin_offsetof(Model, len) == 192 && sizeof(Length) == 580 &&
+               __builtin_offsetof(Model, slot) == 1352 && __builtin_offsetof(Model, dist) == 1864 &&
+               __builtin_offsetof(Model, align) == 2120 && __builtin_offsetof(Model, lit) == 2152 &&
+               __builtin_offsetof(Mixer, literals) == 1808 && __builtin_offsetof(Mixer, previous) == 3344,
+               "update ARM9 token offsets");
 #else
 static inline __attribute__((always_inline)) int literalBit(RC *s, u16 *lit, u32 node, u32 lane)
 {
@@ -69,7 +77,6 @@ static __attribute__((noinline)) u8 readLiteral(RC *s, u16 *lit, u32 lane, u32 p
     }
     return (u8)t;
 }
-#endif
 
 static inline __attribute__((always_inline)) int directBit(RC *s, u16 *p)
 {
@@ -79,9 +86,6 @@ static inline __attribute__((always_inline)) int directBit(RC *s, u16 *p)
     return applyCut(s, p, (u32)(((uint64_t)s->r * ((u32)*p << 21)) >> 32));
 }
 
-#ifdef COMPACT_ARM9
-int tree(RC *s, u16 *p, int n, int reverse);
-#else
 static int tree(RC *s, u16 *p, int n, int reverse)
 {
     int i = 1, t = 0;
@@ -92,17 +96,10 @@ static int tree(RC *s, u16 *p, int n, int reverse)
     }
     return reverse ? t : i - (1 << n);
 }
-#endif
-// Share the less frequent flags to leave room for the two literal loops.
-// 低频标志共用一个函数，为两条字面量解码循环腾出引导空间。
-#ifdef COMPACT_ARM9
-int rareBit(RC *s, u16 *p);
-#else
 static __attribute__((noinline)) int rareBit(RC *s, u16 *p)
 {
     return directBit(s, p);
 }
-#endif
 static int length(RC *s, Length *m, int k)
 {
     if (!rareBit(s, m->flag))
@@ -111,6 +108,8 @@ static int length(RC *s, Length *m, int k)
         return 10 + tree(s, m->mid[k], 3, 0);
     return 18 + tree(s, m->high, 8, 0);
 }
+
+#endif
 
 // Restore Thumb BL pairs across component boundaries in one pass.
 // 将各段作为连续的半字流，一次还原 Thumb BL，包括跨段的指令对。
@@ -131,76 +130,61 @@ static inline void restoreCalls(u8 *out, int start, int end)
 #ifdef COMPACT_ARM9
 typedef struct {
     RC rc;
-    int pos, state, d, b, c, e;
+    u8 *next;
+    u32 state, d, b, c, e;
 } Pause;
 #define PAUSE ((Pause *)0x020b0000)
-#endif
+_Static_assert(__builtin_offsetof(Pause, next) == 20 && __builtin_offsetof(Pause, e) == 40,
+               "update token checkpoint offsets");
 
-// Pause each stream on the first complete token covering the early data.
-// A match may already have written some bytes of the deferred tail.
-// 两条流都在覆盖启动数据的完整符号后暂停，允许匹配跨入后段。
-static int unpack(u8 *out, int end, const u8 *src, Model *m, Mixer *mix, int cpu
-#ifdef COMPACT_ARM9
-                  , void (*draw)(unsigned)
-#endif
-                  )
+int readTokens(u8 *out, u8 *end, Pause *saved, u8 *until, u32 limit, void (*draw)(unsigned));
+
+// The hot loop keeps the range, code and input pointer in registers across
+// flags, length trees and literals. Save state only at a whole token boundary.
+// 标志位、长度树和字面量共用寄存器里的区间状态，只在完整符号边界保存现场。
+static __attribute__((target("thumb"), noinline))
+int unpack(u8 *out, int end, const u8 *src, Model *m, Mixer *mix, int cpu, void (*draw)(unsigned))
+{
+    Pause *saved = PAUSE + cpu;
+    u32 limit = ~0u;
+    int until = end;
+    if (src) {
+        clearDecoder(m, (sizeof(*m) + sizeof(*mix) + 31) & ~31u);
+        initMixer(mix, cpu);
+        for (unsigned j = 0; j < sizeof(*m) / 2; j++)
+            ((u16 *)m)[j] = 1024;
+        u32 code = 0;
+        for (int j = 1; j <= 4; j++)
+            code = code * 256 + src[j];
+        saved->rc.r = ~0u;
+        saved->rc.c = code;
+        saved->rc.rate = cpu ? PROGRAM_RATE : RESOURCE_RATE;
+        saved->rc.p = src + 5;
+        saved->next = out;
+        saved->state = 0;
+        saved->d = saved->b = saved->c = saved->e = 1;
+        if (cpu) {
+            limit = (u32)ARCHIVE + PREFIX_BYTES - 64;
+            until = ARCHIVE->size[0] + ARCHIVE->size[1];
+        } else {
+            until = COMPACT_EARLY;
+        }
+    }
+    saved->rc.mix = mix;
+    return readTokens(out, out + end, saved, out + until, limit, draw);
+}
+#else
+static int unpack(u8 *out, int end, const u8 *src, Model *m, Mixer *mix, int cpu)
 {
     RC v = {~0u, 0, cpu ? PROGRAM_RATE : RESOURCE_RATE, src, mix}, *s = &v;
     int i = 0, st = 0, d = 1, b = 1, c = 1, e = 1;
-#ifdef COMPACT_ARM9
-    Pause *saved = PAUSE + cpu;
-    u32 limit = ~0u;
-    int until = end, frame = draw ? 0 : end;
-    if (!src) {
-        // Resume at a token boundary. All model pointers must use the new workspace.
-        // 在符号边界继续。恢复区间和近期距离，模型指针改指向新工作区。
-        *s = saved->rc;
-        s->mix = mix;
-        i = saved->pos;
-        st = saved->state;
-        d = saved->d;
-        b = saved->b;
-        c = saved->c;
-        e = saved->e;
-        goto decode;
-    }
-    if (cpu) {
-        limit = (u32)ARCHIVE + PREFIX_BYTES - 64;
-        until = ARCHIVE->size[0] + ARCHIVE->size[1];
-    } else {
-        until = COMPACT_EARLY;
-    }
-#else
-    int until = end;
-#endif
     s->p++;
-#ifdef COMPACT_ARM9
-    // Start the burst on the model boundary. No block straddles two TCM banks.
-    // 从模型起点整块清零，单次传输不会跨过两种紧耦合存储器的边界。
-    clearDecoder(m, (sizeof(*m) + sizeof(*mix) + 31) & ~31u);
-#endif
     initMixer(mix, cpu);
     for (int j = 0; j < 4; j++)
         s->c = s->c * 256 + *s->p++;
     for (unsigned j = 0; j < sizeof(*m) / 2; j++)
         ((u16 *)m)[j] = 1024;
-#ifdef COMPACT_ARM9
-decode:
-#endif
-    while (i < until) {
-#ifdef COMPACT_ARM9
-        // Leave room for the longest refill before consuming the unchecked tail.
-        // 预留最长符号的补读空间，使用后段前先等整包校验。
-        if ((u32)s->p >= limit) {
-            if (finishRead())
-                return -1;
-            limit = ~0u;
-        }
-        if (i >= frame) {
-            frame = i + 512;
-            draw(0);
-        }
-#endif
+    while (i < end) {
         int k = i & 1, n = 1;
         if (!rareBit(s, &m->match[st][k])) {
             u16 *lit = m->lit[cpu ? (k << 2) + (i ? out[i - 1] >> 6 : 0) : 0];
@@ -268,21 +252,8 @@ decode:
             i++;
         }
     }
-#ifdef COMPACT_ARM9
-    if (limit != ~0u && finishRead())
-        return -1;
-    if (until != end) {
-        saved->rc = *s;
-        saved->pos = i;
-        saved->state = st;
-        saved->d = d;
-        saved->b = b;
-        saved->c = c;
-        saved->e = e;
-    }
-#else
     if (cpu)
         restoreCalls(out, 0, end);
-#endif
     return 0;
 }
+#endif

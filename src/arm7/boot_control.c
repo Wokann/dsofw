@@ -102,6 +102,7 @@ void FinishHotplugTransfer(void);
 void AbortHotplugTransfer(void);
 #endif
 #ifdef EXTEND_PASSME
+#include "legacy_slot1.h"
 void LaunchSlot2Arm7(u32 request);
 void TestSlot2Arm7(u32 request);
 #endif
@@ -115,7 +116,6 @@ void RunBootTransferStateMachine(void)
 #endif
 #ifdef EXTEND_HOTPLUG
     unsigned hotplugFrames = 0;
-    int hotplugLoading = 0;
 #endif
 
     Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
@@ -169,7 +169,11 @@ void RunBootTransferStateMachine(void)
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
     BootSpiLockId = GetArm7LockId();
 #endif
+#ifdef EXTEND_PASSME
+    Arm7SetPxiReceiveCallback(2, ReceivePassmeRequest);
+#else
     Arm7SetPxiReceiveCallback(2, ReceiveBootRequest);
+#endif
     Arm7CreateThread(&Transfer.thread, RunTransferRequestServiceLoop, 0,
                      TransferStack + STACK_SIZE, STACK_SIZE, 14);
 
@@ -228,37 +232,27 @@ void RunBootTransferStateMachine(void)
             }
         } else if (shared->arm7State == READ_CARD) {
 #ifdef EXTEND_HOTPLUG
-            if (hotplugLoading && ((BOOT_FLAGS & BOOT_CARD_CANCEL) || ++hotplugFrames > 300)) {
+            int cardState = 0;
+            int cancelled = (BOOT_FLAGS & BOOT_CARD_INSERTED) && (BOOT_FLAGS & BOOT_CARD_CANCEL);
+            if (!cancelled)
+                cardState = StartCard();
+            if (cancelled || HotplugTransferFailed()) {
                 AbortHotplugTransfer();
                 Arm7ReleaseCard(0xac);
                 BOOT_SHARED->arm7State = WAIT_REQUEST;
                 Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
-                hotplugLoading = 0;
                 continue;
             }
-#endif
+#else
             int cardState = StartCard();
-#ifdef EXTEND_HOTPLUG
-            if (hotplugLoading && HotplugTransferFailed()) {
-                AbortHotplugTransfer();
-                Arm7ReleaseCard(0xac);
-                BOOT_SHARED->arm7State = WAIT_REQUEST;
-                Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
-                hotplugLoading = 0;
-                continue;
-            }
 #endif
             if (cardState == -2) {
 #ifdef EXTEND_HOTPLUG
-                if (hotplugLoading)
-                    FinishHotplugTransfer();
+                FinishHotplugTransfer();
 #endif
                 Arm7ReleaseCard(0xac);
                 Arm7OrSharedEventFlags(BOOT_SLOT1_READY);
                 BOOT_SHARED->arm7State = WAIT_REQUEST;
-#ifdef EXTEND_HOTPLUG
-                hotplugLoading = 0;
-#endif
             }
 #ifdef EXTEND_HOTPLUG
         } else if (shared->arm7State == HOTPLUG_CARD || shared->arm7State == WAIT_CARD_PREVIEW) {
@@ -288,7 +282,6 @@ void RunBootTransferStateMachine(void)
                 CardIrqHandler = CardBlockReady;
                 Arm7SetIrqHandlers(0x80000, CardBlockReady);
                 hotplugFrames = 0;
-                hotplugLoading = 1;
                 BOOT_SHARED->arm7State = READ_CARD;
             }
 #endif
@@ -313,6 +306,10 @@ void RunBootTransferStateMachine(void)
 #ifdef EXTEND_HOTPLUG
             if ((BOOT_FLAGS & BOOT_CARD_INSERTED) &&
                 !(BOOT_FLAGS & (BOOT_SLOT1_READY | BOOT_SLOT1_FAILED))) {
+                if (BOOT_FLAGS & BOOT_CARD_CANCEL) {
+                    Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
+                    continue;
+                }
                 hotplugFrames = 0;
                 BOOT_SHARED->arm7State = HOTPLUG_CARD;
                 continue;

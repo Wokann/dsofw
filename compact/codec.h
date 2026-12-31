@@ -1,5 +1,8 @@
 #pragma once
 #include <stdint.h>
+#ifdef __cplusplus
+#include <algorithm>
+#endif
 #include "../include/compact_layout.h"
 typedef uint32_t u32;
 typedef uint16_t u16;
@@ -8,7 +11,6 @@ typedef uint8_t u8;
 // ARM7 先写完完整缓存行，再通知 ARM9 开始读取。
 enum { PREFIX_BYTES = 0xc000 };
 #ifdef COMPACT_ARM9
-static int finishRead(void);
 static void drainWrites(void);
 static void resumeImages(void (*draw)(unsigned));
 #endif
@@ -45,7 +47,7 @@ typedef union {
 _Static_assert(LZ_SIZE + 31 <= sizeof(Workspace) && sizeof(Work) % 32 == 0, "unsafe model clear");
 _Static_assert(0x02080000 + LZ_SIZE <= 0x020b0000, "saved LZ model overlaps registers");
 #endif
-enum { MAGIC = 0x3635324e, PAYLOAD = 0x2720, LIMIT = 0x3fa00, MAX_PACKED = LIMIT - PAYLOAD };
+enum { MAGIC = 0x36353250, PAYLOAD = 0x2720, LIMIT = 0x3fa00, MAX_PACKED = LIMIT - PAYLOAD };
 // Keep the cold CRC and glyph setup in Thumb so both bootstrap streams fit.
 // 校验和字形准备使用 Thumb，给引导区内的解码循环留出空间。
 #ifdef COMPACT_ARM9
@@ -65,19 +67,6 @@ static u32 checksum(const u8 *p, u32 n)
         crc = (crc >> 8) ^ table[(u8)(crc ^ *p++)];
     return ~crc;
 }
-#ifdef COMPACT_ARM9
-static int finishRead(void)
-{
-    // 10 = verified. 11 = invalid.
-    // 10 表示整包通过，11 表示失败。
-    unsigned status;
-    do {
-        status = SYNC & 15;
-    } while (status < 10);
-    __asm__ volatile("" ::: "memory");
-    return status != 10;
-}
-#endif
 
 // Small Korean glyphs start one row lower. Restore the blank row and
 // discard all padding bits above the last pixel of the 9x9 cell.
@@ -189,8 +178,8 @@ int expand(Header *h, u8 *dst, Workspace *w)
         ko->glyphs != WARNING_NATIVE || zh->glyphs != 7226 ||
         ko->bytes < 12 + HANGUL_TAGS || zh->bytes < 12 ||
         ko->bytes > encoded || zh->bytes != encoded - ko->bytes ||
-        other <= COMPACT_EARLY + COMPACT_PLANES || (other & 3) ||
-        h->small > COMPACT_TAIL - COMPACT_P5 - 2 * SMALL_END)
+        other <= COMPACT_MESSAGES + COMPACT_PLANES || (other & 3) ||
+        h->small > COMPACT_PANELS - COMPACT_P5 - 2 * SMALL_END)
         return 1;
     other -= COMPACT_PLANES;
 #else
@@ -229,7 +218,7 @@ int expand(Header *h, u8 *dst, Workspace *w)
     u32 start = 0, skipped = 0;
     for (const Font *f = ko; f <= zh; ++f) {
         if (((f->pixels | f->mapList) & 1) || f->pixels < start ||
-            f->pixels - skipped > COMPACT_EARLY || ko->pixels < 4 ||
+            f->pixels - skipped > COMPACT_PREFIX || ko->pixels < 4 ||
             f->mapList > ko->pixels - 4 || h->small < f->pixels + 18 * f->glyphs ||
             (f == zh && f->mapList < ko->mapList + 4 + 2 * KOREAN_MAP_COUNT))
             return 4;
@@ -243,12 +232,21 @@ int expand(Header *h, u8 *dst, Workspace *w)
         start = f->pixels + 18 * f->glyphs;
         skipped += 18 * f->glyphs;
     }
-    copyBackward(dst + start, COMPACT_FLAT + (start - skipped), COMPACT_TAIL - COMPACT_P5 - start);
+    copyBackward(dst + start, COMPACT_FLAT + (start - skipped), COMPACT_PANELS - COMPACT_P5 - start);
+    copyBackward((u8 *)COMPACT_MAPS, COMPACT_FLAT + COMPACT_PREFIX, COMPACT_MAP_BYTES);
+    copyBackward((u8 *)COMPACT_LOGOS, COMPACT_FLAT + COMPACT_PREFIX + COMPACT_MAP_BYTES, COMPACT_LOGO_BYTES);
     drainWrites();
     SYNC = 0xe00;
     return 0;
 #else
     messageOffsets(dst, other, 0);
+#ifdef __cplusplus
+    if (other <= COMPACT_MESSAGES)
+        return 4;
+    u8 *first = dst + COMPACT_PREFIX;
+    std::rotate(first + COMPACT_MAP_BYTES, dst + COMPACT_EARLY, dst + COMPACT_MESSAGES);
+    std::rotate(first, first + COMPACT_MAP_BYTES, first + COMPACT_MAP_BYTES + COMPACT_PANEL_BYTES);
+#endif
     src += h->dataBytes;
     /* Insert the two planes in link order. All offsets refer to the final P5. */
     for (unsigned i = 0; i < 2; i++) {

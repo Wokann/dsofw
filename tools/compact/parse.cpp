@@ -171,7 +171,7 @@ int match(int i, int d)
     return j;
 }
 vector<vector<Token>> intervals;
-void prepare()
+void prepare(bool alternatives)
 {
     int n = x.size();
     intervals.resize(n);
@@ -180,18 +180,25 @@ void prepare()
         int k = x[i] * 256 + x[i + 1], mx = 1;
         next[i] = head[k];
         head[k] = i;
-        int limit = 900;
+        // A farther match of the same length can seed a useful repeat
+        // distance later. Keep a bounded set for the full program image.
+        // 较远的等长匹配可让后续指令复用距离，限制候选数以控制打包时间。
+        int limit = alternatives ? 5000 : 900;
+        int extra = alternatives ? 24 : 0;
         for (int j = next[i]; j >= 0 && limit--; j = next[j]) {
             if (i + mx >= n)
                 break;
-            if (x[j + mx] != x[i + mx])
+            if ((!extra || mx < 3) && x[j + mx] != x[i + mx])
                 continue;
             int len = match(i, i - j);
-            if (len <= mx)
-                continue;
+            if (len <= mx) {
+                if (len < 3 || !extra)
+                    continue;
+                --extra;
+            }
             if (len > 2 || i - j < 2048)
                 intervals[i].push_back({len, i - j});
-            mx = len;
+            mx = max(mx, len);
             if (mx == 273)
                 break;
         }
@@ -290,11 +297,14 @@ vector<Token> solve(const vector<Token> &prev, int it, bool dense)
                 if (hi > 1)
                     emitMatch(-1 - r, 2, hi);
             }
-            if (j < 4) {
+            // Try the additional distances only on the cheapest history.
+            // 额外距离只在代价最低的历史上试算。
+            bool alternatives = cpu && dense;
+            if (j < (alternatives ? 1 : 4)) {
                 int lo = 2;
                 for (auto z : intervals[i]) {
                     if (z.op != u.a.r[0])
-                        emitMatch(z.op, lo, z.n);
+                        emitMatch(z.op, alternatives ? (z.op < 2048 ? 2 : 3) : lo, z.n);
                     lo = z.n + 1;
                 }
             }
@@ -323,7 +333,7 @@ vector<u8> encode(vector<u8> input, bool program, bool dense)
     vector<u8> result;
     for (int i = 1; i < 2049; i++)
         price[i] = round(-log2(i / 2048.) * 256);
-    prepare();
+    prepare(program && dense);
     memset(&prior, 0, sizeof prior);
     fill_n((u16 *)&prior, sizeof(Model) / 2, 1024);
     vector<Token> path;

@@ -1,5 +1,42 @@
 .syntax unified
 .arm
+.section .late, "ax"
+.global lateEntry
+.type lateEntry, %function
+lateEntry:
+    b finishCjk
+.size lateEntry, .-lateEntry
+
+@ CRC16 for the two word-aligned P5 ranges, little endian. / 两段 P5 按小端整字校验。
+@ r0 = seed, r1 = data, r2 = byte count. / 初值、数据、字节数。
+.global compactCrc16
+.type compactCrc16, %function
+compactCrc16:
+    push {r4-r7, lr}
+    ldr ip, =0x01ff9000
+    add r4, ip, #1024
+    add r5, r4, #1024
+    add r6, r5, #1024
+    add r2, r1, r2
+.Lcrc:
+    ldr r3, [r1], #4
+    eor r3, r3, r0
+    and r7, r3, #255
+    ldr r0, [ip, r7, lsl #2]
+    and r7, r3, #0xff00
+    ldr r7, [r4, r7, lsr #6]
+    and lr, r3, #0xff0000
+    ldr lr, [r5, lr, lsr #14]
+    eor r0, r0, r7
+    mov r3, r3, lsr #24
+    ldr r7, [r6, r3, lsl #2]
+    eor r0, r0, lr
+    cmp r1, r2
+    eor r0, r0, r7
+    blo .Lcrc
+    pop {r4-r7, pc}
+.size compactCrc16, .-compactCrc16
+.ltorg
 .text
 .global EnableDecoderCache
 .type EnableDecoderCache, %function
@@ -32,7 +69,7 @@ EnableDecoderCache:
     mcr p15,0,r1,c6,c3,0
     @ Region 5 covers only the read-only bootstrap and its literal pools.
     @ 区域 5 仅覆盖只读引导程序和常量池，原入口会重设该区域。
-    ldr r1,=0x0210001f
+    ldr r1,=0x023f6019
     mcr p15,0,r1,c6,c5,0
     @ The next 16 KiB use DTCM without a cache or write buffer.
     @ 工作区接下来的 16 KiB 映射到 DTCM，禁止缓存和写缓冲。

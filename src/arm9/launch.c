@@ -4,6 +4,9 @@
 #include "boot_info.h"
 #include "boot_shared.h"
 #include "dma.h"
+#ifdef EXTEND_HOTPLUG
+#include "menu_cards.h"
+#endif
 
 #define ARM9_IMAGE (&CARD_HEADER->arm9)
 #define ARM7_IMAGE (&CARD_HEADER->arm7)
@@ -113,8 +116,15 @@ void ClipMemoryRangeToBounds(struct ImageRange *image, u32 lower, u32 upper)
         image->length = 0;
         return;
     }
+#ifdef EXTEND_HOTPLUG
+    /* Clip wrapping menu loads too, without changing cold boot.
+     * 菜单装载时长度回绕也按上界裁剪，冷启动沿用原判断。 */
+    if (end > upper || (end < start && MenuCardsActive))
+        image->length = upper - start;
+#else
     if (end > upper)
         image->length -= end - upper;
+#endif
 }
 
 int WaitForBootResources(void)

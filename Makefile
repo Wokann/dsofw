@@ -87,7 +87,8 @@ ifneq ($(filter 1,$(EXTEND_HOTPLUG) $(EXTEND_PASSME)),)
 EXTRA_ARM9 += src/arm9/ui/menu_cards.o src/arm9/ui/menu_slot2.o
 endif
 ifeq ($(EXTEND_PASSME),1)
-EXTRA_ARM9 += src/arm9/slot2_nds.o
+EXTRA_ARM7 += src/arm7/legacy_card.o
+EXTRA_ARM9 += src/arm9/slot2_nds.o src/arm9/legacy_slot1.o
 endif
 
 ifeq ($(FW_REGION),INTL)
@@ -253,6 +254,21 @@ $(call arm7,wireless/wl_address_check wireless/wl_channel_check): private FW_CFL
 $(call arm7,radio/radio_queue radio/radio_deadline radio/radio_frames): private FW_CFLAGS += -opt speed
 endif
 
+# Link both card services in 256 KiB without dropping either one.
+# 两个卡槽功能同时启用时，只有 256 KiB 机型需要压缩代码体积。
+ifeq ($(EXTEND_HOTPLUG)$(EXTEND_PASSME),11)
+ifneq ($(filter INTL compact,$(FW_REGION) $(LAYOUT)),)
+$(filter $(BUILD)/arm9/%,$(C_OBJECTS)): private FW_CFLAGS += -opt space
+ifeq ($(LAYOUT),compact)
+$(C_OBJECTS): private FW_CFLAGS += -inline off
+else
+$(call arm9,bn_digits graphics_load ui/menu_slot2) $(call arm7,spi_flash touch_axis touch_pen): private FW_CFLAGS += -inline off
+endif
+$(BUILD)/arm9/arm9_boot.o $(BUILD)/arm9/arm9_footer.o: private FW_ASFLAGS += -DKEEP_BOOT_RECORDS=1
+MWLD9_FLAGS := $(filter-out -nodead,$(MWLD_FLAGS))
+endif
+endif
+
 # Only the startup table walker uses an ARMv5 Thumb BLX in the original ARM7 image.
 # 原 ARM7 镜像仅在遍历初始化表时使用 ARMv5 的 Thumb BLX。
 $(BUILD)/arm7/init_array.o: CPU := arm946e
@@ -346,7 +362,7 @@ $(ARM7_OUTPUTS) $(BUILD)/arm7.elf $(BUILD)/arm7.elf.xMAP &: $(ARM7_OBJS) $(BUILD
 $(ARM9_OUTPUTS) $(BUILD)/arm9.elf $(BUILD)/arm9.elf.xMAP &: $(ARM9_OBJS) $(BUILD)/arm9.lcf Makefile
 	@for f in $(ARM9_OUTPUTS); do : > "$$f" || exit 1; done
 	$(file >$(BUILD)/arm9.rsp,$(ARM9_OBJS))
-	"$(MWLD)" $(MWLD_FLAGS) -m Arm9ResetBootstrap -proc arm946e -o $(BUILD)/arm9.elf $(BUILD)/arm9.lcf @$(BUILD)/arm9.rsp
+	"$(MWLD)" $(or $(MWLD9_FLAGS),$(MWLD_FLAGS)) -m Arm9ResetBootstrap -proc arm946e -o $(BUILD)/arm9.elf $(BUILD)/arm9.lcf @$(BUILD)/arm9.rsp
 
 $(SYMBOLS): $(BUILD)/arm7.elf.xMAP $(BUILD)/arm9.elf.xMAP $(MAP2SYM) Makefile
 	"$(MAP2SYM)" $(filter %.xMAP,$^) > "$@"

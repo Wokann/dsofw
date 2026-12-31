@@ -9,7 +9,6 @@ _Static_assert(sizeof(Header) == 88 && (PREFIX_BYTES & 31) == 0 &&
 // copy for stream matching and trees, leaving ARM7 WRAM to the system services.
 // 两核已经在链接地址运行。用启动程序副本所在的主存建匹配窗口和树，不再占用 P2。
 #define STREAM_BUFFER ((StreamBuffer *)0x02240000)
-_Static_assert(WINDOW + 2049 <= 65536, "match distance overflow");
 _Static_assert(COMPACT_WRAM == 0x0380e000 && COMPACT_HELPER_BYTES == 4096 &&
                (u32)COMPACT_HELPER + COMPACT_HELPER_BYTES <= 0x02280000, "check helper relocation");
 _Static_assert((u32)BOOT_PAIR + sizeof(StreamWork) <= (u32)STREAM_BUFFER, "stream tables overlap tokens");
@@ -17,7 +16,8 @@ _Static_assert((u32)EXPANDED + (COMPACT_STREAMS - (u32)ORIGINAL9) + 0x13800 +
                COMPACT_CAPACITY + 0x14000 <= (u32)ARCHIVE &&
                (u32)ARCHIVE + MAX_PACKED <= (u32)BOOT_PAIR &&
                (u32)BOOT_PAIR + (COMPACT_STREAMS - (u32)ORIGINAL9) + 0x13800 <= (u32)COMPACT_HELPER &&
-               (u32)STREAM_BUFFER + sizeof(StreamBuffer) <= 0x02280000, "stream buffer overlaps firmware");
+               (u32)STREAM_BUFFER + sizeof(StreamBuffer) <= (u32)COMPACT_CARD_SAVE &&
+               (u32)COMPACT_CARD_SAVE + COMPACT_CARD_BYTES <= 0x02280000, "card save overlaps decoder");
 
 #define CONTROL (*(volatile u16 *)0x040001c0)
 #define DATA (*(volatile u16 *)0x040001c2)
@@ -133,6 +133,11 @@ void stage(void)
     if (!(*(volatile u16 *)0x04000130 & 12))
         recover7();
 #endif
+    // Save before the first SPI block releases ARM9 to use the low RAM decoder.
+    // 首批数据到齐后 ARM9 即可复用低地址主存，必须在这之前保存。
+    u32 start = *(const u32 *)0x027ffe28;
+    if (COMPACT_CARD_RANGE(start))
+        copyWords(COMPACT_CARD_SAVE, (const u8 *)start, COMPACT_CARD_BYTES);
     readArchive();
     // Check the full archive while ARM9 decodes the independently checked prefix.
     // ARM9 解码已单独校验的首段时，ARM7 校验整包。

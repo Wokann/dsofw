@@ -97,9 +97,9 @@ struct PrefixIndex {
                 int price = 2;  // width and leading one / 列宽和首个 1
                 for (unsigned v = distance; v > 1; v >>= 1)
                     price += 2;
-                // Bias close calls towards copying to reduce boot-time pixel decoding.
-                // 估价接近时偏向复用，减少开机逐像素解码次数。
-                float gain = bits[0] + bits[1] + bits[2] + (k ? bits[3] + 2.4f : 1.3f) - price;
+                // Allow 8 or 11 extra estimated bits to skip 3 or 4 columns.
+                // 为少解 3 或 4 列像素，分别允许额外花费约 8 或 11 位。
+                float gain = bits[0] + bits[1] + bits[2] + (k ? bits[3] + 11.0f : 8.0f) - price;
                 if (gain > best) {
                     best = gain;
                     back = distance;
@@ -367,6 +367,16 @@ static void pack(string root, string symbols, string file, bool dense)
         auto &g = h.fonts[i];
         resources.erase(resources.begin() + g.pixels, resources.begin() + g.pixels + 18 * g.glyphs);
     }
+    // Reorder only the compact dictionary. Neither linked P5 nor its CRC changes.
+    // 只调整压缩字典，P5 的链接位置和原始校验值保持不变。
+    require(address.at("BgTiles1") == COMPACT_PANELS && address.at("BgMap0") == COMPACT_MAPS &&
+            address.at("AsciiKeys") == COMPACT_KEYS && address.at("MenuOverlayCells") == COMPACT_LOGOS &&
+            address.at("Messages_Japanese") == COMPACT_TAIL && resources.size() > COMPACT_MESSAGES,
+            "update compact graphics ranges");
+    auto first = resources.begin() + COMPACT_PREFIX;
+    rotate(first, first + COMPACT_PANEL_BYTES, first + COMPACT_PANEL_BYTES + COMPACT_MAP_BYTES);
+    rotate(first + COMPACT_MAP_BYTES, resources.begin() + COMPACT_MESSAGES - COMPACT_LOGO_BYTES,
+           resources.begin() + COMPACT_MESSAGES);
     messageOffsets(resources.data(), resources.size(), 1);
     auto code = encode(move(program), true, dense);
     auto data = encode(move(resources), false, dense);

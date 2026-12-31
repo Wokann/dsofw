@@ -9,23 +9,19 @@ typedef struct {
     union { u16 left, width; };
     u16 right;
 } Node;
-// Beyond each block keep 2048 bytes of history and enough lookahead
-// for a 258-byte match one byte ahead. Block starts stay word-aligned.
-// 每块保留 2048 字节历史及延迟匹配所需的前瞻，下一块从字对齐处开始。
-enum { WINDOW = 8192, LOOKAHEAD = 260, STRIDE = WINDOW - 2048 - LOOKAHEAD };
-// An empty chain starts at -2049. Even that distance fits without clamping.
-// 空链起点为 -2049，窗口内最大距离也能放入半字，遍历时再判断是否超过 2048。
+// Build a single chain for the whole component, reusing the old boot-pair copy.
+// 一次为整个组件建链，复用已不用的双核程序副本。
+enum { CHAIN_BITS = 13, CHAIN_COUNT = 1 << CHAIN_BITS, NO_MATCH = 2049 };
 typedef struct {
-    u32 last[4096], input[WINDOW / 4];
-    u16 previous[WINDOW];
+    u32 last[CHAIN_COUNT];
+    u16 previous[COMPACT_CAPACITY];
 } MatchWindow;
-typedef struct {
-    // Matching and tree construction never overlap. / 分词与建树复用同一块内存。
-    union {
-        MatchWindow match;
+typedef union {
+    MatchWindow match;
+    struct {
         Node nodes[4096];
+        u16 heap[2049];
     };
-    u16 heap[2049];
 } StreamWork;
 typedef struct {
     u16 tokens[COMPACT_CAPACITY];
@@ -106,82 +102,77 @@ static int longest(MatchWindow *w, const u8 *data, int pos, int size, int *dista
     return best;
 }
 
-static int tokenize(MatchWindow *w, StreamBuffer *buf, const u8 *input, u32 bytes)
+// Literal/length codes grow forward and distances grow backward. Each
+// match uses two slots for at least three input bytes, so the runs fit.
+// 字面量和长度从前往后写，距离从后往前写。每个匹配至少占三字节，只用两个符号位。
+static int tokenize(MatchWindow *w, StreamBuffer *buf, const u8 *data, u32 size, int *split)
 {
     int count = 0;
+    int tail = COMPACT_CAPACITY;
     u32 pos = 0;
-    for (;;) {
-        u32 size = bytes < WINDOW ? bytes : WINDOW;
-        u32 limit = bytes <= WINDOW ? size : size - LOOKAHEAD;
-        for (u32 j = 0; j < size / 4; j++)
-            w->input[j] = ((const u32 *)input)[j];
-        const u8 *data = (const u8 *)w->input;
-        for (int i = 0; i < 4096; i++)
-            w->last[i] = -2049u;
-        // The low eight zero bits in the multiplier discard bytes older than
-        // the current triple. All matches are still checked byte for byte.
-        // 乘数低八位为零，哈希只取最近三个字节。匹配仍须逐字节确认。
-        u32 window = data[0] * 256u + data[1];
-        for (u32 i = 0; i < size - 2; i++) {
-            window = (window << 8) | data[i + 2];
-            u32 key = (window * 0x9e377900u) >> 20;
-            u32 offset = i - w->last[key];
-            w->last[key] = i;
-            w->previous[i] = offset;
-        }
-        w->previous[size - 2] = w->previous[size - 1] = 2049;
-        while (pos < limit) {
-            int distance = 0;
-            if (w->previous[pos] > 2048) {
-                buf->tokens[count++] = data[pos++];
-                continue;
-            }
-            int n = longest(w, data, pos, size, &distance);
-            // Reuse the next match when lazy parsing emits a literal. No match
-            // can beat 257 by two. / 延迟匹配命中后复用结果。最长匹配只有 258 字节。
-            if (n >= 3 && n < 257) {
-                int next = 0;
-                int len = longest(w, data, pos + 1, size, &next);
-                if (len > n + 1) {
-                    buf->tokens[count++] = data[pos++];
-                    distance = next;
-                    n = len;
-                }
-            }
-            if (n < 3)
-                buf->tokens[count++] = data[pos++];
-            else {
-                buf->tokens[count++] = 256 + n - 3;
-                buf->tokens[count++] = 512 + distance - 1;
-                pos += n;
-            }
-        }
-        if (bytes <= WINDOW)
-            return count;
-        input += STRIDE;
-        bytes -= STRIDE;
-        // A match can cross the limit. Resume after it, keeping the full history.
-        // 匹配可跨越分块边界，下一块从匹配结束处继续，保留完整历史。
-        pos -= STRIDE;
+    for (int i = 0; i < CHAIN_COUNT; i++)
+        w->last[i] = -NO_MATCH;
+    // Only the last three bytes affect the key. Saturate before narrowing
+    // the distance, even when the component is larger than 64 KiB.
+    // 哈希只取末三个字节。组件可超过 64 KiB，必须先截断距离再写半字。
+    u32 window = data[0] * 256u + data[1];
+    for (u32 i = 0; i < size - 2; i++) {
+        window = (window << 8) | data[i + 2];
+        u32 key = (window * 0x9e377900u) >> (32 - CHAIN_BITS);
+        u32 offset = i - w->last[key];
+        w->last[key] = i;
+        w->previous[i] = offset < NO_MATCH ? offset : NO_MATCH;
     }
+    w->previous[size - 2] = w->previous[size - 1] = NO_MATCH;
+    while (pos < size) {
+        int distance = 0;
+        if (w->previous[pos] >= NO_MATCH) {
+            buf->tokens[count++] = data[pos++];
+            continue;
+        }
+        int n = longest(w, data, pos, size, &distance);
+        // Reuse the next match when lazy parsing emits a literal. No match
+        // can beat 257 by two. / 延迟匹配命中后复用结果。最长匹配只有 258 字节。
+        if (n >= 3 && n < 257 && w->previous[pos + 1] < NO_MATCH) {
+            int next = 0;
+            int len = longest(w, data, pos + 1, size, &next);
+            if (len > n + 1) {
+                buf->tokens[count++] = data[pos++];
+                distance = next;
+                n = len;
+            }
+        }
+        if (n < 3)
+            buf->tokens[count++] = data[pos++];
+        else {
+            buf->tokens[count++] = 256 + n - 3;
+            buf->tokens[--tail] = distance - 1;
+            pos += n;
+        }
+    }
+    *split = tail;
+    return count;
 }
 
 static u32 restoreStream(StreamWork *w, StreamBuffer *buf, u8 *block, u32 start, const u8 *input, u32 size)
 {
     if (!size || size > COMPACT_CAPACITY || ((size | start) & 3) || start > COMPACT_CAPACITY - 16)
         return 0;
-    int count = tokenize(&w->match, buf, input, size);
+    int split;
+    int count = tokenize(&w->match, buf, input, size, &split);
     Writer bits = {block, (start + 12) * 8, 0};
     u32 distanceStart = 0;
     for (int stream = 0; stream < 2; stream++) {
-        int width = stream ? 11 : 9, limit = 1 << width, base = stream ? 512 : 0;
+        int width = stream ? 11 : 9, limit = 1 << width;
+        // Walk only the current alphabet and retain the original token order.
+        // 只遍历当前树的符号，按原来的出现顺序编码。
+        int step = stream ? -1 : 1;
+        int first = stream ? COMPACT_CAPACITY - 1 : 0;
+        int end = stream ? split - 1 : count;
         for (int i = 0; i < limit; i++)
             w->nodes[i].weight = 0;
-        for (int i = 0; i < count; i++) {
-            unsigned sym = buf->tokens[i] - base;
-            if (sym < (unsigned)limit)
-                w->nodes[sym].weight++;
-        }
+        for (int i = first; i != end; i += step)
+            w->nodes[buf->tokens[i]].weight++;
         int n = 0;
         for (int i = 0; i < limit; i++)
             if (w->nodes[i].weight)
@@ -205,10 +196,9 @@ static u32 restoreStream(StreamWork *w, StreamBuffer *buf, u8 *block, u32 start,
         paths(w, &bits, w->heap[1], width, 0, 0);
         if (bits.pos > COMPACT_CAPACITY * 8)
             return 0;
-        for (int i = 0; i < count; i++) {
-            unsigned sym = buf->tokens[i] - base;
-            if (sym < (unsigned)limit)
-                putbits(&bits, w->nodes[sym].code, w->nodes[sym].width);
+        for (int i = first; i != end; i += step) {
+            unsigned sym = buf->tokens[i];
+            putbits(&bits, w->nodes[sym].code, w->nodes[sym].width);
         }
         putbits(&bits, 0, (0u - bits.pos) & 31);
         if (!stream)

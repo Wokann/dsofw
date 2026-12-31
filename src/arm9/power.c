@@ -1,6 +1,10 @@
 #include "hardware/interrupt.h"
 #include "backlight.h"
 #include "thread.h"
+#ifdef EXTEND_HOTPLUG
+#include "boot_launch.h"
+#include "menu_cards.h"
+#endif
 
 #define REG_POWER (*(volatile u16 *)0x04000304)
 #define VBLANK_COUNT (*(volatile u32 *)0x027ffc3c)
@@ -326,6 +330,9 @@ void EnterSleep(u32 triggers, u32 keyMode, u32 keys)
     int powerOff = 0;
     u16 ime = SetMasterIrq(0);
     u32 mask, irqs;
+#ifdef EXTEND_HOTPLUG
+    u16 wake;
+#endif
 
     mask = Arm9DisableIrqReturnPriorMask();
     irqs = Arm9DisableIrqs(0x3fffff);
@@ -335,7 +342,15 @@ void EnterSleep(u32 triggers, u32 keyMode, u32 keys)
 
     if ((triggers & WAKE_CARTRIDGE) && !IsSlot2Present())
         triggers &= ~WAKE_CARTRIDGE;
+#ifdef EXTEND_HOTPLUG
+    /* Menu-only wake must not request the retail power-off action. */
+    wake = triggers;
+    if (MenuCardsActive && (BOOT_FLAGS & BOOT_SLOT1_READY))
+        wake |= WAKE_CARD;
+    while (RequestSleep(wake, keyMode | keys)) {}
+#else
     while (RequestSleep(triggers, keyMode | keys)) {}
+#endif
     Arm9WaitForInterrupt();
     Arm9BusyWaitByLoop4(0x332340);
     if ((triggers & WAKE_CARD) && (REG_IF & IRQ_CARD))

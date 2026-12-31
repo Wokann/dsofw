@@ -129,7 +129,12 @@ void BootMenuVBlank(void)
     GetDtcm()->irqFlags |= 1;
     if (BootMenu.reloadPalette) {
         int theme = USER_SETTINGS->profile.theme;
+    #if defined(EXTEND_PASSME) && !defined(FW_RESIDENT_ABI)
+        /* Banks 13 and 14 belong to the two cartridge icons. */
+        LoadSubObjPalette(Palette4, 0, 0x1a0);
+    #else
         LoadSubObjPalette(Palette4, 0, (u32)Palette5 - (u32)Palette4);
+    #endif
         LoadSubObjPalette(BootMenu.banner.content.palette, 0x1c0, 32);
         LoadSubBgPalette(Palette0, 0, (u32)Palette1 - (u32)Palette0);
         LoadSubBgPalette(&MenuBackdrop, 0, 2);
@@ -164,15 +169,29 @@ void BootUiOnLidOpened(void)
     }
 }
 
+#if defined(EXTEND_PASSME) && !defined(FW_RESIDENT_ABI)
 void CopyMenuCardTitle(u16 *dst)
+{
+    CopyBannerTitle(dst, &BootMenu.banner);
+}
+
+#define TITLE_BANNER (*banner)
+#define TITLE_TEXT content->titles
+void CopyBannerTitle(u16 *dst, const struct CardBanner *banner)
+#else
+/* Preserve the original instruction layout for fixed-address firmware. */
+#define TITLE_BANNER BootMenu.banner
+#define TITLE_TEXT BootMenu.banner.content.titles
+void CopyMenuCardTitle(u16 *dst)
+#endif
 {
     int i;
     int language = BootMenu.language;
-    const struct BannerContent *content = &BootMenu.banner.content;
+    const struct BannerContent *content = &TITLE_BANNER.content;
     int count = BANNER_LANGUAGES;
 
 #if FW_REGION == IQUE
-    if (BootMenu.banner.version < 2) {
+    if (TITLE_BANNER.version < 2) {
         if (language > SPANISH)
             language = ENGLISH;
         count = 6;
@@ -205,9 +224,11 @@ void CopyMenuCardTitle(u16 *dst)
         }
     }
     for (i = 0; i < 128; i++)
-        dst[i] = BootMenu.banner.content.titles[language][i];
+        dst[i] = TITLE_TEXT[language][i];
     dst[i] = 0;
 }
+#undef TITLE_BANNER
+#undef TITLE_TEXT
 
 void PlayBootChime(void)
 {

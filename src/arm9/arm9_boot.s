@@ -68,3 +68,13 @@ IrqStackBytes:	.word IrqStackSize
 IrqDispatcher:	.word Arm9DispatchIrq
 MainEntry:	.word FirmwareMainLoop	@ Thumb entry
 ReturnEntry:	.word HandoffTarget
+#ifdef KEEP_BOOT_RECORDS
+@ The BIOS and CRT consume these records by position, outside the call graph.
+@ BIOS 和启动代码按位置读取这些记录，链接器不能按普通函数引用关系丢弃它们。
+    .word header, Arm9CopyRegions, Arm9InitRecord, Arm9SdkFooter, AlarmEditorUnknown
+#if FW_REGION == INTL
+    .word ResourceWorkSpace
+#else
+    .word FirmwareSignature
+#endif
+#endif

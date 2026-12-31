@@ -1,13 +1,6 @@
 #include "slot2.h"
 
-#define SLOT2_SAMPLE ((const volatile u16 *)0x08000180)
-#define SLOT2_STATUS (*(volatile short *)0x08010420)
-#define SLOT2_CONTROL (*(volatile u16 *)0x0801040a)
-#define SLOT2_TRIES 25
-
-void Arm9SwiWaitByLoop(u32 count);
-u32 Arm9DisableIrqReturnPriorMask(void);
-u32 Arm9RestoreIrqMask(u32 mask);
+#include "slot2_device.h"
 
 /* Compared as halfwords before the launch code replaces this part of ITCM.
  * 启动代码覆盖这段 ITCM 前，先按半字与 Slot-2 内容比较。 */
@@ -24,28 +17,7 @@ void InitSlot2Device(void)
 
     LockCartridge(id);
     if (MatchesSlot2Sample()) {
-        u32 prior = Arm9DisableIrqReturnPriorMask();
-        int i;
-
-        Arm9SwiWaitByLoop(1);
-        for (i = 0; i < SLOT2_TRIES; i++) {
-            SLOT2_STATUS = 11;
-            Arm9SwiWaitByLoop(1);
-            if (SLOT2_STATUS == 11)
-                break;
-        }
-        for (i = 0; i < SLOT2_TRIES; i++) {
-            Arm9SwiWaitByLoop(1);
-            if ((SLOT2_STATUS & 0x4000) == 0x4000)
-                break;
-        }
-        SLOT2_CONTROL = 0x400;
-        for (i = 0; i < SLOT2_TRIES; i++) {
-            Arm9SwiWaitByLoop(1);
-            if (!(SLOT2_STATUS & 1))
-                break;
-        }
-        Arm9RestoreIrqMask(prior);
+        ConfigureSlot2Device();
     }
     ReleaseCartridge(id);
     FreeLockId(id);

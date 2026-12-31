@@ -66,7 +66,7 @@ same revision into 256 KiB.
 
 Each of the eleven revisions has a `versions/<revision>/config.mk` that enables
 card hotplug, PassMe, five-level backlight control, RSA patch and failsafe recovery by
-default. USG revisions also support toggling TV output with a two-second hold of **L + X** in the main menu. Override individual switches on the command line. `make compare_all`
+default. USG revisions also support toggling TV output with a two-second hold of **L + Select** in the main menu. Override individual switches on the command line. `make compare_all`
 checks the ten original images with extensions disabled. See the
 [build instructions](INSTALL.md).
 

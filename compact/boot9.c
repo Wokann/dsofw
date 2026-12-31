@@ -78,7 +78,7 @@ static __attribute__((target("thumb"), noinline)) void decodeFonts(const Header 
         stream += f->bytes;
         base = f->glyphs;
     }
-    // Restore message banks last. / 最后恢复八套菜单消息。
+    // Resume the menu graphics and message banks. / 续解菜单图块和消息。
     u32 bytes = h->size[4] - COMPACT_PLANES;
     copyBackward((u8 *)w, (u8 *)SAVE_DATA, LZ_SIZE);
     if (unpack(COMPACT_FLAT, bytes, 0, &w->lz.model, &w->lz.mix, 0, draw))
@@ -86,8 +86,8 @@ static __attribute__((target("thumb"), noinline)) void decodeFonts(const Header 
     // Banks are contiguous. Bound each table by its own BMG file before
     // undoing the delta encoding. The final CRC covers all eight banks.
     // 八份 BMG 连续存放。按各自文件长度限定偏移表，恢复后统一校验。
-    u8 *file = COMPACT_FLAT + COMPACT_EARLY;
-    u32 left = bytes - COMPACT_EARLY;
+    u8 *file = COMPACT_FLAT + COMPACT_MESSAGES;
+    u32 left = bytes - COMPACT_MESSAGES;
     for (int i = 0; i < 8; ++i) {
         if (left < 48)
             stop();
@@ -100,12 +100,30 @@ static __attribute__((target("thumb"), noinline)) void decodeFonts(const Header 
         file += size;
         left -= size;
     }
+    // The dictionary is now dead. Restore the two holes, then put the
+    // graphics in link order in the snapshot without touching live SDAT.
+    // 字典已用完。填回两段延后图块，按链接顺序还原校验副本，避开运行中的声音数据。
+    copyBackward((u8 *)COMPACT_PANELS, COMPACT_FLAT + COMPACT_EARLY, COMPACT_PANEL_BYTES);
+    copyBackward((u8 *)COMPACT_KEYS, COMPACT_FLAT + COMPACT_EARLY + COMPACT_PANEL_BYTES,
+                 COMPACT_LOGOS - COMPACT_KEYS);
+    copyBackward(COMPACT_FLAT + COMPACT_PREFIX, (const u8 *)COMPACT_PANELS, COMPACT_TAIL - COMPACT_PANELS);
+    // The decoder is finished. Use the first 4 KiB of its ITCM workspace
+    // for four CRC16 tables. A byte at offset zero has three more bytes to go.
+    // 解码结束，复用 ITCM 工作区前 4 KiB。字内第一个字节还需推进其余三个字节。
+    u32 (*table)[256] = (u32 (*)[256])LATE_WORK;
+    for (u32 i = 0; i < 256; ++i) {
+        u32 crc = i;
+        for (int j = 3; j >= 0; --j) {
+            for (int bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ ((crc & 1) ? 0xa001 : 0);
+            table[j][i] = crc;
+        }
+    }
     while (COMPACT_WORK != COMPACT_STREAMS_READY)
         if (draw)
             draw(0);
 }
 
-__attribute__((section(".late")))
 void finishCjk(void (*draw)(unsigned))
 {
     const Header *h = ARCHIVE;

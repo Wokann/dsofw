@@ -6,7 +6,10 @@
  * their own inverse. The character map and metrics never move.
  * 前 327 字复用韩版点阵。紧接着放入健康提示其余字形，成对交换两次即可
  * 还原，不调整字符映射和字宽。下标与原始字库的对应关系由构建检查。 */
-enum { WARNING_FIRST = 327, WARNING_END = 352, WARNING_NATIVE = 2930 };
+enum {
+    WARNING_FIRST = 327, WARNING_END = 352, WARNING_NATIVE = 2930,
+    WARNING_READY = WARNING_NATIVE + WARNING_END
+};
 static void SwapWarningGlyphs(unsigned short *plane)
 {
     static const unsigned short later[WARNING_END - WARNING_FIRST] = {

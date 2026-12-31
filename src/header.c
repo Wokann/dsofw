@@ -38,7 +38,7 @@ const FirmwareHeader header = {
         .id = "MACi",
     #endif
     #ifdef COMPACT_256
-        .arm9Ram = (0x02800000 - 0x02100000) >> (2 + ARM9_RAM_SHIFT),
+        .arm9Ram = (0x02800000 - 0x023F6000) >> (2 + ARM9_RAM_SHIFT),
         .arm7Ram = (0x03810000 - 0x0380E000) >> (2 + ARM7_RAM_SHIFT),
     #else
         .arm9Ram = (0x02800000 - 0x02320000) >> (2 + ARM9_RAM_SHIFT),
