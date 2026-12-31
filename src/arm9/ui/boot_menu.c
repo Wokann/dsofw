@@ -18,8 +18,7 @@
 
 enum { KEY_A = 1 };
 #ifdef EXTEND_PASSME
-#include "legacy_slot1.h"
-enum { KEY_R = 0x100, KEY_L = 0x200, KEY_SELECT = 4 };
+enum { KEY_R = 0x100 };
 #endif
 
 struct BootMenu BootMenu;
@@ -334,18 +333,12 @@ int UpdateBootMenu(void)
 
     UpdateInputState();
 #ifdef EXTEND_PASSME
-    UpdateMenuCards();
+    if (BootMenu.showPanels)
+        UpdateMenuCards();
+#endif
+#ifdef EXTEND_PASSME
     if (BootMenu.alarm.state != ALARM_IDLE || BootMenu.state != BROWSE_MENU)
         UpdateSlot2Mode(0, 0);
-    {
-        int legacy = CheckLegacyShortcut(BootMenu.state == BROWSE_MENU &&
-            BootMenu.alarm.state == ALARM_IDLE && !BootMenu.slot1 &&
-            KeysHeld(0xfff) == (KEY_L | KEY_SELECT) && !TouchPressed());
-        if (legacy > 0)
-            LaunchSlot2Nds();
-        else if (legacy < 0)
-            PlayUiSound(SFX_INVALID);
-    }
 #endif
     ResetSpriteLists();
     if (BootMenu.showPanels && !BootMenu.hidePanels)

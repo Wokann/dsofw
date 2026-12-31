@@ -98,6 +98,10 @@ void CopyMenuCardTitle(u16 *dst);
 void UpdateMenuCards(void);
 #endif
 #ifdef EXTEND_PASSME
+extern struct CardBanner Slot2Banner;
+#if FW_REGION == INTL
+void CopyBannerTitle(u16 *dst, const struct CardBanner *banner);
+#endif
 int UpdateSlot2Mode(int pressed, int held);
 int MenuSlot2NdsMode(void);
 int LoadMenuSlot2Nds(void);

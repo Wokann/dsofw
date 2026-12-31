@@ -21,8 +21,8 @@ def international9(text):
     for section in ("text", "data", "bss"):
         anchor = "analog_clock" if section == "data" else "boot_menu"
         text = after(text, f"{anchor}.o(.{section})",
-                     [f"{unit}.o(.{section})" for unit in ("menu_cards", "menu_slot2", "slot2_nds", "legacy_slot1")
-                      if unit in ("menu_cards", "menu_slot2") or section != "data"])
+                     [f"{unit}.o(.{section})" for unit in ("menu_cards", "menu_slot2", "slot2_nds")
+                      if unit != "slot2_nds" or section != "data"])
     text = text.replace("        signature_heap.o(.bss)\n", "")
     return text.rstrip().rsplit("}", 1)[0] + """
     .bss :
@@ -38,14 +38,14 @@ def international9(text):
 def resident(script, cpu):
     """Keep every original P3/P4 dependency at its published address."""
     if cpu == 9:
-        moved = ["main", "boot_menu", "slot2", "boot_launch", "handoff"]
-        extra = ["menu_cards", "menu_slot2", "slot2_nds", "legacy_slot1"]
+        moved = ["main", "boot_menu", "menu_draw", "slot2", "boot_launch", "handoff"]
+        extra = ["menu_cards", "menu_slot2", "slot2_nds"]
         base = "0x023E0000"
         marker = "    .copy9 :"
         copy = "SIZEOF(.dtcm)"
     else:
         moved = ["boot_reset", "boot_control"]
-        extra = ["legacy_card"]
+        extra = []
         base = "0x03809000"
         marker = "    .copy7 :"
         copy = "Arm7ResetSize"
@@ -60,6 +60,7 @@ def resident(script, cpu):
     code = [name + ".o(.text)" for name in moved + extra]
     zeros = [name + ".o(.bss)" for name in extra if name != "menu_cards"]
     if cpu == 9:
+        code.extend(name + ".o(.data)" for name in extra)
         script = after(script, "rtc.o(.bss)", ["Arm9ResidentEnd = .;"])
         script = script.replace("SECTIONS\n{", f"SECTIONS\n{{\n    Arm9ResourceLimit = {base};")
         script = script.replace("message_tables.o(.data)", "abi9.o(.abi_messages)")
@@ -90,7 +91,4 @@ if sys.argv[3] != "INTL":
     script = resident(script, cpu)
 elif cpu == 9:
     script = international9(script)
-else:
-    for section in ("text", "bss"):
-        script = after(script, f"boot_control.o(.{section})", [f"legacy_card.o(.{section})"])
 output.write_text(script, encoding="utf-8")

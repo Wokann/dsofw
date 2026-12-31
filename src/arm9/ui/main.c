@@ -166,7 +166,7 @@ void FirmwareMainLoop(void)
             DisableMainDisplay();
             SUB_DISPLAY &= ~0x10000;
 #ifdef EXTEND_PASSME
-            if (MenuSlot2NdsMode()) {
+            if (!GetFrameState()->bootSlot2 && MenuSlot2NdsMode()) {
                 LaunchSlot2Nds();
                 for (;;) {}
             }

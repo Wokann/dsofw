@@ -41,6 +41,17 @@ InitializeResidentCode:
     .space 2204-24
 #endif
 
+.section .abi_menu_draw,text
+.thumb
+.align 2
+#if FW_REGION == KOR
+    .space 736
+#elif FW_IQUE_VERSION == 2
+    .space 736
+#else
+    .space 756
+#endif
+
 .section .abi_slot2,text
 .thumb
 .align 2

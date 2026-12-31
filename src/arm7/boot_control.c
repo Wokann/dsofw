@@ -60,7 +60,6 @@ void Arm7SwiWaitByLoop(u32 count);
 
 
 #ifdef EXTEND_PASSME
-#include "legacy_slot1.h"
 void LaunchSlot2Arm7(u32 request);
 void TestSlot2Arm7(u32 request);
 #endif
@@ -104,11 +103,7 @@ void RunBootTransferStateMachine(void)
 #if (FW_REGION == INTL && FW_INTL_VERSION >= 3) || FW_REGION == IQUE || FW_REGION == KOR
     BootSpiLockId = GetArm7LockId();
 #endif
-#ifdef EXTEND_PASSME
-    Arm7SetPxiReceiveCallback(2, ReceivePassmeRequest);
-#else
     Arm7SetPxiReceiveCallback(2, ReceiveBootRequest);
-#endif
     Arm7CreateThread(&Transfer.thread, RunTransferRequestServiceLoop, 0,
                      TransferStack + STACK_SIZE, STACK_SIZE, 14);
 

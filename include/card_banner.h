@@ -31,6 +31,10 @@ struct CardBanner {
     struct BannerContent content;
 };
 
+#ifdef EXTEND_PASSME
+int ValidateMenuBanner(struct CardBanner *banner);
+int ReadSlot2Banner(struct CardBanner *banner);
+#endif
 int CopyCardBanner(struct CardBanner *dst);
 
 #endif

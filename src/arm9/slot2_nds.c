@@ -1,16 +1,16 @@
 #ifdef EXTEND_PASSME
 #include "arm9/cache.h"
+#include "byte_memory.h"
+#include "card_banner.h"
 #include "boot_info.h"
 #include "boot_shared.h"
-#include "passme_image.h"
-#include "legacy_slot1.h"
 #include "nitro/mi.h"
 
 #define PROGRAM_BASE 0x02000000
 #define PROGRAM_END  SLOT2_WORK_ADDRESS
 
 extern const u8 Slot2TailStart[], Slot2TailEnd[];
-void ReadSlot2Bytes(u32 offset, void *buffer, u32 bytes);
+int ReadSlot2Bytes(u32 offset, void *buffer, u32 bytes);
 u32 Arm9SwiGetCrc16(u32 seed, const void *data, u32 size);
 void DrainWriteBuffer(void);
 
@@ -30,7 +30,7 @@ static int ValidImage(u32 offset, u32 entry, const struct ImageRange *image, u32
            ((entry & 1) || !(entry & 3));
 }
 
-int ValidNdsImages(const struct CardHeader *header, u32 limit)
+static int ValidNdsImages(const struct CardHeader *header, u32 limit)
 {
     const struct ImageRange *a = &header->arm9, *b = &header->arm7;
 
@@ -53,19 +53,35 @@ int ValidNdsImages(const struct CardHeader *header, u32 limit)
 int SampleSlot2Nds(u16 *crc)
 {
     u16 high;
-    u32 limit;
 
-    ReadSlot2Bytes(0x2a, &high, 2);
+    if (!ReadSlot2Bytes(0x2a, &high, 2))
+        return -1;
     if (high < 0x200 || high >= 0x228)
         return 0;
-    ReadSlot2Bytes(0, &sample, sizeof(sample));
-    limit = sample.usedRomSize ? sample.usedRomSize : 0x02000000;
-    if (!ValidNdsImages(&sample, limit) ||
-        Arm9SwiGetCrc16(0xffff, sample.logo, sizeof(sample.logo)) != sample.logoCrc ||
-        Arm9SwiGetCrc16(0xffff, &sample, sizeof(sample) - 2) != sample.headerCrc)
+    if (!ReadSlot2Bytes(0, &sample, sizeof(sample)))
+        return -1;
+    /* Old loaders may leave the capacity and checksum fields unset.
+     * Bound both programs by the actual Slot-2 window, then fingerprint the live header. */
+    if (!ValidNdsImages(&sample, 0x02000000))
         return 0;
-    *crc = sample.headerCrc;
-    return 1;
+    *crc = Arm9SwiGetCrc16(0xffff, &sample, sizeof(sample) - 2);
+    return *crc == sample.headerCrc ||
+           ((!sample.headerCrc || sample.headerCrc == 0xffff) && MatchesBiosLogo(sample.logo));
+}
+
+int ReadSlot2Banner(struct CardBanner *banner)
+{
+    u32 off = sample.bannerOffset;
+    return !(off & 1) && InRange(off, sizeof(*banner), sizeof(sample), 0x02000000) &&
+           ReadSlot2Bytes(off, banner, sizeof(*banner)) && ValidateMenuBanner(banner);
+}
+
+/* Read the live header at every checkpoint.
+ * 每个检查点均重新读取卡头。 */
+static int SameImage(u16 expected)
+{
+    u16 crc;
+    return SampleSlot2Nds(&crc) == 1 && crc == expected;
 }
 
 /* Request a reversible ARM7 check before touching the live program or UI.
@@ -96,12 +112,12 @@ static int TestHandoff(u32 request)
     return left && reply == SLOT2_TEST_OK;
 }
 
-int TestNdsHandoff(void)
+static int TestNdsHandoff(void)
 {
     return TestHandoff(SLOT2_TEST_IMAGE);
 }
 
-void CommitNdsImage(const struct CardHeader *header)
+static void CommitNdsImage(const struct CardHeader *header)
 {
     u32 size = Slot2TailEnd - Slot2TailStart;
     /* Keep the real destination in the header. ARM7 copies the staged
@@ -117,37 +133,32 @@ void CommitNdsImage(const struct CardHeader *header)
 static int VerifyProgram(u32 offset, u32 dst, u32 length)
 {
     u32 *buffer = (u32 *)SLOT2_WORK_ADDRESS;
-    const u32 *loaded = (const u32 *)dst;
     while (length) {
         u32 n = length > SLOT2_PROBE_BYTES ? SLOT2_PROBE_BYTES : length;
-        u32 i;
-        ReadSlot2Bytes(offset, buffer, n);
-        for (i = 0; i < n / 4; ++i)
-            if (buffer[i] != *loaded++)
-                return 0;
+        if (!ReadSlot2Bytes(offset, buffer, n) || CompareBytes(buffer, (void *)dst, n))
+            return 0;
+        dst += n;
         offset += n;
         length -= n;
     }
     return 1;
 }
 
-static void CopyProgram(u32 offset, u32 dst, u32 length)
+static int CopyProgram(u32 offset, u32 dst, u32 length)
 {
-    ReadSlot2Bytes(offset, (void *)dst, length);
+    if (!ReadSlot2Bytes(offset, (void *)dst, length))
+        return 0;
     CleanDataCacheRange((void *)dst, length);
+    return 1;
 }
 
 /* Return zero before any program writes, negative after a partial load,
  * or one when both CPUs can commit to the handoff. */
 int StageSlot2Nds(int pass, u16 expected)
 {
-    u16 crc;
-
-    if (!DrainLegacyRequest())
-        return 0;
     if (pass) {
-        ReadSlot2Bytes(0, (void *)SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
-        CleanDataCacheRange((void *)SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
+        if (!CopyProgram(0, SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES))
+            return 0;
         DrainWriteBuffer();
         if (Arm9SwiGetCrc16(0xffff, (void *)SLOT2_WORK_ADDRESS, sizeof(struct GbaHeader)) != expected ||
             !TestHandoff(SLOT2_TEST_CARD))
@@ -155,20 +166,18 @@ int StageSlot2Nds(int pass, u16 expected)
         Slot2BootRequest = SLOT2_CARD_BOOT;
     } else {
         u32 dst;
-        if (!SampleSlot2Nds(&crc) || crc != expected)
-            return 0;
-        if (!TestNdsHandoff())
+        if (!SameImage(expected) || !TestNdsHandoff())
             return 0;
         dst = sample.arm7.start;
         if (dst >= SLOT2_STAGE_END)
             dst = SLOT2_STAGE_BASE;
-        CopyProgram(sample.arm9Offset, sample.arm9.start, sample.arm9.length);
-        CopyProgram(sample.arm7Offset, dst, sample.arm7.length);
-        if (!SampleSlot2Nds(&crc) || crc != expected)
+        if (!CopyProgram(sample.arm9Offset, sample.arm9.start, sample.arm9.length) ||
+            !CopyProgram(sample.arm7Offset, dst, sample.arm7.length) ||
+            !SameImage(expected))
             return -1;
         if (!VerifyProgram(sample.arm9Offset, sample.arm9.start, sample.arm9.length) ||
             !VerifyProgram(sample.arm7Offset, dst, sample.arm7.length) ||
-            !SampleSlot2Nds(&crc) || crc != expected)
+            !SameImage(expected))
             return -1;
         CommitNdsImage(&sample);
     }

@@ -5,7 +5,6 @@
 #include "ui_controls.h"
 #include "ui_flags.h"
 
-
 #ifdef NTR
     static const int LightPalettes[2] = { 0, 1 };
 #endif
@@ -42,6 +41,11 @@ void DrawBootMenu(void)
         struct MenuTile *tile = &BootMenu.tiles[i];
         int mode = 1;
         int palette;
+    #ifdef EXTEND_PASSME
+        int second = i == SLOT2 && Slot2Banner.version;
+    #else
+        enum { second = 0 };
+    #endif
         y = tile->config.y + BootMenu.offset;
         if (y > 128)
             y = 128;
@@ -61,12 +65,12 @@ void DrawBootMenu(void)
             palette = ButtonPalettes[0];
             break;
         }
-        if (i == SLOT1) {
-            if (BootMenu.slot1) {
+        if (i == SLOT1 || second) {
+            if (second || BootMenu.slot1) {
                 union Sprite sprite;
                 sprite.words[0] = (((tile->config.x + 40) & 0x1ff) << 16)
                                 | (((y + 79) & 0xff) | (mode << 10) | OBJ_32x32);
-                sprite.halves[2] = 0xe7fc;
+                sprite.halves[2] = second ? 0xd7f8 : 0xe7fc;
                 AppendSprite(list, &sprite, 0);
             } else {
                 palette = 4;

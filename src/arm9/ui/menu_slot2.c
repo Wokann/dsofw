@@ -1,47 +1,82 @@
 #ifdef EXTEND_PASSME
 #include "arm9/cache.h"
+#include "byte_memory.h"
 #include "boot_info.h"
 #include "boot_transfer.h"
 #include "messages.h"
 #include "boot_menu.h"
+#include "menu_cards.h"
 #include "graphics_load.h"
 #include "game_patch.h"
 #include "nitro/mi.h"
 #include "system_frame.h"
 #include "text_layouts.h"
-#ifdef EXTEND_PASSME
 int SampleSlot2Nds(u16 *crc);
 int StageSlot2Nds(int pass, u16 expected);
-#endif
 void UpdateCardFlags(u32 mask, u32 value);
 int SampleSlot2Header(struct GbaHeader *header);
-void ReadSlot2Bytes(u32 offset, void *buffer, u32 bytes);
-void InitSlot2Device(void);
-int CheckSlot2Logo(void);
-int WasSlot2Removed(void);
+#include "slot2_device.h"
+void ReadSlot2Logo(u16 *dst);
+int MatchesSlot2Logo(const u16 *logo);
 u32 Arm9SwiGetCrc16(u32 seed, const void *data, u32 size);
-void CancelMenuCardSelection(int slot);
+
+struct CardBanner Slot2Banner;
+static struct {
+    int rawNds, dualMode, ndsSelected, direct;
+    unsigned hold, ndsSamples;
+    u16 ndsCrc;
+    unsigned bannerRetries;
+} mode;
+enum { SLOT2_HOLD_FRAMES = 120, BANNER_RETRIES = 3 };
+static struct MenuCardState slot2;
 
 static struct GbaHeader gba;
+static u16 menuLogo[110];
+
+static int TryCheckSlot2Logo(void)
+{
+    int result;
+    if (TryLockCartridge(0x6d))
+        return -1;
+    ReadSlot2Logo(menuLogo);
+    result = MatchesSlot2Logo(menuLogo);
+    ReleaseCartridge(0x6d);
+    return result;
+}
+
+/* Defer the whole mount on contention, before publishing the new identity.
+ * 特殊设备初始化遇忙时延后挂载，不提前发布身份。 */
+static int TryInitMenuDevice(void)
+{
+    unsigned i;
+    if (gba.moduleId || gba.makerCode != 0x3130 || gba.gameCode)
+        return 1;
+    if (TryLockCartridge(0x6d))
+        return 0;
+    for (i = 0; i < 16 && Slot2Sample[i] == SLOT2_SAMPLE[i]; ++i) {}
+    /* Recheck under the same lock as the configuration writes.
+     * 在执行配置写入的同一把锁内复核卡头。 */
+    if (!SameSlot2Tail((const volatile struct GbaHeader *)0x08000000, &gba)) {
+        ReleaseCartridge(0x6d);
+        return 0;
+    }
+    if (i == 16)
+        ConfigureSlot2Device();
+    ReleaseCartridge(0x6d);
+    return 1;
+}
+
 static unsigned slot2Samples;
 static u16 lastSlot2Crc;
 static int slot2Mounted;
-#ifdef EXTEND_PASSME
-static int rawNds, dualMode, ndsSelected;
-enum { SLOT2_HOLD_FRAMES = 120 };
-static unsigned slot2Hold;
-static unsigned ndsSamples;
-static u16 ndsCrc;
-#endif
 static int unknownSlot2;
 
 static void RemoveSlot2(void)
 {
+    MIi_CpuClear16(0, &mode, sizeof(mode));
+    Slot2Banner.version = 0;
+    slot2.status = CARD_UNCHECKED;
     unknownSlot2 = 0;
-#ifdef EXTEND_PASSME
-    slot2Hold = 0;
-    rawNds = dualMode = ndsSelected = ndsSamples = 0;
-#endif
     UpdateCardFlags(BOOT_HAS_SLOT2, 0);
     slot2Mounted = 0;
     slot2Samples = 0;
@@ -66,79 +101,121 @@ static int GbaHeaderChecksumMatches(const struct GbaHeader *header)
     return (sum & 0xff) == 0;
 }
 
-#ifdef EXTEND_PASSME
-static void DrawSlot2Mode(void)
+/* Both slots use the same CRC chain. Never interpret bytes after an older banner as titles. */
+int ValidateMenuBanner(struct CardBanner *banner)
+{
+    u16 *expected = (u16 *)banner + 1;
+    u8 *data = (u8 *)&banner->content;
+    u32 crc = 0xffff, size = 0x820;
+    int i;
+    if (!banner->version)
+        return 0;
+    for (i = 0; i < BANNER_LANGUAGES - 5; ++i) {
+        if (i < banner->version) {
+            crc = Arm9SwiGetCrc16(crc, data, size);
+            if (crc != expected[i])
+                return 0;
+        } else {
+            MIi_CpuClear16(0, data, size);
+        }
+        data += size;
+        size = sizeof(banner->content.titles[0]);
+    }
+    return 1;
+}
+
+static void DrawSlot2Mode(unsigned retries)
 {
     enum { NDS_TITLE = 164 };
-    DrawMessage(&BootMenu.tiles[SLOT2].label, &TextLayouts.boot, ndsSelected ? NDS_TITLE : 47);
+    struct MessageBox *label = &BootMenu.tiles[SLOT2].label;
+    struct BannerContent *icon = &Slot2Banner.content;
+    u16 title[129];
+
+    mode.bannerRetries = 0;
+    if (mode.direct && ReadSlot2Banner(&Slot2Banner)) {
+        /* Slot-2 owns OBJ tiles 1016..1019 and palette 13. Slot-1 keeps 1020..1023 and 14. */
+        CleanDataCacheRange(icon, sizeof(icon->tiles) + sizeof(icon->palette));
+        LoadSubObjTiles(icon->tiles, 0x1fc00, sizeof(icon->tiles));
+        LoadSubObjPalette(icon->palette, 0x1a0, sizeof(icon->palette));
+    #if FW_REGION != INTL
+        int lang = BootMenu.language;
+        if (!icon->titles[lang][0])
+            lang = ENGLISH;
+        MIi_CpuCopy16(icon->titles[lang], title, sizeof(icon->titles[0]));
+        title[128] = 0;
+    #else
+        CopyBannerTitle(title, &Slot2Banner);
+    #endif
+        if (title[0]) {
+            label->entry = GetMessageLayoutEntry(MenuButtons[SLOT1].message);
+            DrawMessageText(label, title);
+            return;
+        }
+    } else {
+        Slot2Banner.version = 0;
+        if (mode.direct)
+            mode.bannerRetries = retries;
+    }
+    DrawMessage(label, &TextLayouts.boot, mode.ndsSelected ? NDS_TITLE : 47);
 }
 
 int MenuSlot2NdsMode(void)
 {
-    return ndsSelected;
+    return mode.ndsSelected;
 }
 
 /* One transition per R press. Only a fresh press on this card starts the
  * two-second timer. Releasing R leaves the selected mode in place. */
 int UpdateSlot2Mode(int pressed, int held)
 {
-    if (!held || BootMenu.focus.selected != SLOT2 || !BootMenu.slot2 ||
-        !slot2Mounted || rawNds) {
-        slot2Hold = 0;
+    if (!held || !BootMenu.slot2 || !slot2Mounted || slot2.status == CARD_SUSPECT) {
+        mode.hold = 0;
         return 0;
     }
-    if (dualMode) {
-        if (!pressed)
-            return 0;
-    } else {
-        if (pressed)
-            slot2Hold = 0;
-        else if (!slot2Hold || slot2Hold == SLOT2_HOLD_FRAMES)
-            return 0;
-        if (++slot2Hold < SLOT2_HOLD_FRAMES)
-            return 0;
-        if (!ndsSelected && (!GbaHeaderChecksumMatches(&gba) || !CheckSlot2Logo()))
-            return 0;
+    /* A busy frame pauses the press. Only a confirmed card can switch. */
+    if (pressed)
+        mode.hold = 1;
+    if (!mode.hold || slot2.status != CARD_CONFIRMED)
+        return 0;
+    if (!mode.dualMode && mode.hold < SLOT2_HOLD_FRAMES) {
+        ++mode.hold;
+        return 0;
     }
-    ndsSelected = !ndsSelected;
-    DrawSlot2Mode();
+    mode.direct = 0;
+    if (!mode.ndsSelected) {
+        int image;
+        if (!mode.dualMode) {
+            int logo = GbaHeaderChecksumMatches(&gba) ? TryCheckSlot2Logo() : 0;
+            if (logo < 0)
+                return 0;
+            if (!logo) {
+                mode.hold = 0;
+                return 0;
+            }
+        }
+        image = SampleSlot2Nds(&mode.ndsCrc);
+        if (image < 0)
+            return 0;
+        mode.direct = image;
+    }
+    mode.hold = 0;
+    mode.ndsSelected = !mode.ndsSelected;
+    DrawSlot2Mode(BANNER_RETRIES);
     return 1;
 }
 
 static int IsPassCard(void)
 {
-    /* FlashMe FP2: PASS game code or exact DSBooter title prefix. */
-    const u8 *t = gba.title;
-    return gba.gameCode == 0x53534150 ||
-           (t[0] == 'D' && t[1] == 'S' && t[2] == 'B' && t[3] == 'o' &&
-            t[4] == 'o' && t[5] == 't' && t[6] == 'e' && t[7] == 'r');
-}
-#endif
-
-/* A board without a module ID may still map an executable ROM. Reject
- * constant and address-echo open bus reads. Display as a non-bootable module. */
-static int SampleUnknownSlot2(void)
-{
-    u16 words[16];
-    unsigned i;
-    ReadSlot2Bytes(0, words, sizeof(words));
-    for (i = 1; i < 16; i++) {
-        if (words[i] != words[0] && words[i] != (u16)(words[0] + i)) {
-            ReadSlot2Bytes(0, &gba, sizeof(gba));
-            return 1;
-        }
-    }
-    return 0;
+    return !CompareBytes(&gba.gameCode, "PASS", 4) || !CompareBytes(gba.title, "DSBooter", 8);
 }
 
-#ifdef EXTEND_PASSME
 static int Slot2LoaderStillPresent(void)
 {
-    return BootMenu.slot2 && slot2Mounted && ndsSelected &&
-           SampleSlot2Header(&gba) &&
+    return BootMenu.slot2 && slot2Mounted && mode.ndsSelected &&
+           SampleSlot2Header(&gba) == 1 &&
            Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba)) == lastSlot2Crc &&
            gba.fixed == 0x96 && GbaHeaderChecksumMatches(&gba) &&
-           (!dualMode || IsPassCard()) && CheckSlot2Logo();
+           (!mode.dualMode || IsPassCard()) && TryCheckSlot2Logo() == 1;
 }
 
 int LoadMenuSlot2Nds(void)
@@ -147,144 +224,164 @@ int LoadMenuSlot2Nds(void)
     if (
         (BOOT_SHARED->arm7State != WAIT_REQUEST && BOOT_SHARED->arm7State != UI_STAGED)) {
         CancelMenuCardSelection(SLOT2);
-        slot2Hold = 0;
+        mode.hold = 0;
         return 0;
     }
-    if (!rawNds && !Slot2LoaderStillPresent()) {
+    if (!mode.rawNds && !Slot2LoaderStillPresent()) {
         RemoveSlot2();
         return 0;
     }
-    staged = StageSlot2Nds(!rawNds, rawNds ? ndsCrc : lastSlot2Crc);
-    if (!staged) {
-        /* The program areas and the live Slot-1 header are still intact. */
-        RemoveSlot2();
-        return 0;
-    }
+    staged = StageSlot2Nds(!mode.direct, mode.direct ? mode.ndsCrc : lastSlot2Crc);
     if (staged < 0) {
         /* The two slots use the same program RAM. Discard a partial load. */
         UpdateCardFlags(BOOT_HAS_SLOT1 | BOOT_SLOT1_READY, 0);
         BootMenu.slot1 = 0;
+    }
+    if (staged <= 0) {
         RemoveSlot2();
         return 0;
     }
     /* Only raw images have replaced the staged Slot-1 program. */
-    UpdateCardFlags(rawNds ? BOOT_SLOT1_READY : 0, BOOT_SLOT2_NDS);
+    UpdateCardFlags(mode.direct ? BOOT_SLOT1_READY : 0, BOOT_SLOT2_NDS);
     return 1;
 }
-#endif
+
+static void PublishSlot2Identity(int game)
+{
+    struct Slot2Identity *cart = BootCartridge();
+    unsigned i;
+    cart->removed = 1;
+    MIi_CpuCopy16(&gba, &LaunchWork.gba, sizeof(gba));
+    cart->module.id = gba.moduleId;
+    for (i = 0; i < 3; ++i)
+        cart->info[i] = gba.info[i];
+    cart->makerCode = gba.makerCode;
+    cart->gameCode = gba.gameCode;
+    cart->checkGameCode = game;
+    cart->removed = 0;
+}
+
+static void ConfirmSlot2(void)
+{
+    slot2.status = CARD_CONFIRMED;
+    if (mode.bannerRetries)
+        DrawSlot2Mode(mode.bannerRetries - 1);
+}
 
 void PollMenuSlot2(void)
 {
     struct Slot2Identity *cart = BootCartridge();
     u16 crc;
-    int i, game, unknown;
+    int game, unknown, sample;
 
-#ifdef EXTEND_PASSME
-    if (rawNds) {
-        if (SampleSlot2Nds(&crc) && crc == ndsCrc)
+    BeginCardSample(&slot2);
+    if (!BootMenu.slot2 && slot2.status != CARD_SUSPECT &&
+        GetFrameState()->frame % 4)
+        return;
+    sample = SampleSlot2Header(&gba);
+    if (sample < 0)
+        return;
+    /* A GBA logo occupies the DS program fields. The fixed byte and checksum
+     * alone can also occur in a valid DS image. */
+    if (mode.rawNds || (!BootMenu.slot2 &&
+        (sample != 1 || !MatchesBiosLogo((const u16 *)gba.logo)))) {
+        int raw = SampleSlot2Nds(&crc);
+        if (raw < 0)
             return;
-        RemoveSlot2();
-    }
-#endif
-    if (BootMenu.slot2) {
-        if (SampleSlot2Header(&gba) && gba.fixed == 0x96 && gba.gameCode == cart->gameCode &&
-            gba.moduleId == cart->module.id && gba.makerCode == cart->makerCode) {
-            crc = Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba));
-            if (!slot2Mounted || lastSlot2Crc == crc) {
-#ifdef EXTEND_PASSME
-                if (!slot2Mounted)
-                    dualMode = IsPassCard() && GbaHeaderChecksumMatches(&gba) && CheckSlot2Logo();
-#endif
-                slot2Mounted = 1;
-                lastSlot2Crc = crc;
+        if (raw) {
+            if (mode.rawNds && crc == mode.ndsCrc) {
+                ConfirmSlot2();
                 return;
             }
-        }
-        RemoveSlot2();
-    } else if (BootMenu.slot2Present && !unknownSlot2 && WasSlot2Removed()) {
-        RemoveSlot2();
-    }
-    if (GetFrameState()->frame % 4)
-        return;
-#ifdef EXTEND_PASSME
-    if (SampleSlot2Nds(&crc)) {
-        if (BootMenu.slot2Present)
-            RemoveSlot2();
-        slot2Samples = 0;
-        if (ndsCrc != crc)
-            ndsSamples = 0;
-        ndsCrc = crc;
-        if (++ndsSamples >= 3) {
-            rawNds = ndsSelected = 1;
-            BootMenu.slot2 = BootMenu.slot2Present = 1;
-            DrawSlot2Mode();
-        }
-        return;
-    }
-    ndsSamples = 0;
-#endif
-    unknown = !SampleSlot2Header(&gba);
-    if (unknown && !SampleUnknownSlot2()) {
-        slot2Samples = 0;
-        if (BootMenu.slot2Present)
-            RemoveSlot2();
-        return;
-    }
-    crc = Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba));
-    if (BootMenu.slot2Present && (unknownSlot2 || unknown)) {
-        if (unknownSlot2 && unknown && crc == lastSlot2Crc)
+            if (mode.rawNds || BootMenu.slot2Present) {
+                if (CardMissingTwice(&slot2))
+                    RemoveSlot2();
+                return;
+            }
+            slot2Samples = 0;
+            if (crc != mode.ndsCrc)
+                mode.ndsSamples = 0;
+            mode.ndsCrc = crc;
+            if (++mode.ndsSamples == 3) {
+                mode.rawNds = mode.direct = mode.ndsSelected = 1;
+                BootMenu.slot2 = BootMenu.slot2Present = 1;
+                DrawSlot2Mode(BANNER_RETRIES);
+            }
             return;
-        RemoveSlot2();
+        }
+        mode.ndsSamples = 0;
+        if (mode.rawNds) {
+            if (CardMissingTwice(&slot2))
+                RemoveSlot2();
+            return;
+        }
     }
-    if (BootMenu.slot2Present) {
-        /* A module and a game may share the same ID. */
-        if (gba.moduleId == cart->module.id && gba.fixed == LaunchWork.gba.fixed &&
-            gba.gameCode == cart->gameCode && gba.makerCode == cart->makerCode &&
-            (!slot2Mounted || lastSlot2Crc == crc)) {
+    unknown = sample == 2;
+    crc = sample ? Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba)) : 0;
+    if (BootMenu.slot2 || BootMenu.slot2Present) {
+        int same = unknown ? unknownSlot2 :
+            !unknownSlot2 && sample && gba.moduleId == cart->module.id &&
+            SameSlot2Tail(&gba, &LaunchWork.gba);
+        if (sample && same && (!slot2Mounted || lastSlot2Crc == crc)) {
+            if (!unknown)
+                cart->removed = 0;
+            if (!slot2Mounted && BootMenu.slot2 && IsPassCard() && GbaHeaderChecksumMatches(&gba)) {
+                int logo = TryCheckSlot2Logo();
+                if (logo < 0)
+                    return;
+                mode.dualMode = logo;
+            }
             slot2Mounted = 1;
             lastSlot2Crc = crc;
+            if (BootMenu.slot2)
+                ConfirmSlot2();
+            else
+                slot2.status = CARD_UNCHECKED;
             return;
         }
-        RemoveSlot2();
+        /* Suspend device writes on the first mismatch. / 首次失配即暂停设备写入。 */
+        cart->removed = 1;
+        if (CardMissingTwice(&slot2))
+            RemoveSlot2();
+        return;
     }
-    if (crc != lastSlot2Crc)
+    if (!sample) {
         slot2Samples = 0;
+        return;
+    }
+    if (crc != lastSlot2Crc || unknownSlot2 != unknown)
+        slot2Samples = 0;
+    unknownSlot2 = unknown;
     lastSlot2Crc = crc;
     if (++slot2Samples < 3)
         return;
     slot2Samples = 0;
     if (unknown) {
-        unknownSlot2 = 1;
+        cart->removed = 1;
         BootMenu.slot2Present = 1;
         DrawMessage(&BootMenu.tiles[SLOT2].label, &TextLayouts.boot, 49);
         return;
     }
     /* Only a verified GBA game can be launched. Other present modules use
      * the same non-selectable message as the initial menu. */
-    game = gba.fixed == 0x96 && CheckSlot2Logo();
-    if ((game && !GbaHeaderChecksumMatches(&gba)) ||
-        (!game && gba.moduleId == 0xffff) || !SampleSlot2Header(&gba) ||
+    game = gba.fixed == 0x96 ? TryCheckSlot2Logo() : 0;
+    if (game < 0)
+        return;
+    /* A valid game header with a failed logo read needs another sample.
+     * 卡头校验通过但没有读到标志时，先重试，避免误判为外设。 */
+    if ((!game && gba.fixed == 0x96 && GbaHeaderChecksumMatches(&gba)) ||
+        (!game && gba.moduleId == 0xffff) || SampleSlot2Header(&gba) != 1 ||
         crc != Arm9SwiGetCrc16(0xffff, &gba, sizeof(gba)))
         return;
 
-    MIi_CpuCopy16(&gba, &LaunchWork.gba, sizeof(gba));
-    cart->module.id = gba.moduleId;
-    for (i = 0; i < 3; i++)
-        cart->info[i] = gba.info[i];
-    cart->makerCode = gba.makerCode;
-    cart->gameCode = gba.gameCode;
-    cart->removed = 0;
-    cart->checkGameCode = game;
-    if (game)
-        InitSlot2Device();
+    if (game && !TryInitMenuDevice())
+        return;
+    PublishSlot2Identity(game);
     UpdateCardFlags(BOOT_HAS_SLOT2, game ? BOOT_HAS_SLOT2 : 0);
     slot2Mounted = 1;
+    mode.dualMode = game && IsPassCard() && GbaHeaderChecksumMatches(&gba);
     BootMenu.slot2 = game;
     BootMenu.slot2Present = 1;
-#ifdef EXTEND_PASSME
-    dualMode = game && IsPassCard();
-#endif
     DrawMessage(&BootMenu.tiles[SLOT2].label, &TextLayouts.boot, game ? 47 : 49);
 }
-
 #endif

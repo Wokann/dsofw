@@ -3,8 +3,7 @@ override LAYOUT := auto
 EXTRA_DEFINES := -DEXTEND_PASSME=1
 LAYOUT_SCRIPT := extensions/passme/layout.py
 
-EXTRA_ARM7 := src/arm7/legacy_card.o
-EXTRA_ARM9 := src/arm9/legacy_slot1.o src/arm9/ui/menu_cards.o src/arm9/ui/menu_slot2.o src/arm9/slot2_nds.o
+EXTRA_ARM9 := src/arm9/ui/menu_cards.o src/arm9/ui/menu_slot2.o src/arm9/slot2_nds.o
 ifeq ($(FW_REGION),INTL)
 COMPACT_BOOT := 1
 ARM_PREFIX ?= arm-none-eabi-
