@@ -2,6 +2,8 @@
 #include "arm9/cache.h"
 #include "boot_info.h"
 #include "boot_shared.h"
+#include "passme_image.h"
+#include "legacy_slot1.h"
 #include "nitro/mi.h"
 
 #define PROGRAM_BASE 0x02000000
@@ -28,10 +30,28 @@ static int ValidImage(u32 offset, u32 entry, const struct ImageRange *image, u32
            ((entry & 1) || !(entry & 3));
 }
 
+int ValidNdsImages(const struct CardHeader *header, u32 limit)
+{
+    const struct ImageRange *a = &header->arm9, *b = &header->arm7;
+
+    if (limit > 0x02000000 ||
+        !ValidImage(header->arm9Offset, header->arm9Entry, a, limit) ||
+        !ValidImage(header->arm7Offset, header->arm7Entry, b, limit) ||
+        !InRange(a->start, a->length, PROGRAM_BASE, PROGRAM_END) ||
+        !(InRange(b->start, b->length, PROGRAM_BASE, PROGRAM_END) ||
+          InRange(b->start, b->length, 0x037f8000, 0x0380f000) ||
+          (InRange(b->start, b->length, SLOT2_STAGE_END, MAIN_LIMIT) &&
+           b->length <= SLOT2_STAGE_END - SLOT2_STAGE_BASE)) ||
+        (a->start < b->start + b->length && b->start < a->start + a->length) ||
+        (header->arm9Offset < header->arm7Offset + b->length &&
+         header->arm7Offset < header->arm9Offset + a->length))
+        return 0;
+    return 1;
+}
+
 /* Raw, linearly mapped homebrew. Never use the live Slot-1 header as scratch. */
 int SampleSlot2Nds(u16 *crc)
 {
-    const struct ImageRange *a = &sample.arm9, *b = &sample.arm7;
     u16 high;
     u32 limit;
 
@@ -40,17 +60,7 @@ int SampleSlot2Nds(u16 *crc)
         return 0;
     ReadSlot2Bytes(0, &sample, sizeof(sample));
     limit = sample.usedRomSize ? sample.usedRomSize : 0x02000000;
-    if (limit > 0x02000000 ||
-        !ValidImage(sample.arm9Offset, sample.arm9Entry, a, limit) ||
-        !ValidImage(sample.arm7Offset, sample.arm7Entry, b, limit) ||
-        !InRange(a->start, a->length, PROGRAM_BASE, PROGRAM_END) ||
-        !(InRange(b->start, b->length, PROGRAM_BASE, PROGRAM_END) ||
-          InRange(b->start, b->length, 0x037f8000, 0x0380f000) ||
-          (InRange(b->start, b->length, SLOT2_STAGE_END, MAIN_LIMIT) &&
-           b->length <= SLOT2_STAGE_END - SLOT2_STAGE_BASE)) ||
-        (a->start < b->start + b->length && b->start < a->start + a->length) ||
-        (sample.arm9Offset < sample.arm7Offset + b->length &&
-         sample.arm7Offset < sample.arm9Offset + a->length) ||
+    if (!ValidNdsImages(&sample, limit) ||
         Arm9SwiGetCrc16(0xffff, sample.logo, sizeof(sample.logo)) != sample.logoCrc ||
         Arm9SwiGetCrc16(0xffff, &sample, sizeof(sample) - 2) != sample.headerCrc)
         return 0;
@@ -86,6 +96,22 @@ static int TestHandoff(u32 request)
     return left && reply == SLOT2_TEST_OK;
 }
 
+int TestNdsHandoff(void)
+{
+    return TestHandoff(SLOT2_TEST_IMAGE);
+}
+
+void CommitNdsImage(const struct CardHeader *header)
+{
+    u32 size = Slot2TailEnd - Slot2TailStart;
+    /* Keep the real destination in the header. ARM7 copies the staged
+     * words only after ARM9 has left P1 and ARM7 has left its C stack. */
+    MIi_CpuCopy32(header, CARD_HEADER, sizeof(*header));
+    MIi_CpuCopy32(Slot2TailStart, (void *)SLOT2_WORK_ADDRESS, size);
+    CleanDataCacheRange((void *)SLOT2_WORK_ADDRESS, size);
+    Slot2BootRequest = SLOT2_IMAGE_BOOT;
+}
+
 /* Re-read the entire payload in a separate pass. The work area is unused
  * until the raw tail is installed. A matching header alone is insufficient. */
 static int VerifyProgram(u32 offset, u32 dst, u32 length)
@@ -117,6 +143,8 @@ int StageSlot2Nds(int pass, u16 expected)
 {
     u16 crc;
 
+    if (!DrainLegacyRequest())
+        return 0;
     if (pass) {
         ReadSlot2Bytes(0, (void *)SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
         CleanDataCacheRange((void *)SLOT2_WORK_ADDRESS, SLOT2_PROBE_BYTES);
@@ -126,10 +154,10 @@ int StageSlot2Nds(int pass, u16 expected)
             return 0;
         Slot2BootRequest = SLOT2_CARD_BOOT;
     } else {
-        u32 dst, size = Slot2TailEnd - Slot2TailStart;
+        u32 dst;
         if (!SampleSlot2Nds(&crc) || crc != expected)
             return 0;
-        if (!TestHandoff(SLOT2_TEST_IMAGE))
+        if (!TestNdsHandoff())
             return 0;
         dst = sample.arm7.start;
         if (dst >= SLOT2_STAGE_END)
@@ -142,12 +170,7 @@ int StageSlot2Nds(int pass, u16 expected)
             !VerifyProgram(sample.arm7Offset, dst, sample.arm7.length) ||
             !SampleSlot2Nds(&crc) || crc != expected)
             return -1;
-        /* Keep the real destination in the header. ARM7 copies the staged
-         * words only after ARM9 has left P1 and ARM7 has left its C stack. */
-        MIi_CpuCopy32(&sample, CARD_HEADER, sizeof(sample));
-        MIi_CpuCopy32(Slot2TailStart, (void *)SLOT2_WORK_ADDRESS, size);
-        CleanDataCacheRange((void *)SLOT2_WORK_ADDRESS, size);
-        Slot2BootRequest = SLOT2_IMAGE_BOOT;
+        CommitNdsImage(&sample);
     }
     DrainWriteBuffer();
     return 1;

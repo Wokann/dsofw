@@ -21,8 +21,8 @@ def international9(text):
     for section in ("text", "data", "bss"):
         anchor = "analog_clock" if section == "data" else "boot_menu"
         text = after(text, f"{anchor}.o(.{section})",
-                     [f"{unit}.o(.{section})" for unit in ("menu_cards", "menu_slot2", "slot2_nds")
-                      if unit != "slot2_nds" or section != "data"])
+                     [f"{unit}.o(.{section})" for unit in ("menu_cards", "menu_slot2", "slot2_nds", "legacy_slot1")
+                      if unit in ("menu_cards", "menu_slot2") or section != "data"])
     text = text.replace("        signature_heap.o(.bss)\n", "")
     return text.rstrip().rsplit("}", 1)[0] + """
     .bss :
@@ -39,13 +39,13 @@ def resident(script, cpu):
     """Keep every original P3/P4 dependency at its published address."""
     if cpu == 9:
         moved = ["main", "boot_menu", "slot2", "boot_launch", "handoff"]
-        extra = ["menu_cards", "menu_slot2", "slot2_nds"]
+        extra = ["menu_cards", "menu_slot2", "slot2_nds", "legacy_slot1"]
         base = "0x023E0000"
         marker = "    .copy9 :"
         copy = "SIZEOF(.dtcm)"
     else:
         moved = ["boot_reset", "boot_control"]
-        extra = []
+        extra = ["legacy_card"]
         base = "0x03809000"
         marker = "    .copy7 :"
         copy = "Arm7ResetSize"
@@ -90,4 +90,7 @@ if sys.argv[3] != "INTL":
     script = resident(script, cpu)
 elif cpu == 9:
     script = international9(script)
+else:
+    for section in ("text", "bss"):
+        script = after(script, f"boot_control.o(.{section})", [f"legacy_card.o(.{section})"])
 output.write_text(script, encoding="utf-8")

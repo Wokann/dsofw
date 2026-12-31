@@ -79,7 +79,7 @@ def main(build, image=None):
     tail = a["Slot2TailEnd"] - a["Slot2TailStart"]
     if tail <= 0 or tail % 4:
         raise SystemExit("Invalid Slot-2 ARM9 tail length")
-    check("Slot-2 work before raw cleanup", 0x02280000 + max(0x100, tail), 0x02280220)
+    check("PassMe work before raw cleanup", 0x02280000 + max(0x220, tail), 0x02280220)
     if not intl:
         expect("Slot-2 raw cleanup base", min(a["UiBootZeroStart"], a["P345DecodeWorkspace"]),
                0x02280220)
