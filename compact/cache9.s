@@ -38,7 +38,7 @@ EnableDecoderCache:
     mcr p15,0,r1,c2,c0,1
     @ Cache reads of constants in the immutable ARM9 bootstrap too.
     @ 引导程序的常量也允许缓存读取，双核共享目标区保持无缓存。
-    ldr r1,=0x0210001f
+    ldr r1,=0x0236001f
     mcr p15,0,r1,c6,c5,0
     mov r1,#0x28
     mcr p15,0,r1,c2,c0,0
