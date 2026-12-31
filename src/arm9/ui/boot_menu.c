@@ -306,12 +306,12 @@ static void SlideBackToMenu(void)
 #ifdef EXTEND_TVOUT
 static void UpdateTvOut(void)
 {
-    enum { KEY_LX = 0x0200 | 0x0400, HOLD_FRAMES = 120 };
+    enum { KEY_L_SELECT = 0x0200 | 0x0004, HOLD_FRAMES = 120 };
 
     /* Count consecutive menu frames. Saturate until either key is released.
      * 只计主菜单内的连续帧，持续按住不会重复触发。 */
     if (BootMenu.state != BROWSE_MENU || BootMenu.alarm.state != ALARM_IDLE ||
-        KeysHeld(KEY_LX) != KEY_LX) {
+        TouchPressed() || KeysHeld(0xfff) != KEY_L_SELECT) {
         BootMenu.tvOutHold = 0;
     } else if (BootMenu.tvOutHold < HOLD_FRAMES && ++BootMenu.tvOutHold == HOLD_FRAMES) {
         BOOT_SHARED->tvOutEnabled ^= 1;

@@ -22,7 +22,7 @@ Available targets are `v1` through `v7`, `ique_v1`, `ique_v2` and `kor_v1`. If G
 
 `v6`, `v7`, `ique_v2` and `kor_v1` enable `EXTEND_TVOUT` by default. For example, `make v6` produces `custom_v6.bin` and `custom_v6.sym` using `build/tvout/v6/`. Use `make v6 EXTEND_TVOUT=0` or `make compare_v6` for the original firmware. NTR revisions do not support this option.
 
-Each boot starts in normal dual-screen mode. In the main menu, hold **L + X** for about two seconds (120 frames) to toggle TV output. Release either key before the next hold. The shortcut only runs in the main menu and the choice is not saved. TV output needs compatible hardware. It uses the upper LCD lines for video, so the built-in top screen may look yellow. Backlight settings remain unchanged.
+Each boot starts in normal dual-screen mode. In the main menu, hold **L + Select** for about two seconds (120 frames) to toggle TV output. Release either key before the next hold. The shortcut only runs in the main menu and the choice is not saved. TV output needs compatible hardware. It uses the upper LCD lines for video, so the built-in top screen may look yellow. Backlight settings remain unchanged.
 
 ## Original builds
 

@@ -49,7 +49,7 @@ F-Writer 将其刷写为当时的最新固件，目的可能是封锁这些主�
 
 ## 构建
 
-本分支在 DS Lite 的 `v6`、`v7`、`ique_v2` 和 `kor_v1` 中提供电视输出开关。在主菜单长按 **L + X** 两秒切换，开机默认双屏。运行 `make v6` 构建，运行 `make compare_all` 校验十个原版。详见[构建说明](INSTALL.zh-cn.md)。
+本分支在 DS Lite 的 `v6`、`v7`、`ique_v2` 和 `kor_v1` 中提供电视输出开关。在主菜单长按 **L + Select** 两秒切换，开机默认双屏。运行 `make v6` 构建，运行 `make compare_all` 校验十个原版。详见[构建说明](INSTALL.zh-cn.md)。
 
 ## 关联项目
 
