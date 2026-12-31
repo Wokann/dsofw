@@ -3,6 +3,10 @@
 #include "lid.h"
 #include "alarm_ui.h"
 #include "system_frame.h"
+#ifdef EXTEND_HOTPLUG
+#include "menu_cards.h"
+#include "boot_transfer.h"
+#endif
 
 enum {
     ALARM_ACTIVE = 1,
@@ -128,6 +132,9 @@ void UpdateLidAndSleepState(void)
         WaitForCardId();
         if (PollCardChange() || (HadSlot2AtBoot() && WasSlot2Removed()))
             RequestPowerOff();
+    #else
+        RecheckMenuSlot1();
+        RecheckMenuSlot2();
     #endif
         if (AfterSleepCallbackSlot)
             AfterSleepCallbackSlot();
@@ -144,9 +151,20 @@ void UpdateLidAndSleepState(void)
         HaltUntilReset();
 #endif
     } else if ((LidAndSleepState & LID_OPENED) == LID_OPENED) {
+#ifdef EXTEND_HOTPLUG
+        RecheckMenuSlot1();
+        RecheckMenuSlot2();
+#endif
         if (LidOpenedCallbackSlot)
             LidOpenedCallbackSlot();
     }
+#ifdef EXTEND_HOTPLUG
+    if ((BOOT_FLAGS & BOOT_UI_REQUEST) && (BOOT_FLAGS & BOOT_ARM7_READY) &&
+        BOOT_SHARED->arm7State == WAIT_REQUEST) {
+        PollBackgroundSlot1();
+        PollBackgroundSlot2();
+    }
+#endif
 }
 
 void SignalWakeAlarm(void)

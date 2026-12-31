@@ -42,9 +42,9 @@ void Arm7OrSharedEventFlags(u32 flags)
 void ReceiveBootRequest(u32 tag, u32 data, int error)
 {
 #ifdef EXTEND_HOTPLUG
-    if (!error && data >= MENU_IO_MIN && data <= MENU_IO_LIMIT - sizeof(struct MenuCardRead)
-        && !(data & 31)) {
-        ServeMenuCardRead((volatile struct MenuCardRead *)data);
+    u32 address = data & ~31UL;
+    if (!error && address >= MENU_IO_MIN && address <= MENU_IO_LIMIT - sizeof(struct MenuCardRead)) {
+        ServeMenuCardRead((volatile struct MenuCardRead *)address, data & 31);
         return;
     }
 #endif

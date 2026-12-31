@@ -3,6 +3,7 @@
 #include "boot_transfer.h"
 #ifdef EXTEND_HOTPLUG
 #include "menu_card_io.h"
+u32 Arm7SwiGetCrc16(u32 seed, const volatile void *data, u32 size);
 #endif
 
 #define IRQ_FLAGS (*(volatile u32 *)0x0380fff8)
@@ -159,45 +160,13 @@ static int InitCardKeycode(u32 gameCode, int level)
     return 1;
 }
 
-/* ARM9 holds CARD_LOCK without switching ownership. Poll one block at a
- * time, with card IRQ disabled so it cannot advance the program loader. */
-void ServeMenuCardRead(volatile struct MenuCardRead *read)
+/* Poll without the card IRQ: CardBlockReady advances the game loader.
+ * 探测期间关闭卡带中断，避免误推进游戏装载。 */
+static int ReadMenuBlock(u8 command, u32 offset, u32 flags, volatile u32 *dst, unsigned words)
 {
-    unsigned i, seen = 0, words = 1, timeout = 0x40000;
-    u32 offset = 0, flags = (read->timing & 0x083f1fffUL) | 0xa7000000;
-    u8 command;
-    if (read->result != MENU_PENDING)
-        return;
-    if (!read->owner || read->owner != CARD_LOCK->owner ||
-        !(EXMEMCNT & SLOT1_ARM7) || (CARD_ROM & CARD_BUSY))
-        goto failed;
-    switch (read->op) {
-    case MENU_DUMMY:
-        command = 0x9f;
-        flags = 0xad180000;
-        words = 0;
-        break;
-    case MENU_HEADER:
-        command = 0;
-        flags = 0xa93f1fff;
-        words = 128;
-        break;
-    case MENU_CHIP:
-        command = 0x90;
-        break;
-    case MENU_ID:
-        command = 0xb8;
-        flags = read->timing | 0xa7000000;
-        break;
-    case MENU_PAGE:
-        command = 0xb7;
-        offset = read->offset;
-        flags = read->timing | 0xa1000000;
-        words = 128;
-        break;
-    default:
-        goto failed;
-    }
+    unsigned i, seen = 0, timeout = 0x40000;
+    if (!(EXMEMCNT & SLOT1_ARM7) || (CARD_ROM & CARD_BUSY))
+        return 0;
     CARD_CTL = 0x80;
     CARD_CMD[0] = command;
     for (i = 1; i <= 4; ++i)
@@ -210,17 +179,54 @@ void ServeMenuCardRead(volatile struct MenuCardRead *read)
         if (status & CARD_DATA_READY) {
             u32 word = *CARD_FIFO;
             if (seen < words)
-                read->data[seen] = word;
+                dst[seen] = word;
             ++seen;
         }
-        if (!(status & CARD_BUSY)) {
-            read->result = (!words || seen == words) ? MENU_OK : MENU_FAILED;
-            return;
-        }
+        if (!(status & CARD_BUSY))
+            return !words || seen == words;
     }
     CARD_ROM = 0;
-failed:
-    read->result = MENU_FAILED;
+    return 0;
+}
+
+void ServeMenuCardRead(volatile struct MenuCardRead *read, unsigned tag)
+{
+    int ok = 0;
+    u32 ticket = read->ticket;
+    if (read->result != MENU_PENDING || ((ticket ^ tag) & MENU_TAG_MASK))
+        return;
+    if ((tag & MENU_DRAIN) || !read->owner || read->owner != CARD_LOCK->owner) {
+        read->result = CardReply(ticket, MENU_FAILED);
+        return;
+    }
+
+    switch (read->op) {
+    case MENU_PROBE:
+        if (!ReadMenuBlock(0x9f, 0, 0xad180000, 0, 0) ||
+            !ReadMenuBlock(0x00, 0, 0xa93f1fff, read->data, 128))
+            break;
+        /* BIOS7 checksums the raw header before deriving the ID read timing.
+         * 先计算原始卡头的 CRC16，再按卡头时序读取芯片 ID。 */
+        read->headerCrc = (u16)Arm7SwiGetCrc16(0xffff, read->data, 0x15e);
+        ok = ReadMenuBlock(0x90, 0, (read->data[0x60 / 4] & 0x083f1fffUL) | 0xa7000000,
+                           &read->chipId, 1);
+        if (!ok) {
+            /* A complete header is a timing hint only. / 只有卡头时仅用于延后重试。 */
+            read->result = CardReply(ticket, MENU_HEADER_ONLY);
+            return;
+        }
+        break;
+    case MENU_PRESENCE:
+        ok = ReadMenuBlock(0x90, 0, 0xaf3f1fff, read->data, 1);
+        break;
+    case MENU_ID:
+        ok = ReadMenuBlock(0xb8, 0, read->timing | 0xa7000000, read->data, 1);
+        break;
+    case MENU_PAGE:
+        ok = ReadMenuBlock(0xb7, read->offset, read->timing | 0xa1000000, read->data, 128);
+        break;
+    }
+    read->result = CardReply(ticket, ok ? MENU_OK : MENU_FAILED);
 }
 
 static void WriteHotplugCommand(const u8 *command)
@@ -410,11 +416,13 @@ int InitHotplugCard(void)
     return 1;
 }
 
-void ResetHotplugTransferState(void)
+void ResetHotplugTransferState(int inserted)
 {
     struct CardBootState *boot = (struct CardBootState *)SCRATCH;
-    boot->skipRead = 0;
-    boot->state = 0;
+    if (inserted) {
+        boot->skipRead = 0;
+        boot->state = 0;
+    }
     IRQ_FLAGS &= ~CARD_IRQ;
     HotplugTransferFault = 0;
     pagesSinceCheck = 0;

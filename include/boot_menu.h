@@ -97,9 +97,6 @@ void CopyMenuCardTitle(u16 *dst);
 #ifdef EXTEND_HOTPLUG
 void ShowMenuCardBanner(void);
 void UploadPendingMenuIcon(void);
-int MenuSlot1Confirmed(void);
-#endif
-#ifdef EXTEND_HOTPLUG
 void UpdateMenuCards(void);
 #endif
 void InitBootMenu(void);

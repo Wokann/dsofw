@@ -42,8 +42,8 @@ static u16 Slot2ProbeOffsets[4][4][6] = {
 static u16 Slot2LogoBuffer[110];
 
 static void CopyLogoBlock(u16 *dst, int index);
-static void ReadSlot2Logo(u16 *dst);
-static int MatchesSlot2Logo(const u16 *logo);
+void ReadSlot2Logo(u16 *dst);
+int MatchesSlot2Logo(const u16 *logo);
 
 int CheckSlot2Logo(void)
 {
@@ -56,7 +56,7 @@ int CheckSlot2Logo(void)
     return result;
 }
 
-static int MatchesSlot2Logo(const u16 *logo)
+int MatchesSlot2Logo(const u16 *logo)
 {
     int i = 0;
     const u16 *expected = BIOS_LOGO;
@@ -75,7 +75,7 @@ static int MatchesSlot2Logo(const u16 *logo)
     return 1;
 }
 
-static void ReadSlot2Logo(u16 *dst)
+void ReadSlot2Logo(u16 *dst)
 {
     const u16 *offsets;
     u32 sequence;

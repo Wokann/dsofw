@@ -67,7 +67,7 @@ int Arm7TryLockBus(u16 id, struct BusLock *lock, BusCallback acquire, int maskFi
 void Arm7AcquireCardBus(void);
 int InitHotplugCard(void);
 void ClearHotplugGameMemory(void);
-void ResetHotplugTransferState(void);
+void ResetHotplugTransferState(int inserted);
 int HotplugTransferFailed(void);
 void FinishHotplugTransfer(void);
 void AbortHotplugTransfer(void);
@@ -79,7 +79,6 @@ void RunBootTransferStateMachine(void)
     u32 zero = 0;
 #ifdef EXTEND_HOTPLUG
     unsigned hotplugFrames = 0;
-    int hotplugLoading = 0;
 #endif
 
     Arm7SwiCpuFastSet(&zero, (void *)0x023fe800, 0x01000200);
@@ -146,6 +145,14 @@ void RunBootTransferStateMachine(void)
                 if ((BOOT_FLAGS & BOOT_HAS_SLOT1) && !(BOOT_FLAGS & BOOT_LOGO_ERROR)) {
                     ClearMainRamOutsideArm9Image();
                     Arm7LockCard(0xac);
+#ifdef EXTEND_HOTPLUG
+                    /* Keep the cold BIOS callback and its scratch state intact.
+                     * 冷启动保留 BIOS 回调和已有进度，只重置传输监控。 */
+                    hotplugFrames = 0;
+    #if FW_REGION == KOR
+                    ResetHotplugTransferState(0);
+    #endif
+#endif
                     BOOT_SHARED->arm7State = READ_CARD;
                 } else {
                     BOOT_SHARED->arm7State = WAIT_REQUEST;
@@ -153,37 +160,27 @@ void RunBootTransferStateMachine(void)
             }
         } else if (shared->arm7State == READ_CARD) {
 #ifdef EXTEND_HOTPLUG
-            if (hotplugLoading && ((BOOT_FLAGS & BOOT_CARD_CANCEL) || ++hotplugFrames > 300)) {
+            int cardState = 0;
+            int cancelled = (BOOT_FLAGS & BOOT_CARD_CANCEL) || ++hotplugFrames > 300;
+            if (!cancelled)
+                cardState = StartCard();
+            if (cancelled || HotplugTransferFailed()) {
                 AbortHotplugTransfer();
                 Arm7ReleaseCard(0xac);
                 BOOT_SHARED->arm7State = WAIT_REQUEST;
                 Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
-                hotplugLoading = 0;
                 continue;
             }
-#endif
+#else
             int cardState = StartCard();
-#ifdef EXTEND_HOTPLUG
-            if (hotplugLoading && HotplugTransferFailed()) {
-                AbortHotplugTransfer();
-                Arm7ReleaseCard(0xac);
-                BOOT_SHARED->arm7State = WAIT_REQUEST;
-                Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
-                hotplugLoading = 0;
-                continue;
-            }
 #endif
             if (cardState == -2) {
 #ifdef EXTEND_HOTPLUG
-                if (hotplugLoading)
-                    FinishHotplugTransfer();
+                FinishHotplugTransfer();
 #endif
                 Arm7ReleaseCard(0xac);
                 Arm7OrSharedEventFlags(BOOT_SLOT1_READY);
                 BOOT_SHARED->arm7State = WAIT_REQUEST;
-#ifdef EXTEND_HOTPLUG
-                hotplugLoading = 0;
-#endif
             }
 #ifdef EXTEND_HOTPLUG
         } else if (shared->arm7State == HOTPLUG_CARD || shared->arm7State == WAIT_CARD_PREVIEW) {
@@ -208,12 +205,11 @@ void RunBootTransferStateMachine(void)
                 BOOT_SHARED->arm7State = ok ? WAIT_CARD_PREVIEW : WAIT_REQUEST;
                 Arm7OrSharedEventFlags(ok ? BOOT_CARD_PREVIEW : BOOT_SLOT1_FAILED);
             } else {
-                ResetHotplugTransferState();
+                ResetHotplugTransferState(1);
                 StartCard = StartCardTransfer;
                 CardIrqHandler = CardBlockReady;
                 Arm7SetIrqHandlers(0x80000, CardBlockReady);
                 hotplugFrames = 0;
-                hotplugLoading = 1;
                 BOOT_SHARED->arm7State = READ_CARD;
             }
 #endif
@@ -225,6 +221,10 @@ void RunBootTransferStateMachine(void)
 #ifdef EXTEND_HOTPLUG
             if ((BOOT_FLAGS & BOOT_CARD_INSERTED) &&
                 !(BOOT_FLAGS & (BOOT_SLOT1_READY | BOOT_SLOT1_FAILED))) {
+                if (BOOT_FLAGS & BOOT_CARD_CANCEL) {
+                    Arm7OrSharedEventFlags(BOOT_SLOT1_FAILED);
+                    continue;
+                }
                 hotplugFrames = 0;
                 BOOT_SHARED->arm7State = HOTPLUG_CARD;
                 continue;

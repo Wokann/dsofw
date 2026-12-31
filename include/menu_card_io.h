@@ -2,15 +2,16 @@
 #define MENU_CARD_IO_H
 
 #include "bus_lock.h"
+#include "card_reply.h"
 
 /* PXI channel 2 carries a 26-bit main RAM address for menu reads.
  * One request owns complete cache lines, including the final partial page. */
-enum { MENU_DUMMY, MENU_HEADER, MENU_CHIP, MENU_ID, MENU_PAGE };
-enum { MENU_PENDING, MENU_OK, MENU_FAILED };
+enum { MENU_PROBE, MENU_ID, MENU_PAGE, MENU_PRESENCE };
+enum { MENU_PENDING, MENU_OK, MENU_FAILED, MENU_HEADER_ONLY };
 struct MenuCardRead {
     volatile u32 result;
     u32 op, offset, timing;
-    u32 owner, reserved[3];
+    u32 owner, chipId, headerCrc, ticket;
     u32 data[128];
 };
 #if FW_REGION == INTL
@@ -21,7 +22,10 @@ struct MenuCardRead {
 #define MENU_IO_LIMIT 0x023f8000UL
 #endif
 
-void ServeMenuCardRead(volatile struct MenuCardRead *read);
+/* Low five bits of the aligned PXI address: four request bits and a drain flag.
+ * 邮箱地址低五位携带请求尾号及撤销标志，完成时回传完整编号。 */
+enum { MENU_TAG_MASK = 15, MENU_DRAIN = 16 };
+void ServeMenuCardRead(volatile struct MenuCardRead *read, unsigned tag);
 int LockShared(u16 id, struct BusLock *lock, BusCallback acquire);
 int TryLockShared(u16 id, struct BusLock *lock, BusCallback acquire);
 

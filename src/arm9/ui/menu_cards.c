@@ -2,10 +2,7 @@
 #include "boot_menu.h"
 
 void SetMasterBrightness(volatile u16 *reg, int brightness);
-void PollMenuSlot2(void);
-#ifdef EXTEND_HOTPLUG
-void PollMenuSlot1(void);
-#endif
+#include "menu_cards.h"
 
 void CancelMenuCardSelection(int slot)
 {
@@ -19,16 +16,17 @@ void CancelMenuCardSelection(int slot)
         SetMasterBrightness((volatile u16 *)0x0400006c, 0);
         SetMasterBrightness((volatile u16 *)0x0400106c, 0);
     }
-    ResetCardButtons(&BootMenu.buttons);
+    /* A card change must not cancel another touch or dialog.
+     * 拔卡只取消对应卡槽的触摸操作。 */
+    if (BootMenu.buttons.touch.first == (slot == SLOT1 ? 1 : 3))
+        ResetTouchButtons(&BootMenu.buttons.touch);
     if (BootMenu.focus.selected == slot)
         InitMenuFocus(&BootMenu);
 }
 
 void UpdateMenuCards(void)
 {
-#ifdef EXTEND_HOTPLUG
     PollMenuSlot1();
-#endif
     PollMenuSlot2();
 }
 #endif

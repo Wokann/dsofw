@@ -27,7 +27,9 @@ void UpdatePanelFade(void);
 void StartPanelFade(void);
 void SetAlphaBlend(volatile u32 *control, unsigned first, unsigned second, unsigned eva, unsigned evb);
 void SetMasterBrightness(volatile u16 *reg, int brightness);
-#ifndef EXTEND_HOTPLUG
+#ifdef EXTEND_HOTPLUG
+    #include "menu_cards.h"
+#else
     int WasSlot2Removed(void);
 #endif
 
@@ -100,8 +102,9 @@ static int FadeOutIntro(void)
         }
     } else if (state->autoSlot1 || state->forceSlot1) {
 #ifdef EXTEND_HOTPLUG
-        if (!MenuSlot1Confirmed()) {
-            BootMenu.fade = 15;
+        if (!ConfirmSlot1Launch()) {
+            if (BootMenu.fade >= 15 + 360)
+                state->autoSlot1 = state->forceSlot1 = 0;
             return STAY_IN_MENU;
         }
 #endif
@@ -186,9 +189,17 @@ static void HandleMenuInput(struct CardButtons *buttons)
         BeginSelection();
         BootMenu.action = DOWNLOAD_PLAY;
     } else if ((BootMenu.slot1 && CardButtonReleased(buttons, 1)) || (KeysPressed(KEY_A) && selected == SLOT1)) {
+#ifdef EXTEND_HOTPLUG
+        if (!SelectSlot1Game())
+            return;
+#endif
         BeginSelection();
         BootMenu.action = SLOT1;
     } else if ((BootMenu.slot2 && CardButtonReleased(buttons, 3)) || (KeysPressed(KEY_A) && selected == SLOT2)) {
+#ifdef EXTEND_HOTPLUG
+        if (!SelectSlot2Game())
+            return;
+#endif
         BeginSelection();
         BootMenu.action = SLOT2;
     } else if (CardButtonPressed(buttons, 4) || (KeysPressed(KEY_A) && selected == ALARM_CLOCK)) {
@@ -250,8 +261,12 @@ static int FadeToGame(void)
 {
     int result = STAY_IN_MENU;
 #ifdef EXTEND_HOTPLUG
-    if (BootMenu.action == SLOT1 && BootMenu.fade == 30 && !MenuSlot1Confirmed())
+    if (BootMenu.fade >= 30 && ((BootMenu.action == SLOT1 && !ConfirmSlot1Launch()) ||
+                                (BootMenu.action == SLOT2 && !ConfirmSlot2Launch()))) {
+        if (BootMenu.state == FADE_TO_GAME && ++BootMenu.fade >= 30 + 120)
+            CancelMenuCardSelection(BootMenu.action);
         return STAY_IN_MENU;
+    }
 #endif
     if (++BootMenu.fade <= 30) {
         int brightness = BootMenu.fade * 16 / 30;

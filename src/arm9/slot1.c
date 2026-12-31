@@ -20,6 +20,14 @@
 void DrainWriteBuffer(void);
 static u16 menuLock;
 static int outstanding;
+static u32 menuTicket;
+
+void RetireCardRequests(void)
+{
+    /* Advance the generation AND change the next FIFO tag.
+     * 换卡时切换代次，同时错开下一条消息的尾号。 */
+    menuTicket = (menuTicket + 0x10001) & 0x3fffffff;
+}
 static int transportBusy;
 u32 MenuCardBuffer[sizeof(struct MenuCardRead) / 4 + 7];
 
@@ -30,21 +38,23 @@ void InitCardPolling(void)
 
 /* Keep ARM9 ROMCTRL in its power-on state until the launch decision.
  * ARM7 handles one bounded request per FIFO message, under the menu lock. */
-static int MenuRead(u32 op, u32 offset, u32 timing, u32 *dst, unsigned count)
+static int MenuRead(u32 op, u32 offset, u32 timing, u32 *dst, unsigned count, u32 *chipId)
 {
     struct MenuCardRead *r = (struct MenuCardRead *)(((u32)MenuCardBuffer + 31) & ~31UL);
-    unsigned i;
+    unsigned i, limit = op == MENU_PROBE ? 0xc0000 : 0x40000;
     transportBusy = 1;
     if (outstanding) {
         InvalidateDataCacheRange(r, 32);
         if (r->result == MENU_PENDING) {
-            /* A lost FIFO word must not permanently disable hotplug. The
-             * receiver ignores completed requests and checks the lock. */
-            SendBootWord((u32)r);
+            /* Drain a timed-out request without replaying its card command.
+             * 等待旧请求结束，不在新卡上重发旧读卡命令。 */
+            SendBootWord((u32)r | (r->ticket & MENU_TAG_MASK) | MENU_DRAIN);
             return 0;
         }
         outstanding = 0;
     }
+    menuTicket = (menuTicket + 1) & 0x3fffffff;
+    r->ticket = menuTicket;
     r->op = op;
     r->offset = offset;
     r->timing = timing;
@@ -53,20 +63,30 @@ static int MenuRead(u32 op, u32 offset, u32 timing, u32 *dst, unsigned count)
     /* Startup BSS clearing can still own dirty lines in the reply area. */
     CleanDataCacheRange(r, sizeof(*r));
     DrainWriteBuffer();
-    if (SendBootWord((u32)r))
+    if (SendBootWord((u32)r | (menuTicket & MENU_TAG_MASK)))
         return 0;
     outstanding = 1;
-    for (i = 0; i < 0x40000; ++i) {
+    for (i = 0; i < limit; ++i) {
         InvalidateDataCacheRange(r, 32);
         if (r->result != MENU_PENDING) {
             outstanding = 0;
             transportBusy = 0;
-            if (r->result != MENU_OK)
+            if (op == MENU_PROBE && r->result == CardReply(menuTicket, MENU_HEADER_ONLY)) {
+                InvalidateDataCacheRange(r->data, 32);
+                dst[3] = r->data[3];
+                return 0;
+            }
+            if (r->result != CardReply(menuTicket, MENU_OK))
                 return 0;
             if (count)
                 InvalidateDataCacheRange(r->data, count * 4);
             for (i = 0; i < count; ++i)
                 dst[i] = r->data[i];
+            if (op == MENU_PROBE) {
+                if (r->headerCrc != ((const struct CardHeader *)dst)->headerCrc)
+                    return 0;
+                *chipId = r->chipId;
+            }
             return 1;
         }
     }
@@ -79,16 +99,88 @@ int ProbeMenuCard(u32 *header, u32 *chipId)
     if (TryLockShared(menuLock, CARD_LOCK, 0))
         return -1;
     if (header) {
-        ok = MenuRead(MENU_DUMMY, 0, 0, 0, 0) &&
-             MenuRead(MENU_HEADER, 0, 0, header, BLOCK_SIZE / 4);
-        if (ok && (!MenuRead(MENU_CHIP, 0, header[0x60 / 4], chipId, 1) ||
-                   *chipId == 0xffffffff))
-            *chipId = 0;
+        ok = MenuRead(MENU_PROBE, 0, 0, header, BLOCK_SIZE / 4, chipId) &&
+             *chipId != 0 && *chipId != 0xffffffff;
     } else {
         u32 id;
-        ok = MenuRead(MENU_ID, 0, CARD_TIMING, &id, 1) &&
+        ok = MenuRead(MENU_ID, 0, CARD_TIMING, &id, 1, 0) &&
              id != 0 && id != 0xffffffff && id == CARD_ID;
     }
+    UnlockCard(menuLock);
+    return transportBusy ? -1 : ok;
+}
+
+/* Download Play reuses CARD_HEADER. Snapshot the bus timing before staging.
+ * 下载页面会复用卡头，切换前保存时序。 */
+static u32 backgroundTiming, backgroundId, candidateId;
+static unsigned backgroundSamples;
+static int initializedCard;
+
+static u32 sampleOffset, sampleBytes;
+static u8 backgroundSample[BLOCK_SIZE];
+
+void SnapshotBackgroundCard(u32 offset, const u8 *data, u32 bytes)
+{
+    unsigned i;
+    sampleBytes = bytes <= BLOCK_SIZE ? bytes : 0;
+    sampleOffset = offset;
+    for (i = 0; i < sampleBytes; ++i)
+        backgroundSample[i] = data[i];
+    initializedCard = (BOOT_FLAGS & BOOT_SLOT1_READY) != 0;
+    backgroundId = initializedCard ? CARD_ID : 0;
+    backgroundTiming = CARD_TIMING;
+    backgroundSamples = 0;
+}
+
+/* Keep using the original timings after Download Play reuses the header.
+ * 联机下载会复用卡头，后台复核只读进入子界面前保存的时序和样本。 */
+int BackgroundCardChanged(u32 *page, int checkContent)
+{
+    u32 id = 0;
+    int ok, different = 0;
+    if (TryLockShared(menuLock, CARD_LOCK, 0))
+        return -1;
+    ok = MenuRead(initializedCard ? MENU_ID : MENU_PRESENCE, 0, backgroundTiming, &id, 1, 0);
+    if (ok && initializedCard && id == backgroundId && sampleBytes &&
+        (checkContent || backgroundSamples)) {
+        unsigned i;
+        if (!MenuRead(MENU_PAGE, sampleOffset, backgroundTiming, page, BLOCK_SIZE / 4, 0))
+            different = 1;
+        else {
+            for (i = 0; i < sampleBytes; ++i) {
+                if (((u8 *)page)[i] != backgroundSample[i]) {
+                    different = 1;
+                    break;
+                }
+            }
+        }
+    }
+    UnlockCard(menuLock);
+    if (transportBusy)
+        return -1;
+    if (!ok || id == 0xffffffff)
+        id = 0;
+    if (!different && id == backgroundId) {
+        backgroundSamples = 0;
+        return 0;
+    }
+    if (!backgroundSamples || candidateId != id) {
+        backgroundSamples = 1;
+        candidateId = id;
+        return 0;
+    }
+    backgroundSamples = 0;
+    backgroundId = id;
+    initializedCard = 0;
+    return 1;
+}
+
+int ProbeMenuPage(u32 offset, u32 *page)
+{
+    int ok;
+    if (TryLockShared(menuLock, CARD_LOCK, 0))
+        return -1;
+    ok = MenuRead(MENU_PAGE, offset, CARD_TIMING, page, BLOCK_SIZE / 4, 0);
     UnlockCard(menuLock);
     return transportBusy ? -1 : ok;
 }
@@ -101,7 +193,7 @@ int ReadCardData(u32 offset, void *dst, int size)
         return 0;
     while (size > 0) {
         int bytes = size < BLOCK_SIZE ? size : BLOCK_SIZE;
-        if (!MenuRead(MENU_PAGE, offset, CARD_TIMING, out, bytes / 4))
+        if (!MenuRead(MENU_PAGE, offset, CARD_TIMING, out, bytes / 4, 0))
             return 0;
         out += bytes / 4;
         offset += bytes;

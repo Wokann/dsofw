@@ -3,6 +3,10 @@
 #include "timer.h"
 #include "backlight.h"
 #include "boot_launch.h"
+#ifdef EXTEND_HOTPLUG
+    #include "boot_transfer.h"
+    #include "menu_cards.h"
+#endif
 #include "lid.h"
 #include "boot_menu.h"
 #include "dtcm.h"
@@ -51,6 +55,9 @@ void SignalVBlank(void)
 
 void FirmwareMainLoop(void)
 {
+#ifdef EXTEND_HOTPLUG
+    unsigned directWait = 0, directMisses = 0;
+#endif
     int menuActive = 0;
     int target = STAY_IN_MENU;
     volatile u32 hideSprites, clearVram, clearPalette;
@@ -146,6 +153,10 @@ void FirmwareMainLoop(void)
         if (menuActive) {
             target = UpdateBootMenu();
             if (target != STAY_IN_MENU) {
+#ifdef EXTEND_HOTPLUG
+                if (target == OPEN_SETTINGS || target == OPEN_PICTOCHAT || target == OPEN_DOWNLOAD_PLAY)
+                    BeginBackgroundCards();
+#endif
                 switch (target) {
                 case OPEN_SETTINGS: RequestSettings(); break;
                 case OPEN_PICTOCHAT: RequestPictoChat(); break;
@@ -168,6 +179,23 @@ void FirmwareMainLoop(void)
             RequestSlot1();
             break;
         case START_SLOT2:
+#ifdef EXTEND_HOTPLUG
+            if (GetFrameState()->bootSlot2 && !(BOOT_FLAGS & BOOT_REQUEST)) {
+                int match = BOOT_SHARED->arm7State == WAIT_REQUEST ? ConfirmDirectSlot2() : -1;
+                /* A busy bus is not removal. Bound the wait even if ARM7 stalls.
+                 * 总线忙不算拔卡，ARM7 无应答时也限制等待时间。 */
+                if (match <= 0) {
+                    if (++directWait < 360 && (match < 0 || ++directMisses < 2))
+                        break;
+                    GetFrameState()->bootSlot2 = 0;
+                    SetBacklight(2, 1);
+                    InitBootMenu();
+                    menuActive = 1;
+                    target = STAY_IN_MENU;
+                    break;
+                }
+            }
+#endif
             DisableMainDisplay();
             SUB_DISPLAY &= ~0x10000;
             RequestSlot2();
