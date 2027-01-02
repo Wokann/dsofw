@@ -62,7 +62,11 @@ void HandleLanguageInput(void)
         ExtendedLanguage.language = language;
         ExtendedLanguage.supported = SUPPORTED_LANGUAGES;
         if (language >= CHINESE)
+        #ifdef EXTEND_8_LANGUAGES
+            USER_SETTINGS->language = language == CHINESE ? JAPANESE : ENGLISH;
+        #else
             USER_SETTINGS->language = ENGLISH;
+        #endif
         else
             USER_SETTINGS->language = language;
     #endif
