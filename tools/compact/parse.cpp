@@ -299,7 +299,7 @@ vector<Token> solve(const vector<Token> &prev, int it, bool dense)
             }
             // Try the additional distances only on the cheapest history.
             // 额外距离只在代价最低的历史上试算。
-            bool alternatives = cpu && dense;
+            bool alternatives = dense;
             if (j < (alternatives ? 1 : 4)) {
                 int lo = 2;
                 for (auto z : intervals[i]) {
@@ -333,7 +333,7 @@ vector<u8> encode(vector<u8> input, bool program, bool dense)
     vector<u8> result;
     for (int i = 1; i < 2049; i++)
         price[i] = round(-log2(i / 2048.) * 256);
-    prepare(program && dense);
+    prepare(dense);
     memset(&prior, 0, sizeof prior);
     fill_n((u16 *)&prior, sizeof(Model) / 2, 1024);
     vector<Token> path;
